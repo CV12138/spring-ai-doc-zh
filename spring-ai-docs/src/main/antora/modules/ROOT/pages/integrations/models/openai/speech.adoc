@@ -11,7 +11,7 @@ Audio API 提供基于 OpenAI 的 TTS (文本转语音) 模型的语音端点，
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -92,16 +92,16 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 | spring.AI.OpenAI.audio.speech.base-url | spring.AI.OpenAI.audio.speech.base-url |要连接的 URL |  https://api.openai.com
 | spring.AI.OpenAI.audio.speech.API-key | API 钥匙 |  -
 | spring.AI.OpenAI.audio.speech.organization-id | spring.AI.OpenAI.audio.speech.organization-id | spring.AI.OpenAI.audio.speech.organization-id您可以选择指定用于 API 请求的组织。 |  -
-| spring.AI.OpenAI.audio.speech.model | spring.AI.OpenAI.audio.speech.model |用于生成音频的模型的 ID。可用模型：`gpt-4o-mini-tts`（默认，针对速度和成本进行优化）、`gpt-4o-tts`（更高质量）、`tts-1`（旧版，针对速度优化）或 `tts-1-hd`（旧版，针对质量优化）。 |  gpt-4o-迷你-tts
-| spring.AI.OpenAI.audio.speech.voice | spring.AI.OpenAI.audio.speech.voice |用于合成的声音。对于 OpenAI 的 TTS API，所选模型的可用声音之一：合金、回声、寓言、缟玛瑙、新星和微光。 |合金
+| spring.AI.OpenAI.audio.speech.model | spring.AI.OpenAI.audio.speech.model |用于生成音频的模型的 ID。可用型号：`gpt-4o-mini-tts`（默认，针对速度和成本进行优化）、`gpt-4o-tts`（更高质量）、`tts-1`（旧版，针对速度优化）或 `tts-1-hd`（旧版，针对质量优化）。 |  gpt-4o-迷你-tts
+| spring.AI.OpenAI.audio.speech.voice | spring.AI.OpenAI.audio.speech.voice |用于合成的声音。对于 OpenAI 的 TTS API，所选型号的可用声音之一：合金、回声、寓言、缟玛瑙、新星和微光。 |合金
 | spring.AI.OpenAI.audio.speech.response-format | spring.AI.OpenAI.audio.speech.response-format |音频输出的格式。支持的格式有 mp3、opus、aac、flac、wav 和 pcm。 | mp3
 | spring.AI.OpenAI.audio.speech.speed | spring.AI.OpenAI.audio.speech.speed |语音合成的速度。可接受的范围是从 0.25（最慢）到 4.0（最快）。 | 1.0
-| spring.AI.OpenAI.audio.speech.instructions | spring.AI.OpenAI.audio.speech.instructions |语音传送的控制指令（例如音调、速度）。仅`gpt-4o-mini-tts`等模型支持；被 `tts-1` 和 `tts-1-hd` 忽略。 | -
+| spring.AI.OpenAI.audio.speech.instructions | spring.AI.OpenAI.audio.speech.instructions |语音传送的控制指令（例如音调、速度）。仅`gpt-4o-mini-tts`等型号支持；被 `tts-1` 和 `tts-1-hd` 忽略。 | -
 |====
 
 NOTE: 您可以覆盖常见的 `spring.ai.openai.base-url`、`spring.ai.openai.api-key`、`spring.ai.openai.organization-id` 属性。
 `spring.ai.openai.audio.speech.base-url`、`spring.ai.openai.audio.speech.api-key` 和 `spring.ai.openai.audio.speech.organization-id` 属性（如果设置）优先于通用属性。
-如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 所有以 `spring.ai.openai.audio.speech` 为前缀的属性都可以在运行时被覆盖。
 

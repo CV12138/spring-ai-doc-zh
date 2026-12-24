@@ -1,9 +1,9 @@
-= Transformers (ONNX) 嵌入
+= 变形金刚 (ONNX) 嵌入
 :page-aliases: api/embeddings/onnx.adoc
 
 `TransformersEmbeddingModel` 是一个 `EmbeddingModel` 实现，它使用选定的 https://www.sbert.net/[句子转换器] 在本地计算 https://sbert.net/examples/sentence_transformer/applications/computing-embeddings/README.html[句子嵌入]。
 
-您可以使用任何 link:https://huggingface.co/spaces/mteb/leaderboard[HuggingFace 嵌入模型 ]。
+您可以使用任何 link:https://huggingface.co/spaces/mteb/leaderboard[HuggingFace 嵌入型号 ]。
 
 它使用 https://www.sbert.net/docs/pretrained_models.html[预训练的] 变压器模型，序列化为 https://onnx.ai/[ 开放神经网络交换 (ONNX)] 格式。
 
@@ -72,7 +72,7 @@ spring.ai.embedding.transformer.tokenizer.uri=https://huggingface.co/intfloat/e5
 ====
 现在可以通过带有前缀 `spring.ai.model.embedding` 的顶级属性来配置启用和禁用嵌入自动配置。
 
-要启用， spring.AI.model.嵌入=transformers （默认启用）
+要启用， spring.AI.model.嵌入=transformers （默认情况下启用）
 
 要禁用， spring.AI.model.嵌入=none （或任何与变压器不匹配的值）
 
@@ -83,7 +83,7 @@ spring.ai.embedding.transformer.tokenizer.uri=https://huggingface.co/intfloat/e5
 |===
 | 物业 |描述 |默认
 
-| 弹簧.AI.模型.嵌入 |启用变压器嵌入模型。 |Transformers
+| 弹簧.AI.型号.嵌入 |启用变压器嵌入模型。 |变形金刚
 | spring.AI.嵌入.transformer.tokenizer.uri | ONNX 引擎创建的预训练 HuggingFaceTokenizer 的 URI（例如 tokenizer.JSON）。   | `all-MiniLM-L6-v2` `tokenizer.json`，从 Spring AI GitHub 存储库下载
 | spring.AI.嵌入.transformer.tokenizer.options | spring.AI.嵌入.transformer.tokenizer.options | HuggingFaceTokenizer 选项，例如“`addSpecialTokens`”、“`modelMaxLength`”、“`truncation`”、“`padding`”、“`maxLength`”、“`stride`”、“`padToMultipleOf`”。留空以回退到默认值。 |空的
 | spring.AI.嵌入.transformer.cache.enabled |启用远程资源缓存。  |真实

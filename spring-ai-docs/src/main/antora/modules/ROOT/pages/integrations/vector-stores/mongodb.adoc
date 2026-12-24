@@ -184,7 +184,7 @@ Atlas 在写入后不久就会更新搜索索引，因此文档可能需要一�
 要减少大批量的数据库请求数量，请在构建器上设置 `bulkUpsertBatchSize`，这会写入最多那么多文档的有序批量替换。
 文档仍然按照给定的顺序写入，因此当 id 重复时，最后一个条目获胜，并且失败的写入会保留较早的文档并跳过后面的文档。
 然后，单个写入错误（例如重复密钥）将报告为 `BulkOperationException` 而不是 `DuplicateKeyException`。
-批量写入使用 `MongoTemplate` 的写入关注点，但不通过自定义 `WriteConcernResolver`，因此如果您依赖此选项，请不要设置此选项。
+批量写入使用 `MongoTemplate` 的写入关注点，但不经过自定义 `WriteConcernResolver`，因此如果您依赖此选项，请不要设置此选项。
 
 == 元数据过滤
 
@@ -237,7 +237,7 @@ author in ['john', 'jill'] && article_type == 'blog'
 要开始使用 Spring AI 和 MongoDB：
 
 * 请参阅 Spring AI 集成 ] 的 https://www.mongodb.com/docs/atlas/atlas-vector-search/ai-integrations/spring-ai/#std-label-spring-ai[ 入门指南。
-* 有关使用 MongoDB 矢量搜索的 Spring AI 教程，请参阅 MongoDB 文档中的 https://www.mongodb.com/docs/atlas/ai-integrations/spring-ai/[Spring AI 集成 ] 入门。
+* 有关使用 MongoDB 矢量搜索的 Spring AI 教程，请参阅 MongoDB 文档中的 https://www.mongodb.com/docs/atlas/ai-integrations/spring-ai/[ZT3ZZ 集成 ] 入门。
 
 == 访问本机客户端
 

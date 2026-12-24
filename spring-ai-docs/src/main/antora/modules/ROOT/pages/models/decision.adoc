@@ -148,7 +148,7 @@ include::partial$decision/example-short-call.adoc[]
 如果概率保持接近 `0.5`，或者分布在多个选项中，请更改措辞并重试。
 
 答案的返回顺序与问题的顺序相同。
-`Map.of(...)` 没有顺序，因此当顺序对您很重要时，请将问题一一添加到生成器，或使用 `LinkedHashMap`。
+`Map.of(...)` 没有顺序，因此当顺序对您很重要时，请将问题一一添加到构建器，或使用 `LinkedHashMap`。
 
 === 输入
 
@@ -202,7 +202,7 @@ DecisionResponse answered = decisionModel.call(
 === 选项
 
 `DecisionOptions` 保存呼叫的设置，例如要使用的模型。
-在提示词上进行设置可更改一次通话的模型默认设置。
+在提示词上进行设置可更改一次通话的型号默认设置。
 例如，对于 Ollama，您可以在一次调用中使用更大的模型：
 
 [source,java]
@@ -292,7 +292,7 @@ satisfaction.getRoundedLevel();  // 1, neutral, which has no probability at all
 
 `ChoiceAnswer`和`ScoreAnswer`还有`getConfidence()`。
 这是提供者自己的估计，介于 `0` 和 `1` 之间，对整个答案的确定性有多大。
-当提供商未报告时为 `null`。
+当提供者未报告时为`null`。
 
 === 拒绝
 
@@ -314,7 +314,7 @@ satisfaction.getRoundedLevel();  // 1, neutral, which has no probability at all
 * xref:integrations/models/jinfer/decision.adoc[Quixotic AI 决策模型]，用于本地、JVM 内推理
 * xref:integrations/models/systemone.adoc[System One 决策模型]，适用于 TypeSafe、Laya、llmman 和 Ollama
 
-== 可观察性
+== 可观测性
 
 Spring AI 以与其他模型的调用相同的方式观察决策模型调用。
 它使用 `gen_ai.client.operation` 观测值和 `decision` 操作名称。
@@ -324,9 +324,9 @@ Spring AI 以与其他模型的调用相同的方式观察决策模型调用。
 
 其他 Spring AI 功能也使用决策模型。
 
-* 在 xref:rag/index.adoc[RAG pipelines] 中，xref:rag/modules.adoc#_decisiondocumentreranker[`DecisionDocumentReranker`] 通过询问每个文档是否回答查询来对检索到的文档进行排序。
-xref:rag/modules.adoc#_decisiondocumentfilter[`DecisionDocumentFilter`] 在到达提示词之前检查它们是否有提示词注入、矛盾和相关性。
-* 在 xref:tools/tool-search.adoc[tool search] 中，xref:tools/tool-search.adoc#decision-tool-index[`DecisionToolIndex`] 选择可以处理请求的工具，或者报告没有工具可以处理请求。
+* 在 xref:rag/index.adoc[RAG pipelines] 中，xref:rag/modules.adoc#_decisiondocumentreranker[ZT0ZZ] 通过询问每个文档是否回答查询来对检索到的文档进行排序。
+xref:rag/modules.adoc#_decisiondocumentfilter[ZT0ZZ] 在到达提示词之前检查它们是否有提示词注入、矛盾和相关性。
+* 在 xref:tools/tool-search.adoc[tool search] 中，xref:tools/tool-search.adoc#decision-tool-index[ZT0ZZ] 选择可以处理请求的工具，或者报告没有工具可以处理请求。
 
 [[decision-extensions]]
 == 建立在决策模型的基础上
@@ -342,24 +342,24 @@ link:{decision-extensions-docs}/[Spring AI Decision Extensions] 是社区维护�
 |===
 | 构建块|它的作用
 
-| link:{decision-extensions-docs}/judge/DecisionJudge/[`DecisionJudge`]
+| link:{decision-extensions-docs}/judge/DecisionJudge/[ZT0ZZ]
 | 一名模特兼评委由狭窄的标准组成，每个标准都有自己的门槛，所有这些都可以在一个电话中得到回答。
-link:{decision-extensions-docs}/judge/DecisionEvaluator/[`DecisionEvaluator`] 将其置于 xref:evaluation/evaluators.adoc[`Evaluator`] 接口后面。
+link:{decision-extensions-docs}/judge/DecisionEvaluator/[ZT0ZZ] 将其置于 xref:evaluation/evaluators.adoc[ZT1ZZ] 接口后面。
 
-| link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[`DecisionSelfRefineAdvisor`]
+| link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[ZT0ZZ]
 | Advisor 会判断每个聊天响应，如果达不到要求，则会再次调用模型并将缺陷作为反馈。
 
-| link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[`DecisionGuardrailAdvisor`]
+| link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[ZT0ZZ]
 | Advisor 筛选用户消息和针对一组危险的回复，每个文本都有一个决策调用。
 
-| link:{decision-extensions-docs}/patterns/DecisionConfidenceGate/[`DecisionConfidenceGate`]、link:{decision-extensions-docs}/patterns/DecisionConsistency/[`DecisionConsistency`]、link:{decision-extensions-docs}/patterns/DecisionCompositeScore/[`DecisionCompositeScore`]
+| link:{decision-extensions-docs}/patterns/DecisionConfidenceGate/[ZT0ZZ]、link:{decision-extensions-docs}/patterns/DecisionConsistency/[ZT1ZZ]、link:{decision-extensions-docs}/patterns/DecisionCompositeScore/[ZT2ZZ]
 | 根据答案采取行动的模式：是否采取行动、确认或升级、呼叫之间的答案差异有多大，以及几个分数的权衡。
 
-| link:{decision-extensions-docs}/chat/DecisionChatModel/[`DecisionChatModel`]
+| link:{decision-extensions-docs}/chat/DecisionChatModel/[ZT0ZZ]
 | `ChatModel` 接口背后的决策模型，以便 `ChatClient.entity(...)` 返回类型化分类。
 该项目将其标记为实验性的。
 
-| link:{decision-extensions-docs}/testing/StubDecisionModel/[`StubDecisionModel`]
+| link:{decision-extensions-docs}/testing/StubDecisionModel/[ZT0ZZ]
 | 脚本化决策模型，无需提供者即可测试法官和护栏。
 |===
 

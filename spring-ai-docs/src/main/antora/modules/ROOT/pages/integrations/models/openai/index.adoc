@@ -9,7 +9,7 @@ xref:integrations/models/openai/chat.adoc[OpenAI Chat] 描述了如何获取 API
 
 [cols="1,3", options="header"]
 |===
-| 模型类型|页
+| 型号类型|页
 
 | 聊天
 | xref:integrations/models/openai/chat.adoc[Chat] 或 xref:integrations/models/openai/responses.adoc[Responses API]
@@ -26,8 +26,8 @@ xref:integrations/models/openai/chat.adoc[OpenAI Chat] 描述了如何获取 API
 | 转录
 | xref:integrations/models/openai/transcription.adoc[转录]
 
-| 内容审核
-| xref:integrations/models/openai/moderation.adoc[内容审核]
+| 适度
+| xref:integrations/models/openai/moderation.adoc[适度]
 
 | 决定
 | xref:integrations/models/openai/decision.adoc[决定]

@@ -79,7 +79,7 @@ Spring 会因 I/O 错误（例如拒绝连接或读取超时）抛出 `ResourceA
 
 | `spring.ai.retry.on-http-codes`
 | 应触发重试的 HTTP 状态代码列表。
-即使此列表中的代码是 `4xx` 代码，也会重试。
+即使该列表中的代码是 `4xx` 代码，也会重试。
 | 空的
 |===
 

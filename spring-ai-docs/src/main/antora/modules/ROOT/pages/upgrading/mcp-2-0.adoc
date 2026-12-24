@@ -8,7 +8,7 @@
 
 `mcp-spring-webflux` 和 `mcp-spring-webmvc` 工件已从 `io.modelcontextprotocol.sdk` 组移至 `org.springframework.ai`。
 
-.之前（MCP Java SDK < 1.0.x 且 Spring AI < 2.0.x）
+.之前（MCP Java SDK < 1.0.x 和 Spring AI < 2.0.x）
 [source,xml]
 ----
 <dependency>

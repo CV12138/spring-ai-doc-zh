@@ -1,4 +1,4 @@
-= 内容审核
+= 适度
 :page-aliases: api/moderation/mistral-ai-moderation.adoc
 
 == 介绍
@@ -39,7 +39,7 @@ dependencies {
 
 TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
 
-== 内容审核属性
+== 适度属性
 
 === 连接属性
 前缀 spring.AI.mistralai 用作属性前缀，可让您连接到 Mistral AI。
@@ -67,7 +67,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 [cols="3,5,1"]
 |====
 | 物业 |描述 |默认
-| spring.AI.model.moderation | spring.AI.model.moderation |启用审核模型 |  Mistral
+| spring.AI.model.moderation | spring.AI.model.moderation |启用审核模式 |  Mistral
 | spring.AI.mistralai.moderation.base-url | spring.AI.mistralai.moderation.base-url |要连接的 URL |  https://api.mistral.ai
 | spring.AI.mistralai.moderation.API-key | API 钥匙 |  -
 | spring.AI.mistralai.moderation.model |用于审核的模型的 ID。 | Mistral-审核-最新

@@ -2,7 +2,7 @@
 = 带有会话的会话应用程序
 
 模型不记得之前的请求。
-本教程将 xref:memory/session/index.adoc[会话记忆] 从 xref:get-started/quickstart.adoc[Quickstart] 添加到应用程序，以便每个用户都可以进行对话。
+本教程将 xref:memory/session/index.adoc[会话内存] 从 xref:get-started/quickstart.adoc[Quickstart] 添加到应用程序，以便每个用户都可以进行对话。
 
 == 添加依赖项
 

@@ -2,7 +2,7 @@
 = 内置Advisor
 
 Spring AI 运送以下 Advisor。
-每一项都在页面上详细描述了其实现的功能。
+每一个都在页面上详细描述了它所实现的功能。
 
 [cols="2,2,2,4", options="header"]
 |===
@@ -41,7 +41,7 @@ Spring AI 运送以下 Advisor。
 | `SessionMemoryAdvisor`、`SessionTurnAdvisor`
 | `spring-ai-session-advisor`
 | `HIGHEST_PRECEDENCE + 1000` 和 `+ 200`
-| 将 `ChatClient` 调用连接到 xref:memory/session/index.adoc[会话记忆]。
+| 将 `ChatClient` 调用连接到 xref:memory/session/index.adoc[会话内存]。
 请参阅 xref:memory/session/chat-client.adoc[ChatClient 集成]。
 
 | `MessageChatMemoryAdvisor`
@@ -54,7 +54,7 @@ Spring AI 运送以下 Advisor。
 | `spring-ai-vector-store-advisor`
 | `HIGHEST_PRECEDENCE + 200`
 | 在向量存储中存储和检索对话内存。
-请参阅 xref:memory/chat-memory.adoc[聊天记忆]。
+请参阅 xref:memory/chat-memory.adoc[聊天内存]。
 
 | `QuestionAnswerAdvisor`
 | `spring-ai-vector-store-advisor`
@@ -76,7 +76,7 @@ Spring AI 运送以下 Advisor。
 |===
 
 该链始终以 `ChatModelCallAdvisor` 或 `ChatModelStreamAdvisor` 结尾，位于 `LOWEST_PRECEDENCE`，将请求发送到聊天模型。
-`ChatClient` 为您添加它们，`ToolCallingAdvisor` 也为您添加，请参阅 xref:advisors/index.adoc#_the_advisor_chain[Advisor 链 ]。
+`ChatClient` 为您添加它们，`ToolCallingAdvisor` 也为您添加，请参阅 xref:advisors/index.adoc#_the_advisor_chain[ZT4ZZ 链 ]。
 每个内置 Advisor 都允许您通过其构建器或构造函数更改其顺序。
 
 要编写您自己的 Advisor，请参阅 xref:advisors/custom.adoc[ 编写 Advisor]。

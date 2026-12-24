@@ -13,7 +13,7 @@ Advisor 实现重复模式，例如记忆、检索和工具调用。
 
 代理线束::
 代理中不是模型的所有内容：循环、工具、上下文和内存管理，以及围绕每个调用的检查，如代理 = 模型 + 线束。
-对于建立在 `ChatClient` 上的代理来说，它的主干是客户端的 Advisor 链，而对于 xref:agents/graph.adoc#model-graph-agent[`ModelGraphAgent`] 来说，它是一个图。
+对于建立在 `ChatClient` 上的代理来说，它的主干是客户端的 Advisor 链，而对于 xref:agents/graph.adoc#model-graph-agent[ZT1ZZ] 来说，它是一个图。
 请参阅 xref:agents/index.adoc#agent-harness[特工安全带]。
 
 ChatClient::
@@ -24,7 +24,7 @@ ChatClient::
 获取消息列表并生成响应的模型。
 请参阅 xref:models/chat.adoc[聊天模型]。
 
-压缩::
+压实::
 减少长对话，使其适合上下文窗口，例如通过总结较旧的消息。
 请参阅 xref:memory/session/compaction.adoc[压缩]。
 
@@ -55,7 +55,7 @@ ETL 管道::
 一种可移植表达式，将相似性搜索限制为元数据匹配的文档。
 请参阅 xref:rag/vector-store/filters.adoc[ 元数据过滤器]。
 
-模型上下文协议（MCP）::
+模型上下文协议（MCP） (MCP)::
 一种开放协议，允许 AI 应用程序以标准方式连接到外部工具、资源和提示词。
 请参阅 xref:mcp/index.adoc[模型上下文协议]。
 
@@ -71,7 +71,7 @@ ETL 管道::
 带有在运行时填充的占位符的提示词。
 请参阅 xref:prompts/index.adoc[ 提示词和模板]。
 
-检索增强生成（RAG）::
+检索增强生成（RAG） (RAG)::
 一种从您自己的数据中检索相关内容并将其添加到提示词中的技术，以便模型可以从中回答。
 请参阅 xref:rag/index.adoc[检索增强生成]。
 

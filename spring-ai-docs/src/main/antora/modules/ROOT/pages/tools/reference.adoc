@@ -277,7 +277,7 @@ ToolCallingManager toolCallingManager = ToolCallingManager.builder()
 它的完成原因是 `ToolCallLimitExceededException.FINISH_REASON`，并且批处理中较早成功的任何工具调用都将保留在 `METADATA_PARTIAL_TOOL_RESPONSES` 元数据键下，而不是被丢弃。
 
 对于 `onLimitExceeded(ToolCallLimitBehavior.RETURN_ERROR_RESPONSE)`，经理会跳过调用并合成错误 `ToolResponse`（与 `ToolExecutionException` 使用的机制相同），因此模型被告知已达到限制，并且对话将继续而不是终止。
-如果您直接致电 `ToolCallingManager.executeToolCalls(...)` 而不是通过 `ToolCallingAdvisor`，也可以选择此选项。
+如果您直接呼叫 `ToolCallingManager.executeToolCalls(...)` 而不是通过 `ToolCallingAdvisor`，也可以选择此选项。
 
 通过属性配置：
 
@@ -340,7 +340,7 @@ WARNING: 启用解析回退使得每个工具在模型命名时都可以通过�
 仅当您完全控制解析器公开哪些工具时才启用它。
 
 [[observability]]
-== 可观察性
+== 可观测性
 
 Spring AI 为 `spring.ai.tool` 名称下的工具调用发出测微仪观测结果。
 每个观察捕获：

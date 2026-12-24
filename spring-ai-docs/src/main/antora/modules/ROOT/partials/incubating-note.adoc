@@ -3,6 +3,6 @@
 [IMPORTANT]
 ====
 `Agent<I, O>` 及其上构建的代理在 https://github.com/spring-projects-experimental/spring-ai-agent[spring-projects-experimental/spring-AI-agent] 存储库中孵化，并计划成为 Spring AI 3.0 的一部分。
-在此之前，它们将按自己的时间表发布，组 ID 为 `org.springframework.experimental.ai`，请参阅 xref:agents/foundations.adoc#dependencies[Dependencies]。
+在此之前，它们将按自己的计划发布，组 ID 为 `org.springframework.experimental.ai`，请参阅 xref:agents/foundations.adoc#dependencies[Dependencies]。
 他们的 API 仍然可以改变，欢迎对其设计提供反馈，如 https://github.com/spring-projects-experimental/spring-ai-agent/issues[issues]。
 ====

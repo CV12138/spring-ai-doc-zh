@@ -126,7 +126,7 @@ Spring AI 将此字段映射到 `AssistantMessage` 的 `ReasoningPart`，可通�
 
 使用聊天完成 API 时，官方 OpenAI 推理模型隐藏了思想链内容。
 它们仅在使用统计中公开 `reasoning_tokens` 计数。
-要从官方 OpenAI 模型获取推理摘要，请使用 OpenAI 的响应 API 到 xref:integrations/models/openai/responses.adoc[`OpenAiResponsesChatModel`]。
+要从官方 OpenAI 模型获取推理摘要，请使用 OpenAI 的响应 API 到 xref:integrations/models/openai/responses.adoc[ZT0ZZ]。
 该端点也是 GPT-5.4 及更高版本上唯一支持与工具调用一起推理的端点。
 
 **回退行为：** 当服务器未提供 `reasoning_content` 时（例如，官方 OpenAI 聊天完成），`getReasoning()` 为空，并且已弃用的 `reasoningContent` 元数据字段为空字符串。
@@ -256,7 +256,7 @@ spring.ai.openai.chat.model=deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
 [NOTE]
 ====
 `reasoning_content` 的可用性完全取决于您使用的推理服务器。
-并非所有 OpenAI 兼容服务器都会公开推理内容，即使使用支持推理的模型也是如此。
+并非所有 OpenAI 兼容服务器都会公开推理内容，即使使用具有推理功能的模型也是如此。
 请始终参阅服务器的 API 文档以了解响应中可用的字段。
 ====
 

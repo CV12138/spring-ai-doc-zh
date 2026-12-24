@@ -4,8 +4,8 @@
 通过 https://ollama.com/[Ollama]，您可以在自己的机器上运行决策模型，并通过 xref:models/decision.adoc[决策模型] API 使用它们。
 决策模型从一组已知的可能结果（例如是或否、几个类别之一或等级中的一个级别）中选择一个结果，并告诉您每个结果的可能性有多大。
 
-`OllamaDecisionModel` 通过 xref:integrations/models/systemone.adoc[`spring-ai-systemone`] 模块的 `SystemOneClient` 使用 Ollama https://docs.ollama.com/capabilities/decision[decision] 端点 `/v1/systemone`。
-该端点与聊天分开，只有具有 `decision` 功能的模型才能使用它。
+`OllamaDecisionModel` 通过 xref:integrations/models/systemone.adoc[ZT3ZZ] 模块的 `SystemOneClient` 使用 Ollama https://docs.ollama.com/capabilities/decision[decision] 端点 `/v1/systemone`。
+该端点与聊天分开，只有具有 `decision` 功能的型号才能使用它。
 
 == 先决条件
 
@@ -126,13 +126,13 @@ include::partial$decision/example-questions.adoc[indent=4]
 include::partial$decision/example-answers.adoc[]
 ----
 
-模型名称是唯一的设置，因此便携式 `DecisionOptions` 也可以工作。
+型号名称是唯一的设置，因此便携式 `DecisionOptions` 也可以工作。
 
 TIP: 小决策模型，例如 `d1-omni:600m`，很大程度上取决于选项的描述。
 按照每个选项所涵盖的情况来描述它，就像 `topic` 选项一样。
 
 [[auto-pulling-models]]
-== 自动拉动模型
+== 自动拉动型号
 
 当 Ollama 实例中不可用时，Spring AI 可以自动拉取模型。
 策略、超时和最大重试次数与 xref:integrations/models/ollama/chat.adoc#auto-pulling-models[chat 模型 ] 相同。
@@ -171,11 +171,11 @@ CAUTION: 下载模型可能需要很长时间，因此我们不建议在生产�
 
 [cols="3,2,5"]
 |====
-| 特色 |支持 |笔记
+| 特色|支持 |笔记
 
-| 文字输入 |是的 |
+| 文字输入|是的 |
 | 文字配图|没有 | Ollama 仅决定文本，因此输入中的图像会使调用失败。
-| 字段输入|是的 |当字段顺序发生变化时，模型可能会做出不同的回答，因此请使用 `LinkedHashMap`。
+| 字段输入 |是的 |当字段顺序发生变化时，模型可能会做出不同的回答，因此请使用 `LinkedHashMap`。
 | 对话输入|是的 |发送工具调用和工具结果，而不发送推理。
 | 概率|是的 |对于所有三种问题。
 | 信心|是的 |用于选择和评分答案。
@@ -189,9 +189,9 @@ CAUTION: 下载模型可能需要很长时间，因此我们不建议在生产�
 Ollama 服务于 System One 协议，`OllamaDecisionModel` 以与 System One 集成相同的方式映射请求和响应。
 请参阅“系统一”页面上的 xref:integrations/models/systemone.adoc#request-mapping[Request Mapping] 和 xref:integrations/models/systemone.adoc#response-mapping[Response Mapping]。
 
-== 可观察性
+== 可观测性
 
-Spring AI 将调用观察为 `decision` 操作，其中 `ollama` 作为 `gen_ai.system` 键。
+Spring AI 将调用视为 `decision` 操作，其中 `ollama` 作为 `gen_ai.system` 键。
 请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
 
 include::partial$decision/sample-controller.adoc[]
@@ -252,7 +252,7 @@ OllamaDecisionModel decisionModel = OllamaDecisionModel.builder()
 include::partial$decision/example-short-call.adoc[]
 ----
 
-当选项未设置模型时，模型使用`d1-omni:600m`。
+当选项未设置型号时，型号使用`d1-omni:600m`。
 
 == 示例代码
 

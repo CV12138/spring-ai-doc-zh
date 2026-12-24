@@ -416,7 +416,7 @@ List<Document> rangeResults = vectorStore.searchByRange(
 );
 ----
 
-您还可以在构造时设置默认范围阈值：
+您还可以在构建时设置默认范围阈值：
 
 [source,java]
 ----

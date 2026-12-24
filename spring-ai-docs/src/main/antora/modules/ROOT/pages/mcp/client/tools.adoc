@@ -146,7 +146,7 @@ String response = ChatClient.create(chatModel)
         .content();
 ----
 
-默认情况下，如果未提供自定义转换器 bean，则启动器使用 `ToolContextToMcpMetaConverter.defaultConverter()`，其中：
+默认情况下，如果未提供自定义转换器 bean，则启动程序将使用 `ToolContextToMcpMetaConverter.defaultConverter()`，其中：
 
 * 过滤掉 MCP 交换密钥 (`McpToolUtils.TOOL_CONTEXT_MCP_EXCHANGE_KEY`)
 * 过滤掉具有空值的条目

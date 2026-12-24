@@ -4,7 +4,7 @@
 
 每个 `ChatClient` 调用都由 Advisor 链执行。
 xref:advisors/index.adoc[Advisors] 解释了 Advisor 链、Advisor 的顺序以及它们共享的上下文。
-本页显示如何在 `ChatClient` 上配置 Advisor。
+本页介绍如何在 `ChatClient` 上配置 Advisor。
 
 使用用户文本调用 AI 模型时的常见模式是使用上下文数据附加或扩充提示词。
 
@@ -37,7 +37,7 @@ interface AdvisorSpec {
 IMPORTANT: 该链运行按 `getOrder()` 值排序的 Advisor，而不是按您注册它们的顺序。
 请参阅 xref:advisors/index.adoc#_order[Order] 了解顺序如何决定 Advisor 运行的位置，以及内置 Advisor 的默认顺序。
 
-以下示例将 xref:memory/session/index.adoc[会话记忆] 与检索结合起来：
+以下示例将 xref:memory/session/index.adoc[会话内存] 与检索结合起来：
 
 [source,java]
 ----
@@ -119,7 +119,7 @@ SimpleLoggerAdvisor customLogger = new SimpleLoggerAdvisor(
 );
 ----
 
-这允许您根据您的特定需求定制记录的信息。
+这使您可以根据您的特定需求定制记录的信息。
 
 TIP: 在生产环境中记录敏感信息时要小心。
 
@@ -186,7 +186,7 @@ chatClient.prompt("What day is tomorrow?")
 
 [cols="3,1,3", options="header"]
 |===
-| 物业 |默认|描述
+| 物业 |默认 |描述
 | `spring.ai.chat.client.tool-calling.enabled` | `true` |设置为 `false` 可禁用所有呼叫的 `ToolCallingAdvisor` 自动注册。工具仍会发送到模型，但工具调用不会自动执行。
 | `spring.ai.chat.client.tool-calling.advisor-order` | `Ordered.HIGHEST_PRECEDENCE + 300` |自动注册的 `ToolCallingAdvisor` 在 Advisor 链中的位置。
 |===
@@ -257,7 +257,7 @@ chatClient.prompt("What day is tomorrow?")
 
 == 聊天记忆
 
-NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话内存]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话内存]。
 
 接口`ChatMemory`代表聊天对话存储器的存储器。
 它提供了向对话添加消息、从对话中检索消息以及清除对话历史记录的方法。

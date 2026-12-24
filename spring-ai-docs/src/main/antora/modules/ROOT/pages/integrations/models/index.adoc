@@ -6,9 +6,9 @@
 
 [cols="2,1,1,1,1,1,1,1", options="header"]
 |===
-| 供应商|聊天 | 嵌入 |图片|文字转语音 |转录|内容审核 |决定
+| 供应商|聊天 | 嵌入 |图片|文字转语音 |转录|适度 |决定
 
-| xref:integrations/models/openai/index.adoc[OpenAI]
+| xref:integrations/models/openai/index.adoc[打开AI]
 | xref:integrations/models/openai/chat.adoc[是]
 | xref:integrations/models/openai/embeddings.adoc[是]
 | xref:integrations/models/openai/image.adoc[是]
@@ -35,12 +35,12 @@
 | xref:integrations/models/vertex-ai/text-embeddings.adoc[是]
 | | | | |
 
-| xref:integrations/models/bedrock/index.adoc[Amazon Bedrock]
+| xref:integrations/models/bedrock/index.adoc[亚马逊基岩]
 | xref:integrations/models/bedrock/converse.adoc[是]
 | xref:integrations/models/bedrock/cohere-embeddings.adoc[Cohere]、xref:integrations/models/bedrock/titan-embeddings.adoc[Titan]
 | | | | |
 
-| xref:integrations/models/mistral-ai/index.adoc[Mistral AI]
+| xref:integrations/models/mistral-ai/index.adoc[米斯特拉尔 AI]
 | xref:integrations/models/mistral-ai/chat.adoc[是]
 | xref:integrations/models/mistral-ai/embeddings.adoc[是]
 | | |
@@ -57,12 +57,12 @@
 | xref:integrations/models/deepseek.adoc[是]
 | | | | | |
 
-| xref:integrations/models/elevenlabs.adoc[ElevenLabs]
+| xref:integrations/models/elevenlabs.adoc[十一实验室]
 | | |
 | xref:integrations/models/elevenlabs.adoc[是]
 | | |
 
-| xref:integrations/models/stability-ai.adoc[Stability AI]
+| xref:integrations/models/stability-ai.adoc[稳定性 AI]
 | |
 | xref:integrations/models/stability-ai.adoc[是]
 | | | |
@@ -71,7 +71,7 @@
 | | | | | |
 | xref:integrations/models/systemone.adoc[是]
 
-| xref:integrations/models/transformers.adoc[Transformers (ONNX)]
+| xref:integrations/models/transformers.adoc[变形金刚 (ONNX)]
 |
 | xref:integrations/models/transformers.adoc[是]
 | | | | |

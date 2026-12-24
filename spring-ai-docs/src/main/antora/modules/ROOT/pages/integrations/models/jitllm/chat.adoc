@@ -6,7 +6,7 @@ https://github.com/beehive-lab/jitllm[jitLLM] 在应用程序的 JVM 内、CPU �
 Spring AI 应用程序通过 `JitLlmChatModel` 使用 jitLLM，`JitLlmChatModel` 实现了 Spring AI 的 `ChatModel` 和 `StreamingChatModel` 接口。
 
 NOTE: jitLLM Spring AI 集成是由 jitLLM 项目维护的外部模块，而不是 Spring AI 存储库的一部分。
-其工件随每个 jitLLM 版本一起发布到 `io.github.beehive-lab` 组下的 Maven Central。
+每个 jitLLM 版本都会将其工件发布到 `io.github.beehive-lab` 组下的 Maven Central。
 有关最新详细信息，请参阅 https://github.com/beehive-lab/jitllm/tree/main/spring-ai[jitLLM Spring AI README]。
 
 == 先决条件
@@ -19,7 +19,7 @@ NOTE: jitLLM Spring AI 集成是由 jitLLM 项目维护的外部模块，而不�
 不需要 API 密钥或外部服务。
 
 每个 jitLLM 版本都有两个 JDK 系列：`<version>-jdk22plus`（适用于 JDK 22 及更高版本）和 `<version>-jdk21`（适用于 JDK 21）。
-对每个 jitLLM 工件使用相同的后缀：每行都依赖于同一行的 jitLLM。
+对每个 jitLLM 工件使用相同的后缀：每行都取决于同一行的 jitLLM。
 
 == 自动配置
 
@@ -103,11 +103,11 @@ jitLLM 未在那里列出，因此您需要手动添加上面的依赖项。
 | spring.AI.jitllm.chat.model-path | spring.AI.jitllm.chat.model-path |要加载的 GGUF 模型文件。设置该值或 `model-url`。 | -
 | spring.AI.jitllm.chat.model-url | spring.AI.jitllm.chat.model-url |要下载一次到缓存目录的 GGUF 模型：`https` URL 或 Hugging Face 存储库的 `main` 分支上的文件的 `hf://<owner>/<repository>/<file>.gguf`。设置该值或 `model-path`。 | -
 | spring.AI.jitllm.chat.cache-directory | spring.AI.jitllm.chat.cache-directory |下载模型的保存位置。 | `~/.cache/jitllm/models`
-| spring.AI.jitllm.chat.hugging-face-Token | spring.AI.jitllm.chat.hugging-face-Token |拥抱脸访问 Token，适用于门控或私人模型。它仅发送至 `hf://` `model-url` 的 Hugging Face。 | -
+| spring.AI.jitllm.chat.hugging-face-Token | spring.AI.jitllm.chat.hugging-face-Token |拥抱脸部访问 Token，适用于门控或私人模型。它仅发送至 `hf://` `model-url` 的 Hugging Face。 | -
 | spring.AI.jitllm.chat.thinking | spring.AI.jitllm.chat.thinking |具有推理阶段的模型（例如 Qwen 3）是否使用它：`default`（模型自身的行为）、`enabled` 或 `disabled`。不能代表控制的模型会拒绝 `enabled` 和 `disabled`。 | `default`
-| spring.AI.jitllm.chat.模型名称 | spring.AI.jitllm.chat.model-name响应中报告的模型名称元数据。 |模型文件名
+| spring.AI.jitllm.chat.模型名称 | spring.AI.jitllm.chat.model-name响应中报告的型号名称元数据。 |模型文件名
 | spring.AI.jitllm.chat.on-gpu | spring.AI.jitllm.chat.on-gpu |通过 TornadoVM 在 GPU 上运行。 JVM 必须通过 TornadoVM 使用 `-Duse.tornadovm=true` 启动。后端是 SDK 提供的后端。 | `false`
-| spring.AI.jitllm.chat.context-length | spring.AI.jitllm.chat.context-length要分配的上下文长度，以 Token 为单位。 `0`使用该模型自己的。 | `0`
+| spring.AI.jitllm.chat.context-length | spring.AI.jitllm.chat.context-length要分配的上下文长度，以 Token 为单位。 `0`使用该型号自己的。 | `0`
 | spring.AI.jitllm.chat.max-Token | spring.AI.jitllm.chat.max-Token |生成的 Token 的最大数量。 | `512`
 | spring.AI.jitllm.chat.温度|采样温度。 | `0.1`
 | spring.AI.jitllm.chat.top-p | spring.AI.jitllm.chat.top-p |核采样概率质量。 | `0.95`
@@ -115,7 +115,7 @@ jitLLM 未在那里列出，因此您需要手动添加上面的依赖项。
 | spring.AI.jitllm.chat.stop-sequences | spring.AI.jitllm.chat.stop-sequences当出现在输出中时停止生成的序列。 | -
 |====
 
-`topK`、`frequencyPenalty` 和 `presencePenalty` 在 `ChatOptions` 中被接受但被忽略：jitLLM 的采样器不支持它们。
+`topK`、`frequencyPenalty` 和 `presencePenalty` 在 `ChatOptions` 中被接受，但被忽略：jitLLM 的采样器不支持它们。
 
 TIP: 可以根据请求使用 `JitLlmChatOptions` 覆盖采样属性（`max-tokens`、`temperature`、`top-p`、`seed`、`stop-sequences`）。
 其他的在模型加载时就固定了。
@@ -130,7 +130,7 @@ spring.ai.jitllm.chat.model-url=hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.ggu
 ----
 
 该文件在启动时下载到 `<cache-directory>/<owner>/<repository>/<file>`（或 `<cache-directory>/<host>/<path>` 对于 `https` URL），稍后开始使用缓存的副本。
-下载被写入 `.part` 文件，并且仅在完成后才移动到位。
+下载被写入 `.part` 文件，并且仅在完成后才移至适当位置。
 
 == 运行时选项 [[聊天选项]]
 
@@ -192,9 +192,9 @@ tornado --jvm="-Duse.tornadovm=true --add-modules jdk.incubator.vector -Dtornado
   -cp "target/classes:$(cat cp.txt)" com.example.Application
 ----
 
-响应元数据报告 `on-gpu` 和提示词以及生成的 Token 汇率。
+响应元数据报告 `on-gpu` 和提示词并生成 Token 速率。
 
-在加载到 GPU 之前，模型的设备内存根据其元数据进行预测并记录，并与 TornadoVM 的预算 `-Dtornado.device.memory` 进行比较；预测的超限将被记录为警告。
+在加载到 GPU 之前，模型的设备内存根据其元数据进行预测并记录下来，并与 TornadoVM 的预算 `-Dtornado.device.memory` 进行比较；预测的超限将被记录为警告。
 耗尽设备内存的模型会失败，并显示 `IllegalStateException`，它指定了要更改的内容（更大的预算、更短的上下文、或更小或更量化的模型）：在启动时，或者在构建执行计划的后端的第一个请求时。
 
 NOTE: 每个 JVM 加载一个 GPU 模型。关闭 GPU 模型会重置同一 JVM 中的另一个 GPU 模型仍在使用的 TornadoVM 状态。

@@ -10,7 +10,7 @@ Spring AI 提供了与 Advisor 一样的简单输入护栏，以及决策模型�
 它检查提示词中每条消息的文本，不仅是用户消息：系统消息和对话历史记录也会检查。
 使用默认顺序，内存 Advisor 首先运行，因此它们添加的历史记录是检查的一部分。
 因此，您自己的系统提示词或对话的前一轮中的敏感词会阻止接下来的每个呼叫。
-该模型不会被调用，而是 Advisor 返回固定的失败响应。
+该模型不会被调用，而是 Advisor 返回固定的故障响应。
 
 [source,java]
 ----
@@ -24,7 +24,7 @@ ChatClient chatClient = ChatClient.builder(chatModel)
 
 [cols="2,5", options="header"]
 |===
-| 建造者方法 |描述
+| 建造者方法|描述
 
 | `sensitiveWords`
 | 在提示词消息文本中查找的单词。
@@ -91,12 +91,12 @@ if (response.getYesNo("injection").isYes(0.8)) {
 ----
 
 您可以选择在护栏阻挡输入之前模型的确定程度，此处的概率为 `0.8`。
-xref:rag/modules.adoc#_decisiondocumentfilter[`DecisionDocumentFilter`] 将相同的想法应用于 RAG 管道检索的文档，并在它们到达提示词之前检查它们是否有提示词注入。
+xref:rag/modules.adoc#_decisiondocumentfilter[ZT0ZZ] 将相同的想法应用于 RAG 管道检索的文档，并在它们到达提示词之前检查它们是否有提示词注入。
 
 .社区：Spring AI 决策扩展
 [TIP]
 ====
-link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[`DecisionGuardrailAdvisor`] 将此支票转换为 Advisor。
+link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[ZT0ZZ] 将此支票转换为 Advisor。
 一个在用户消息到达内存之前对其进行筛选，另一个对回复进行筛选，每一个都针对在单个决策调用中回答的一组危险。
 其拒绝被标记为 `GuardrailRefusal`。
 请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
@@ -108,4 +108,4 @@ xref:models/moderation.adoc[审核模型] 对文本进行潜在有害内容的�
 您可以在将用户输入发送到聊天模型之前调用它，或者在返回响应之前调用它。
 
 * xref:integrations/models/openai/moderation.adoc[OpenAI 审核]
-* xref:integrations/models/mistral-ai/moderation.adoc[Mistral AI 节制]
+* xref:integrations/models/mistral-ai/moderation.adoc[米斯特拉尔 AI 节制]

@@ -3,7 +3,7 @@
 :page-aliases: api/audio/transcriptions.adoc, api/transcriptions.adoc
 
 Spring AI 通过 `TranscriptionModel` 接口为语音到文本转录提供统一的 API。
-这允许您编写可跨不同转录提供程序工作的可移植代码。
+这允许您编写可跨不同转录提供程序运行的可移植代码。
 
 == 支持的提供商
 
@@ -59,7 +59,7 @@ Flux<String> text = transcriptionModel.streamTranscribe(new FileSystemResource("
 `stream(AudioTranscriptionPrompt)` 返回 `AudioTranscriptionResponse` 块而不是文本。
 OpenAI 转录模型在转录时对文本进行流式传输。
 Google GenAI 转录模型将整个转录作为单个元素返回。
-不支持流式输出的模型会失败并显示 `UnsupportedOperationException`。
+不支持流式输出的型号会失败并显示 `UnsupportedOperationException`。
 
 === 音频转录提示词
 

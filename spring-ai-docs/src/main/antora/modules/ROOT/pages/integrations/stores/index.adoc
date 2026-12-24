@@ -1,5 +1,5 @@
 [[conversation-stores]]
-= 会话与记忆存储
+= 会话和内存存储
 
 这些集成使对话得以持续。
 
@@ -10,7 +10,7 @@
 | xref:integrations/stores/session-jdbc.adoc[JDBC 会话存储库]
 | xref:memory/session/index.adoc[Session API]
 
-| xref:integrations/stores/chat-memory-repositories.adoc[聊天记忆存储库]
+| xref:integrations/stores/chat-memory-repositories.adoc[聊天内存存储库]
 | 已弃用的 xref:memory/chat-memory.adoc[Chat Memory] API，包含 JDBC、Cassandra、Neo4j、MongoDB 和 Redis 的存储库。
 |===
 

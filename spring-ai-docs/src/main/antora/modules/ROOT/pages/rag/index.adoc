@@ -2,7 +2,7 @@
 = 检索增强生成（RAG）
 :page-aliases: api/retrieval-augmented-generation.adoc
 
-检索增强生成（RAG） 是一种有助于克服大型语言模型限制的技术
+检索增强生成（RAG） (RAG) 是一种有助于克服大型语言模型限制的技术
 与长篇内容、事实准确性和情境意识作斗争。
 
 Spring AI 通过提供模块化架构来支持 RAG，该架构允许您自己构建自定义 RAG 流
@@ -31,7 +31,7 @@ Spring AI 使用 `Advisor` API 为常见的 RAG 流提供开箱即用的支持�
 
 来自矢量数据库的响应被附加到用户文本中，为 AI 模型生成响应提供上下文。
 
-假设您已将数据加载到 `VectorStore` 中，则可以通过向 `ChatClient` 提供 `QuestionAnswerAdvisor` 的实例来执行检索增强生成（RAG）。
+假设您已将数据加载到 `VectorStore` 中，则可以通过向 `ChatClient` 提供 `QuestionAnswerAdvisor` 的实例来执行检索增强生成（RAG） (RAG)。
 
 [source,java]
 ----

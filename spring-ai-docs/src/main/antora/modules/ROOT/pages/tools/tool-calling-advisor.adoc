@@ -6,7 +6,7 @@
 它由 `DefaultChatClient` 自动注册并驱动请求/响应循环，直到模型在没有工具调用的情况下生成响应。
 
 此页面是构建器 API、配置选项、挂钩方法和扩展模式的参考。
-有关循环的概念概述，请参阅 xref:tools/loop.adoc#the-tool-calling-loop[工具调用 循环 ]。
+有关循环的概念概述，请参阅 xref:tools/loop.adoc#the-tool-calling-loop[ZT2ZZ 循环 ]。
 有关更广泛的递归 Advisor 模式，请参阅 xref:advisors/recursive.adoc[Recursive Advisors]。
 
 [[overview]]
@@ -19,7 +19,7 @@
 这高于默认的 `MessageChatMemoryAdvisor` 顺序 (ZZT1​​ZZ)，默认情况下，默认情况下将内存 Advisor **置于工具循环外部**。
 请参阅 xref:tools/loop.adoc#memory-and-the-tool-loop[内存和工具循环]。
 
-NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话内存]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话内存]。
 
 [[builder]]
 == 建设者
@@ -46,7 +46,7 @@ NOTE: 大多数应用程序不会直接构造 `ToolCallingAdvisor` — `DefaultC
 
 [cols="1,4,1", options="header"]
 |====
-| 选项 |描述 |默认
+| 选项|描述 |默认
 
 | `toolCallingManager(ToolCallingManager)`
 | 用于执行工具调用的 `ToolCallingManager` 实例。
@@ -356,7 +356,7 @@ while (response.chatResponse() != null && response.chatResponse().hasToolCalls()
 ----
 
 这种模式很冗长。
-在大多数情况下，您应该更喜欢 xref:#observing-the-tool-calling-loop[ 在循环中放置自定义 Advisor] — 您保留框架的循环并仅拦截块流。
+在大多数情况下，您应该更喜欢 xref:#observing-the-tool-calling-loop[ 在循环中放置自定义 AdvisorZT1ZZ — 您保留框架的循环并仅拦截块流。
 
 [[observing-the-tool-calling-loop]]
 == 观察工具调用循环

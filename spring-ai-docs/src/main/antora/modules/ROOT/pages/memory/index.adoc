@@ -2,7 +2,7 @@
 = 记忆
 
 大型语言模型是无状态的：它们不记得之前的请求。
-要进行对话，应用程序必须存储所说的内容，并在每个新请求中发送其中的相关部分。
+要进行对话，应用程序必须存储所说的内容，并随每个新请求发送其中的相关部分。
 
 Spring AI 为此有两个 API。
 
@@ -16,11 +16,11 @@ Spring AI 为此有两个 API。
 
 | xref:memory/chat-memory.adoc[聊天记录]
 | 自 2.1.0 起已弃用，并计划在 3.0.0 中删除。
-xref:memory/chat-memory.adoc#_vectorstorechatmemoryadvisor[`VectorStoreChatMemoryAdvisor`] 并未弃用。
+The xref:memory/chat-memory.adoc#_vectorstorechatmemoryadvisor[ZT0ZZ] is not deprecated.
 |===
 
 将会话记忆用于新应用。
-如果您已使用 `ChatMemory` API，则 xref:upgrading/session-memory.adoc[迁移到会话记忆] 会将一个 API 映射到另一个。
+如果您已使用 `ChatMemory` API，则 xref:upgrading/session-memory.adoc[迁移到会话内存] 会将一个 API 映射到另一个。
 
 xref:integrations/stores/index.adoc[Session 和内存存储] 中描述了会话的持久化位置。
 

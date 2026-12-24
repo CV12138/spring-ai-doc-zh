@@ -88,7 +88,7 @@ List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder
 
 == 元数据过滤
 
-您还可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 S3 向量存储结合使用。
+您也可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 S3 向量存储结合使用。
 
 例如，您可以使用文本表达语言：
 

@@ -8,7 +8,7 @@ Spring AI 通过 `OpenAiResponsesChatModel` 支持 OpenAI 的响应 API (`/v1/re
 
 * **与工具调用一起推理。** 从 GPT-5.4 开始，聊天完成不支持工具调用以及 `none` 之外的推理工作。
 回应确实如此。
-如果您在当前的旗舰模型上构建代理，那么这是正确性差距而不是缺失的功能。
+如果您在当前的旗舰型号上构建代理，那么这是正确性差距而不是缺失的功能。
 * **推理摘要和服务器执行的工具。** Web 搜索、文件搜索、代码解释器、远程 MCP 和图像生成在 OpenAI 自己的请求内运行，并且推理摘要会返回而不是隐藏。
 
 [IMPORTANT]
@@ -21,7 +21,7 @@ Spring AI 通过 `OpenAiResponsesChatModel` 支持 OpenAI 的响应 API (`/v1/re
 [IMPORTANT]
 ====
 在聊天记忆存储库中，只有 `InMemoryChatMemoryRepository` 保留了完整的对话，包括推理。
-xref:memory/session/index.adoc[会话记忆]存储每条消息的部分，因此它的存储库（例如xref:integrations/stores/session-jdbc.adoc[JDBC存储库]）也保留推理。
+xref:memory/session/index.adoc[会话内存]存储每条消息的部分，因此它的存储库（例如xref:integrations/stores/session-jdbc.adoc[JDBC存储库]）也保留推理。
 
 在失去连续性的情况下，对话仍然有效，答案仍然正确；模型每回合都从头开始推理。
 在单个工具循环内，始终保持连续性，因为聊天记忆位于循环外部。
@@ -354,7 +354,7 @@ for (MessagePart part : message.getParts()) {
 `openai.responses.hosted_tool_calls` 总结单个请求内的活动，因此下一回合无需重播任何内容；每个项目的权威副本是它所映射到的 `UnknownPart`，它逐字保存该项目。
 
 `annotations` 密钥仅在名称上与 `OpenAiChatModel` 匹配。
-该模型发布`List<Map<String, Object>>`； `OpenAiChatModel` 发布了 OpenAI SDK 自己的注释对象。
+该型号发布`List<Map<String, Object>>`； `OpenAiChatModel` 发布了 OpenAI SDK 自己的注释对象。
 当您将一个 bean 替换为另一个 bean 时，需要调整转换条目的代码。
 
 在响应元数据上，用 `response.getMetadata()` 读取：
@@ -384,12 +384,12 @@ for (MessagePart part : message.getParts()) {
 
 | `n`、停止序列、频率和存在惩罚、`seed`、`logit_bias`、`topK` |没有等效的响应。每个选项警告一次并被忽略。
 | 音频输入和输出|端点不支持。明确拒绝。
-| 服务器端会话状态 |未实施；请参阅 <<statelessness,无状态>>。
+| 服务器端会话状态|未实施；请参阅 <<statelessness,无状态>>。
 | `store` |始终以 `false` 形式发送且不可配置，因为存储的响应不会返回重播的推理。请参阅 <<statelessness,无状态>>。
 | 后台执行、上下文压缩、MCP 批准、WebSocket 模式 |未实施。
-| 推理过程中的连续性 | `InMemoryChatMemoryRepository` 以外的聊天记忆存储库会丢失，因为它们不保留消息部分。使用 `InMemoryChatMemoryRepository`、xref:memory/session/index.adoc[会话记忆] 存储库以及工具循环内进行保存。请参阅 <<lossless-replay, 无损重播 >>。
+| 推理过程中的连续性 | `InMemoryChatMemoryRepository` 以外的聊天记忆存储库会丢失，因为它们不保留消息部分。使用 `InMemoryChatMemoryRepository`、xref:memory/session/index.adoc[会话内存] 存储库以及工具循环内进行保存。请参阅 <<lossless-replay, 无损重播 >>。
 | OpenAI 兼容后端（vLLM、Ollama、LiteLLM、网关）|经常实施 `/v1/chat/completions`，但不实施 `/v1/responses`。因此，“聊天完成”仍然是默认值。
-| GitHub 模型 | GitHub 模型不支持响应 API
+| GitHub 型号 | GitHub 型号不支持响应 API
 |====
 
 == 从聊天完成迁移
@@ -400,7 +400,7 @@ for (MessagePart part : message.getParts()) {
 . 删除任何 `n`、停止顺序、惩罚、`seed` 或 `logit_bias` 设置 - 此处将忽略它们。
 . 将 `id`、`role`、`finishReason`、`refusal`、`annotations` 或 `reasoningContent` 的任何读取从助理消息的元数据移至 `response.getResult().getMetadata()`。
 该模型不会在消息上发布任何内容；请参阅 <<metadata-reference, 元数据参考 >>。
-. 如果您依赖轮次之间的推理连续性，请使用 `InMemoryChatMemoryRepository` 或 xref:memory/session/index.adoc[会话记忆]。
+. 如果您依赖轮次之间的推理连续性，请使用 `InMemoryChatMemoryRepository` 或 xref:memory/session/index.adoc[会话内存]。
 其他聊天记忆存储库不会保留消息部分，因此它们会丢失它。
 . 删除任何 `store` 设置。
 该端点总是发送`store=false`；如果您依赖 OpenAI 保留聊天完成输出，则此处不再发生这种情况。

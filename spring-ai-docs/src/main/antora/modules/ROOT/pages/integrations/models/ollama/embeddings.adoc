@@ -66,7 +66,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 
 === 基本属性
 
-前缀 `spring.ai.ollama` 是配​​置到 Ollama 的连接的属性前缀
+前缀 `spring.ai.ollama` 是配​​置与 Ollama 的连接的属性前缀
 
 [cols="3,6,1"]
 |====
@@ -107,8 +107,8 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 [cols="4,5,1", stripes=even]
 |====
 | 物业 |描述 |默认
-| 弹簧.AI.模型.嵌入 |启用 Ollama 嵌入模型自动配置。 | Ollama
-| 弹簧.AI.Ollama.嵌入.模型| https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的模型] 的名称。
+| 弹簧.AI.型号.嵌入 |启用 Ollama 嵌入模型自动配置。 | Ollama
+| 弹簧.AI.Ollama.嵌入.模型| https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的型号] 的名称。
 您可以使用专用的 https://ollama.com/search?c=embedding[Embedding Model] 类型 | mxbai-嵌入-大
 | spring.AI.Ollama.嵌入.保持活动 |控制模型在请求后加载到内存中的时间长度 | 5m
 | spring.AI.Ollama.嵌入.truncate |截断每个输入的末尾以适合上下文长度。如果为 false 并且超出上下文长度，则返回错误。  |真的
@@ -142,12 +142,12 @@ EmbeddingResponse embeddingResponse = embeddingModel.call(
 ----
 
 [[auto-pulling-models]]
-== 自动拉动模型
+== 自动拉动型号
 
 当 Ollama 实例中不可用时，Spring AI Ollama 可以自动拉取模型。
 此功能对于开发和测试以及将应用程序部署到新环境特别有用。
 
-TIP: 您还可以按名称拉出数千个免费 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
+TIP: 您还可以按名称拉出数千个免费的 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
 
 拉取模型的策略有以下三种：
 

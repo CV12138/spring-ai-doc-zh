@@ -20,7 +20,7 @@
 | xref:integrations/models/anthropic/chat.adoc[人类]
 | 文本、PDF、图像 |是的 |是的 |是的 |是的 |是的 |没有 |不
 
-| xref:integrations/models/bedrock/converse.adoc[亚马逊 Bedrock Converse]
+| xref:integrations/models/bedrock/converse.adoc[亚马逊 Bedrock 匡威]
 | 文字、图像、视频、文档 |是的 |是的 |是的 |是的 |是的 |没有 |不
 
 | xref:integrations/models/deepseek.adoc[DeepSeek]
@@ -29,7 +29,7 @@
 | xref:integrations/models/google-genai/chat.adoc[Google GenAI]
 | 文本、PDF、图像、音频、视频 |是的 |是的 |是的 |是的 |是的 |没有 |不
 
-| xref:integrations/models/mistral-ai/chat.adoc[Mistral AI]
+| xref:integrations/models/mistral-ai/chat.adoc[米斯特拉尔 AI]
 | 文字、图像|是的 |是的 |是的 |是的 |是的 |没有 |是的
 
 | xref:integrations/models/ollama/chat.adoc[Ollama]
@@ -45,19 +45,19 @@
 | 文字、图像|是的 |是的 |是的 |是的 |取决于服务 |没有 |是的
 
 | xref:integrations/models/openai-compatible/groq.adoc[Groq]，通过OpenAI模块
-| 文字、图像|是的 |是的 |是的 |是的 |取决于服务|没有 |是的
+| 文字、图像|是的 |是的 |是的 |是的 |取决于服务 |没有 |是的
 
 | xref:integrations/models/openai-compatible/nvidia.adoc[NVIDIA]，通过OpenAI模块
 | 文字、图像|是的 |是的 |是的 |是的 |取决于服务 |没有 |是的
 
 | xref:integrations/models/openai-compatible/perplexity.adoc[Perplexity]，通过OpenAI模块
-| 文字|没有 |是的 |是的 |是的 |取决于服务 |没有 |是的
+| 文字|没有 |是的 |是的 |是的 |取决于服务|没有 |是的
 
 | xref:integrations/models/openai-compatible/docker-model-runner.adoc[Docker Model Runner]，通过OpenAI模块
-| 取决于模型 |取决于模型 |是的 |是的 |是的 |取决于模型 |是的 |是的
+| 取决于型号 |取决于型号 |是的 |是的 |是的 |取决于型号 |是的 |是的
 
 | xref:integrations/models/jinfer/chat.adoc[Quixotic AI Jinfer]（社区）
-| 文本、图像、音频、视频，具体取决于模型 |是的 |是的 |没有 |是的 |是的 |是的 |不
+| 文本、图像、音频、视频，具体取决于型号 |是的 |是的 |没有 |是的 |是的 |是的 |不
 
 | xref:integrations/models/jitllm/chat.adoc[jitLLM]（社区）
 | 文字|是的 |是的 |没有 |是的 |没有 |是的 |不

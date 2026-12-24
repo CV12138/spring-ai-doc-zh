@@ -5,7 +5,7 @@
 审核模型检查文本中是否存在有害内容，例如仇恨、骚扰、暴力或自残。
 对于每次检查，它都会返回文本是否被标记、标记为哪些类别以及每个类别的分数。
 
-在传递之前，使用它来检查用户发送到您的应用程序的内容，或者聊天模型回答的内容。
+使用它来检查用户发送到您的应用程序的内容，或者在传递之前聊天模型回答的内容。
 xref:resilience/guardrails.adoc[Guardrails] 展示了审核如何与其他方法配合来阻止不需要的内容。
 
 == API概述
@@ -20,10 +20,10 @@ public interface ModerationModel extends Model<ModerationPrompt, ModerationRespo
 }
 ----
 
-* `ModerationPrompt` 保存要检查的文本，如 `ModerationMessage` 和可选的 `ModerationOptions`，其唯一可移植选项是模型名称。
+* `ModerationPrompt` 保存要检查的文本，如 `ModerationMessage` 和可选的 `ModerationOptions`，其唯一可移植选项是型号名称。
 * 一个`ModerationResponse` 持有一个`Generation`，其输出是`Moderation`。
 * `Moderation` 保存请求的 ID、应答的模型以及 `ModerationResult` 条目的列表。
-* `ModerationResult` 包含：
+* `ModerationResult` 持有：
 ** `isFlagged()`，文本是否被标记。
 ** `getCategories()`，一个 `Categories` 对象，每个类别都有一个标志，例如 `isHate()` 或 `isViolence()`。
 ** `getCategoryScores()`，一个 `CategoryScores` 对象，每个类别都有一个分数，例如 `getHate()` 或 `getViolence()`。
@@ -64,6 +64,6 @@ ModerationResponse response = moderationModel.call(new ModerationPrompt("Text to
 == 可用的实现
 
 * xref:integrations/models/openai/moderation.adoc[OpenAI 审核]
-* xref:integrations/models/mistral-ai/moderation.adoc[Mistral AI 节制]
+* xref:integrations/models/mistral-ai/moderation.adoc[米斯特拉尔 AI 节制]
 
 xref:models/decision.adoc[决策模型]还可以充当护栏，用于检查调节模型未涵盖的内容，例如提示词注入。

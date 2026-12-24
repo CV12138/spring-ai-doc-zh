@@ -105,5 +105,5 @@ image::etl-class-diagram.jpg[align="center"]
 
 == 在这个部分
 
-* xref:rag/etl/transformers.adoc[Transformers]
-* xref:rag/etl/writers.adoc[写入器]
+* xref:rag/etl/transformers.adoc[变形金刚]
+* xref:rag/etl/writers.adoc[作家]

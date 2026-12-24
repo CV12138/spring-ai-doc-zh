@@ -13,7 +13,7 @@
 
 === 大语言模型提供商选择
 
-对于提示词工程，您将首先选择模型。
+对于提示词工程，您将首先选择型号。
 Spring AI 支持 xref:integrations/models/comparison.adoc[多个大语言模型提供商]（例如 OpenAI、Anthropic、Google GenAI、AWS Bedrock、Ollama 等），让您无需更改应用程序代码即可切换提供商 - 只需更新您的配置。
 只需添加选定的启动器依赖项 `spring-ai-starter-model-<MODEL-PROVIDER-NAME>` 即可。
 例如，以下是如何启用 Anthropic Claude API：
@@ -26,7 +26,7 @@ Spring AI 支持 xref:integrations/models/comparison.adoc[多个大语言模型�
 </dependency>
 ----
 
-您可以像这样指定大语言模型模型名称：
+您可以像这样指定大语言模型型号名称：
 
 [source,java]
 ----
@@ -41,7 +41,7 @@ Spring AI 支持 xref:integrations/models/comparison.adoc[多个大语言模型�
 image::https://docs.spring.io/spring-ai/reference/_images/chat-options-flow.jpg[width=500,float=right]
 
 在我们深入研究提示词工程技术之前，有必要了解如何配置大语言模型的输出行为。
-Spring AI 提供了多个配置选项，使您可以通过 xref:models/chat.adoc#_chat_options[ChatOptions] 构建器控制生成的各个方面。
+Spring AI 提供了多个配置选项，可让您通过 xref:models/chat.adoc#_chat_options[ChatOptions] 构建器控制生成的各个方面。
 
 所有配置都可以通过编程方式应用，如下面的示例所示，或者在启动时通过 Spring 应用程序属性来应用。
 
@@ -64,12 +64,12 @@ Spring AI 提供了多个配置选项，使您可以通过 xref:models/chat.adoc
 
 了解温度对于提示词工程至关重要，因为不同的技术受益于不同的温度设置。
 
-.采样选项和当前模型
+.采样选项和当前型号
 [NOTE]
 ====
 许多当前模型，特别是推理模型，忽略或拒绝采样选项 `temperature`、`topK` 和 `topP`。
 例如，Spring AI 的 Anthropic 集成会忽略它们并记录警告，因为当前的 Anthropic API 不再接受它们，并且大多数 OpenAI 推理模型仅接受默认温度。
-在其 xref:integrations/models/index.adoc[提供商页面] 上检查您的模型的选项。
+在其 xref:integrations/models/index.adoc[提供商页面] 上检查您的型号的选项。
 本页上使用 Claude 的示例未设置它们。
 ====
 
@@ -123,7 +123,7 @@ Sentiment result = chatClient.prompt("...")
 
 当与指示模型返回结构化数据的系统提示词结合使用时，此功能尤其强大。
 
-==== 特定于模型的选项
+==== 特定于型号的选项
 
 虽然便携式 `ChatOptions` 在不同的大语言模型提供程序之间提供一致的接口，但 Spring AI 还提供特定于模型的选项类，这些选项类公开特定于提供程序的功能和配置。
 这些特定于模型的选项允许您利用每个大语言模型提供商的独特功能。
@@ -204,9 +204,9 @@ public void pt_zero_shot(ChatClient chatClient) {
 请注意 `.entity(Sentiment.class)` 直接映射到 Java 枚举。
 有了支持它的模型，低温（例如 `0.1`）可以使分类更具确定性。
 
-*Reference:* Brown, T. B., et al. （2020）。
-"Language Models are Few-Shot Learners." arXiv：2005.14165。
-link:https://arxiv.org/abs/2005.14165[https://arxiv.org/abs/2005.14165]
+*参考文献：* Brown, T. B. 等人。 （2020）。
+“语言模型是小样本学习者。” arXiv：2005.14165。
+link:https://arxiv.org/abs/2005.14165[ZT2ZZ
 
 === 2.2 一次和几次提示词
 
@@ -259,15 +259,15 @@ public void pt_one_shot_few_shots(ChatClient chatClient) {
 对于需要特定格式、处理边缘情况或任务定义在没有示例的情况下可能不明确的任务，少量提示词尤其有效。
 示例的质量和多样性会显着影响性能。
 
-*Reference:* Brown, T. B., et al. （2020）。
-"Language Models are Few-Shot Learners." arXiv：2005.14165。
-link:https://arxiv.org/abs/2005.14165[https://arxiv.org/abs/2005.14165]
+*参考文献：* Brown, T. B. 等人。 （2020）。
+“语言模型是小样本学习者。” arXiv：2005.14165。
+link:https://arxiv.org/abs/2005.14165[ZT2ZZ
 
 === 2.3 系统、情境和角色提示词
 
 ==== 系统提示词
 
-系统提示词设置了语言模型的整体背景和目的，定义了模型应该做什么的“大局”。
+系统提示词设置了语言模型的整体上下文和目的，定义了模型应该做什么的“大局”。
 它为模型的响应建立行为框架、约束和高级目标，与特定的用户查询分开。
 
 系统提示词在整个对话过程中充当持久的“使命宣言”，允许您设置全局参数，例如输出格式、语气、道德界限或角色定义。
@@ -330,7 +330,7 @@ MovieReviews movieReviews = chatClient
 
 *参考：* OpenAI。
 (2022).
-"System Message." link:https://platform.openai.com/docs/guides/chat/introduction[https://platform.openai.com/docs/guides/chat/introduction]
+“系统消息。” link:https://platform.openai.com/docs/guides/chat/introduction[ZT2ZZ
 
 ==== 角色提示词
 
@@ -387,11 +387,11 @@ public void pt_role_prompting_2(ChatClient chatClient) {
 
 *参考文献：* Shanahan, M. 等人。 （2023）。
 “使用大型语言模型进行角色扮演。” arXiv：2305.16367。
-link:https://arxiv.org/abs/2305.16367[https://arxiv.org/abs/2305.16367]
+link:https://arxiv.org/abs/2305.16367[ZT2ZZ
 
 ==== 情境提示词
 
-Contextual prompting provides additional background information to the model by passing context parameters.
+上下文提示词通过传递上下文参数为模型提供额外的背景信息。
 这项技术丰富了模型对具体情况的理解，从而能够做出更相关和定制的响应，而不会使主要指令变得混乱。
 
 通过提供上下文信息，您可以帮助模型了解与当前查询相关的特定领域、受众、约束或背景事实。
@@ -420,7 +420,7 @@ Spring AI 使用 param() 方法注入上下文变量，使上下文提示词变�
 
 *参考文献：* Liu, P., et al. （2021）。
 “什么是 GPT-3 的良好上下文示例？” arXiv：2101.06804。
-link:https://arxiv.org/abs/2101.06804[https://arxiv.org/abs/2101.06804]
+link:https://arxiv.org/abs/2101.06804[ZT2ZZ
 
 === 2.4 后退提示词
 
@@ -469,7 +469,7 @@ public void pt_step_back_prompting(ChatClient.Builder chatClientBuilder) {
 
 *参考文献：*Zheng, Z., et al. （2023）。
 “退一步：通过大型语言模型中的抽象引发推理。” arXiv：2310.06117。
-link:https://arxiv.org/abs/2310.06117[https://arxiv.org/abs/2310.06117]
+link:https://arxiv.org/abs/2310.06117[ZT2ZZ
 
 === 2.5 思想链（CoT）
 
@@ -521,7 +521,7 @@ CoT 对于数学问题、逻辑推理任务以及任何需要多步骤推理的�
 
 *参考文献：* Wei, J., et al. （2022）。
 “思维链提示词引发大型语言模型中的推理。” arXiv：2201.11903。
-link:https://arxiv.org/abs/2201.11903[https://arxiv.org/abs/2201.11903]
+link:https://arxiv.org/abs/2201.11903[ZT2ZZ
 
 === 2.6 自洽
 
@@ -595,7 +595,7 @@ public void pt_self_consistency(ChatClient chatClient) {
 
 *参考文献：* Wang, X., et al. （2022）。
 “自洽改善了语言模型中的思维推理链。” arXiv：2203.11171。
-link:https://arxiv.org/abs/2203.11171[https://arxiv.org/abs/2203.11171]
+link:https://arxiv.org/abs/2203.11171[ZT2ZZ
 
 === 2.7 思想树（ToT）
 
@@ -668,7 +668,7 @@ public void pt_tree_of_thoughts_game(ChatClient chatClient) {
 
 *参考文献：* Yao, S. 等人。 （2023）。
 “思想之树：用大型语言模型有意识地解决问题。” arXiv：2305.10601。
-link:https://arxiv.org/abs/2305.10601[https://arxiv.org/abs/2305.10601]
+link:https://arxiv.org/abs/2305.10601[ZT2ZZ
 
 === 2.8 自动提示词工程
 
@@ -713,7 +713,7 @@ public void pt_automatic_prompt_engineering(ChatClient chatClient) {
 
 APE 对于优化生产系统的提示词、解决手动提示词工程已达到其极限的挑战性任务以及系统地大规模提高提示词质量特别有价值。
 
-*参考文献：* Zhou, Y., et al. （2022）。 “大型语言模型是人类水平的提示词工程师。” arXiv：2211.01910。 link:https://arxiv.org/abs/2211.01910[https://arxiv.org/abs/2211.01910]
+*参考文献：* Zhou, Y., et al. （2022）。 “大型语言模型是人类水平的提示词工程师。” arXiv：2211.01910。 link:https://arxiv.org/abs/2211.01910[ZT2ZZ
 
 === 2.9 代码提示词
 
@@ -801,7 +801,7 @@ public void pt_code_prompting_translating_code(ChatClient chatClient) {
 代码提示词对于自动化代码文档、原型设计、学习编程概念以及编程语言之间的翻译特别有价值。
 通过将其与少量提示词或思维链等技术相结合，可以进一步提高有效性。
 
-*参考文献：* Chen, M., et al. （2021）。 “评估基于代码训练的大型语言模型。” arXiv：2107.03374。 link:https://arxiv.org/abs/2107.03374[https://arxiv.org/abs/2107.03374]
+*参考文献：* Chen, M., et al. （2021）。 “评估基于代码训练的大型语言模型。” arXiv：2107.03374。 link:https://arxiv.org/abs/2107.03374[ZT2ZZ
 
 == 结论
 
@@ -815,7 +815,7 @@ Spring AI 灵活的 API 使这些组合易于实施。
 
 1. 使用不同参数（温度、top-k、top-p）测试提示词
 2. 考虑使用自我一致性进行关键决策
-3. 利用 Spring AI 的实体映射实现类型安全响应
+3. 利用 Spring AI 的实体映射来实现类型安全响应
 4. 使用上下文提示词提供特定于应用程序的知识
 
 借助这些技术和 Spring AI 强大的抽象，您可以创建强大的 AI 支持的应用程序，从而提供一致的高质量结果。

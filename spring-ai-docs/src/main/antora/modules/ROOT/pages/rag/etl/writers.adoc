@@ -41,7 +41,7 @@ class MyDocumentWriter {
 2. 对于输入列表中的每个文档：
 a.如果 `withDocumentMarkers` 为 true，它会写入一个文档标记，包括文档索引和页码。
 b.它根据指定的`metadataMode`写入文档的格式化内容。
-3. 所有文档写入后，文件将关闭。
+3. 所有文档写入完毕后，文件将关闭。
 
 
 
@@ -82,7 +82,7 @@ writer.accept(documents);
 * 该编写器对于调试或创建文档集合的人类可读输出特别有用。
 
 
-== 向量存储
+== 矢量商店
 
 提供与各种向量存储的集成。
 有关完整列表，请参阅 xref:rag/vector-store/index.adoc[Vector DB 文档]。

@@ -97,12 +97,12 @@ include::partial$decision/example-answers.adoc[]
 
 [cols="3,2,5"]
 |====
-| 特色 |支持 |笔记
+| 特色|支持 |笔记
 
-| 文字输入 |是的 |
-| 文字与媒体 |是的 |图像、音频、视频和 PDF 文档，作为内联数据或 URL。
+| 文字输入|是的 |
+| 文字与媒体|是的 |图像、音频、视频和 PDF 文档，作为内联数据或 URL。
 参见 <<request-mapping>>。
-| 字段输入|是的 |以文本形式发送。
+| 字段输入 |是的 |以文本形式发送。
 | 对话输入|是的 |以文本形式发送。
 工具调用和工具结果以文本形式发送，推理则不然。
 | 概率|是的 |对于所有三种问题。
@@ -129,7 +129,7 @@ API 接受 2 至 255 个级别。
 |====
 
 API 通过最多 64 个字母、数字、下划线和连字符的键来识别问题。
-使用合适的问题名称（例如 `is_spam`）作为关键字。
+合适的问题名称（例如 `is_spam`）用作关键字。
 任何其他名称（例如 `is it spam?`）都会在生成的密钥下发送，并且答案会以您提供的名称返回。
 模型永远看不到键，因此名称不会改变答案。
 
@@ -169,7 +169,7 @@ Spring AI 按照您声明选项的顺序返回它们。
 
 Token 用法来自响应正文。
 API 不生成文本，因此输出 Token 始终为零。
-API 没有返回响应 id，也没有模型名称，因此元数据没有 id，其模型就是所请求的模型。
+API 没有返回响应 id，也没有型号名称，因此元数据没有 id，其型号就是所请求的型号。
 
 [[blocked-requests]]
 === 被阻止的请求
@@ -200,9 +200,9 @@ API 的任何其他错误都会被抛出。
 Google GenAI SDK 的客户端会在超时、速率限制或服务器错误的情况下重试 API 应答的请求，默认情况下最多尝试五次。
 要更改此设置，请自行构建客户端，如 <<manual-configuration>> 中所述，并设置其 `HttpOptions` 的 `retryOptions`。
 
-== 可观察性
+== 可观测性
 
-Spring AI 将调用观察为 `decision` 操作，其中 `google_genai` 作为 `gen_ai.system` 键。
+Spring AI 将调用视为 `decision` 操作，其中 `google_genai` 作为 `gen_ai.system` 键。
 请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
 
 include::partial$decision/sample-controller.adoc[]

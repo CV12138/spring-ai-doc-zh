@@ -1,5 +1,5 @@
 [[EmbeddingModel]]
-= 嵌入模型 API
+= 嵌入型号 API
 :page-aliases: api/embeddings.adoc
 
 嵌入是捕获输入之间关系的文本、图像或视频的数字表示。
@@ -32,7 +32,7 @@ EmbeddingModel 界面的设计围绕两个主要目标：
 
 嵌入 API 又被更高级别的组件用来实现特定嵌入模型的嵌入模型，例如 OpenAI、Amazon Bedrock Titan、Ollama 等。
 
-下图说明了嵌入 API 及其与 Spring AI 模型 API 和嵌入模型的关系：
+下图说明了嵌入 API 及其与 Spring AI 型号 API 和嵌入模型的关系：
 
 image::spring-ai-embedding-api.svg[The Embedding Model API and the generic Model API,900,opts=inline]
 
@@ -164,7 +164,7 @@ public class EmbeddingResponse implements ModelResponse<Embedding> {
 
 `EmbeddingResponse` 类保存 AI 模型的输出，每个 `Embedding` 实例包含来自单个文本输入的结果向量数据。
 
-`EmbeddingResponse` 类还带有关于 AI 模型响应的 `EmbeddingResponseMetadata` 元数据。
+`EmbeddingResponse` 类还带有有关 AI 模型响应的 `EmbeddingResponseMetadata` 元数据。
 
 ==== 嵌入
 

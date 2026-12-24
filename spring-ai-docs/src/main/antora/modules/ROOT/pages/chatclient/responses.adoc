@@ -127,7 +127,7 @@ ActorFilms actorFilms = chatClient.prompt()
 ==== 当安全过滤器停止响应时
 
 安全过滤器停止的响应或模型拒绝回答的响应通常是空的、简短的或简单的拒绝。
-它不是所要求的实体，解析它会失败，并出现一个无法说明原因的错误。
+它不是所要求的实体，解析它会失败并出现一个无法说明原因的错误。
 当 `entity()` 转换的生成在 `FILTERED` <<finish-reason-categories,category>> 中完成，并且其文本为空或无法转换时，`entity()` 会抛出 `ContentFilteredException`：
 
 [source,java]

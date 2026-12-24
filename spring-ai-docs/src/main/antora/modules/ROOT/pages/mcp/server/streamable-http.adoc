@@ -57,7 +57,7 @@ TIP: 使用 xref:mcp/client/transports.adoc#_streamable_http_transport_propertie
 |===
 |属性|描述|默认
 |`enabled` |启用/禁用流 MCP 服务器 |`true`
-|`protocol` |MCP 服务器协议 |必须设置为 `STREAMABLE` 才能启用流式输出服务器；如果未设置，则选择已弃用的 SSE 传输
+|`protocol` |MCP 服务器协议 |必须设置为 `STREAMABLE` 才能启用流媒体服务器；如果未设置，则选择已弃用的 SSE 传输
 |`tool-callback-converter` |启用/禁用 Spring AI ToolCallbacks 到 MCP 工具规范的转换 |`true`
 |`name` |用于识别的服务器名称 |`mcp-server`
 |`version` |服务器版本 |`1.0.0`

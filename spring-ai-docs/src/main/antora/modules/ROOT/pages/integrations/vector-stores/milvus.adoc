@@ -242,7 +242,7 @@ MilvusSearchRequest request = MilvusSearchRequest.milvusBuilder()
 |spring.AI.vectorstore.Milvus.index-type | spring.AI.vectorstore.Milvus.index-type |要为 Milvus 集合创建的索引的类型。  |体外受精_扁平
 |spring.AI.vectorstore.Milvus.公制类型 | spring.AI.vectorstore.Milvus.metric-type用于 Milvus 集合的指标类型。  |余弦
 |spring.AI.vectorstore.Milvus.index-参数|用于 Milvus 集合的索引参数。  | {“nlist”：1024}
-|spring.AI.vectorstore.Milvus.id-字段名称 | spring.AI.vectorstore.Milvus.id-字段名称集合的 ID 字段名称 |文档 ID
+|spring.AI.vectorstore.Milvus.id-字段名称 | spring.AI.vectorstore.Milvus.id-字段名称集合的 ID 字段名称 |文档编号
 |spring.AI.vectorstore.Milvus.auto-id | spring.AI.vectorstore.Milvus.auto-id |布尔标志，指示自动 ID 是否用于 ID 字段 |假的
 |spring.AI.vectorstore.Milvus.内容字段名称 | spring.AI.vectorstore.Milvus.content-field-name |集合的内容字段名称 |内容
 |spring.AI.vectorstore.Milvus.元数据-字段名称 | spring.AI.vectorstore.Milvus.元数据-字段名称集合的元数据字段名称 | 元数据

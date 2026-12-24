@@ -61,7 +61,7 @@ public VectorStore vectorStore(Session session, EmbeddingModel embeddingModel) {
 
 [cols="2,4,2", options="header"]
 |===
-| 建造者方法 |描述 |默认
+| 建造者方法|描述 |默认
 
 | `mapName`
 | 保存文档的 Coherence 贴图的名称。

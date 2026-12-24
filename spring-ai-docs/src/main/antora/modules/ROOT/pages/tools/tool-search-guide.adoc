@@ -13,7 +13,7 @@ xref:tools/tool-search.adoc[工具搜索]是所有选项的参考。
 
 == 它是如何运作的
 
-`ToolSearchToolCallingAdvisor` 扩展了 xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`]，因此它也运行工具调用循环：
+`ToolSearchToolCallingAdvisor` 扩展了 xref:tools/tool-calling-advisor.adoc[ZT1ZZ]，因此它也运行工具调用循环：
 
 image::tools/spring-ai-tool-search-tool-calling-flow.png[Tool search flow,600]
 
@@ -92,7 +92,7 @@ String answer = chatClient.prompt()
 	.content();
 ----
 
-当您使用xref:memory/session/chat-client.adoc[会话记忆]时，`SessionAdvisors.session(sessionId)`设置相同的参数。
+当您使用xref:memory/session/chat-client.adoc[会话内存]时，`SessionAdvisors.session(sessionId)`设置相同的参数。
 没有会话 ID 的调用会失败并显示 `IllegalArgumentException`。
 
 本例中的工具：
@@ -122,7 +122,7 @@ class MyTools {
 
 [cols="1,2,3", options="header"]
 |===
-| 索引 |实施 |查找工具的依据
+| 索引 |实施|查找工具的依据
 
 | 正则表达式（默认与启动器一起使用）
 | `RegexToolIndex`

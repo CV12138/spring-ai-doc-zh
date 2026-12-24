@@ -1,5 +1,5 @@
 [[agents]]
-= Agent
+= 代理商
 
 ++++
 <style>@media (max-width: 640px) { .doc .imageblock.agent-loop { float: none; } }</style>
@@ -12,7 +12,7 @@ image::agent-loop.svg["The agentic loop: the LLM reasons and plans, the tools ac
 在https://simonwillison.net/2025/Sep/18/agents/[Simon Willison 的定义] 中，大语言模型代理循环运行工具来实现目标。
 
 循环的每个步骤都会组装上下文，让模型选择一个操作，观察结果，并为下一步组装上下文。
-在Spring AI中，大脑是xref:models/chat.adoc[聊天模型]，身体是其xref:tools/index.adoc[工具]和xref:tools/mcp.adoc[MCP工具]，xref:memory/session/index.adoc[会话记忆]保存跨请求的上下文。
+在Spring AI中，大脑是xref:models/chat.adoc[聊天模型]，身体是其xref:tools/index.adoc[工具]和xref:tools/mcp.adoc[MCP工具]，xref:memory/session/index.adoc[会话内存]保存跨请求的上下文。
 
 ++++
 <div style="clear: both"></div>
@@ -20,8 +20,8 @@ image::agent-loop.svg["The agentic loop: the LLM reasons and plans, the tools ac
 
 Spring AI提供了两种构建代理的方式，它们共享相同的模型、工具、MCP客户端和会话记忆，并协同工作：
 
-* xref:chatclient/index.adoc[`ChatClient`]、Spring AI 的稳定流式 API：其工具调用循环及其 Advisor 形成代理，请参阅 xref:agents/chat-client.adoc[Agent 和 ChatClient]。
-* `Agent<I, O>`，任何类型代理的类型安全抽象，正在孵化并计划用于 Spring AI 3.0：`ModelGraphAgent` 将代理构建为图，`GraphAgent` 组成代理，请参阅 xref:agents/foundations.adoc[`Agent<I, O>`]。
+* xref:chatclient/index.adoc[ZT0ZZ]、Spring AI 的稳定流式 API：其工具调用循环及其 Advisor 形成代理，请参阅 xref:agents/chat-client.adoc[Agent 和 ChatClient]。
+* `Agent<I, O>`，任何类型代理的类型安全抽象，正在孵化并计划用于 Spring AI 3.0：`ModelGraphAgent` 将代理构建为图，`GraphAgent` 组成代理，请参阅 xref:agents/foundations.adoc[ZT3ZZ]。
 
 [[agent-harness]]
 == 特工安全带
@@ -43,7 +43,7 @@ Spring AI 允许您使用 `ChatClient` 或 `ModelGraphAgent` 构建代理的工�
 
 | 安全带
 | 客户端的xref:advisors/index.adoc[advisor链]，围绕模型驱动的xref:tools/loop.adoc[工具调用循环]。
-| 在该图中，每个模型调用和每个工具执行都是一个步骤，紧接着是确定性步骤并暂停一个人。
+| 在该图表中，每个模型调用和每个工具执行都是一个步骤，紧接着是确定性步骤并暂停一个人。
 
 | 输入输出
 | 将提示词作为输入，并以文本或键入的 xref:structured-output/index.adoc[结构化输出]。
@@ -54,10 +54,10 @@ Spring AI 允许您使用 `ChatClient` 或 `ModelGraphAgent` 构建代理的工�
 | 图的节点和 xref:agents/foundations.adoc#features[特征]。
 
 | 耐用性
-| xref:memory/session/index.adoc[会话记忆]保留对话，包括工具调用。
+| xref:memory/session/index.adoc[会话内存]保留对话，包括工具调用。
 xref:tools/confirmation.adoc[tool 调用确认] 的暂停保留在会话中，并在任何实例上恢复，也在使用持久会话存储库重新启动后，随着社区 xref:integrations/community/index.adoc#session-extensions[Session Extensions] 的转向 Advisor。
 崩溃的呼叫不会恢复。
-| 使用 xref:agents/foundations.adoc#built-in-features[`CheckpointFeature`] 时，暂停或崩溃的运行会在使用相同的运行 ID 再次运行时，以及使用持久检查点存储重新启动后，在最后完成的步骤后恢复。
+| 使用 xref:agents/foundations.adoc#built-in-features[ZT0ZZ] 时，暂停或崩溃的运行会在使用相同的运行 ID 再次运行时，以及使用持久检查点存储重新启动后，在最后完成的步骤后恢复。
 
 | 选择它是为了
 | 其循环由模型驱动的代理，从助手到编码代理，用 Advisor 扩展，如 xref:resilience/guardrails.adoc[guardrails]，并用 xref:tools/confirmation.adoc[tool 调用确认]。

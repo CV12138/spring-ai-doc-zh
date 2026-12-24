@@ -1,7 +1,7 @@
 = 聊天记忆存储库
 
 WARNING: `ChatMemory` API 及其存储库自 2.1.0 起已弃用，并将在 3.0.0 中删除。
-使用 xref:memory/session/index.adoc[Session Memory] 代替； xref:upgrading/session-memory.adoc[迁移到会话记忆] 将一个映射到另一个。
+使用 xref:memory/session/index.adoc[Session Memory] 代替； xref:upgrading/session-memory.adoc[迁移到会话内存] 将一个映射到另一个。
 会话记忆有一个 xref:integrations/stores/session-jdbc.adoc[JDBC 存储 ]； Cassandra、Neo4j、MongoDB 和 Redis 的会话存储计划在 3.0.0 之前，届时已弃用的存储库将被删除。
 
 Spring AI 提供了用于存储聊天记忆的 `ChatMemoryRepository` 抽象。
@@ -263,7 +263,7 @@ ChatMemory chatMemory = MessageWindowChatMemory.builder()
 如果您的应用程序使用工具调用，请将 xref:memory/session/index.adoc[Session Memory] 与 xref:integrations/stores/session-jdbc.adoc[JDBC 会话存储库 ] 结合使用，这会保留所有消息类型。
 ====
 
-== Neo4j 聊天记忆存储库
+== Neo4j 聊天内存存储库
 
 `Neo4jChatMemoryRepository` 是一个内置实现，它使用 Neo4j 将聊天消息存储为属性图数据库中的节点和关系。
 它适合想要利用 Neo4j 的图形功能来实现聊天记忆持久性的应用程序。
@@ -429,7 +429,7 @@ ChatMemory chatMemory = MessageWindowChatMemory.builder()
 消息存储在 `ai_chat_memory` 集合中，该集合是 MongoDB 在第一次写入时创建的。
 对于 `spring.ai.chat.memory.repository.mongo.create-indices=true`，自动配置在启动时在 `conversationId` 和 `timestamp` 上创建索引，并且当设置 `ttl` 时，在 `timestamp` 上创建 TTL 索引。
 
-== Redis聊天记忆存储库
+== Redis聊天内存存储库
 
 WARNING: `RedisChatMemoryRepository`、`AdvancedRedisChatMemoryRepository` 及其自动配置自 2.1.0 起已弃用，并将在 3.0.0 中删除。
 Redis 还没有会话存储；其中一个计划在 3.0.0 之前发布，届时该模块将被删除。

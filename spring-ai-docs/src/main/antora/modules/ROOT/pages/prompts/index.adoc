@@ -311,8 +311,8 @@ Prompt prompt = new Prompt(List.of(userMessage, systemMessage));
 List<Generation> response = chatModel.call(prompt).getResults();
 ----
 
-这显示了如何通过使用 `SystemPromptTemplate` 创建 `Message` 并使用传递占位符值的系统角色来构建 `Prompt` 实例。
-然后，具有角色`user`的消息与角色`system`的消息组合以形成提示词。
+这显示了如何通过使用 `SystemPromptTemplate` 创建 `Message` 来构建 `Prompt` 实例，系统角色传递占位符值。
+然后，具有角色 `user` 的消息与角色 `system` 的消息组合以形成提示词。
 然后，提示词被传递到 ChatModel 以获得生成响应。
 
 === 使用自定义模板渲染器
@@ -416,7 +416,7 @@ SystemPromptTemplate systemPromptTemplate = new SystemPromptTemplate(systemResou
 ==== 简单的技巧
 
 * *https://www.promptingguide.ai/introduction/examples.en#text-summarization[文本摘要]*：+
-将大量文本简化为简洁的摘要，捕捉要点和主要思想，同时省略不太重要的细节。
+将大量文本简化为简洁的摘要，捕捉要点和主要思想，同时省略不太关键的细节。
 
 * *https://www.promptingguide.ai/introduction/examples.en#question-answering[问题解答]*：+
 专注于根据用户提出的问题从提供的文本中得出具体答案。

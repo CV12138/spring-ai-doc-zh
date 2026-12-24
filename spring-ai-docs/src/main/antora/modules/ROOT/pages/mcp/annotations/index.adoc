@@ -61,7 +61,7 @@ MCP 注释模块包括：
 * `McpMeta` - 特殊参数类型，提供从 MCP 请求、通知和结果对元数据的访问。
 此参数会自动注入并从参数计数限制和 JSON 架构生成中排除。
 **注意：** 当使用 `McpSyncRequestContext` 或 `McpAsyncRequestContext` 时，可以通过 `ctx.requestMeta()` 获取元数据。
-* `MetaProvider` - 实现接口，为工具、提示词和资源声明提供 `_meta` 字段数据。
+* `MetaProvider` - 实现接口以提供工具、提示词和资源声明的 `_meta` 字段数据。
 通过 `@McpTool`、`@McpPrompt` 和 `@McpResource` 的 `metaProvider` 属性引用。
 
 [[protocol-support]]

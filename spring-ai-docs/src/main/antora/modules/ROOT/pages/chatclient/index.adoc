@@ -2,7 +2,7 @@
 = ChatClient API
 :page-aliases: api/chatclient.adoc
 
-`ChatClient` 提供流畅的 API，用于与 AI 模型进行通信。
+`ChatClient` 提供流畅的 API 来与 AI 模型进行通信。
 它支持同步和流式输出编程模型。
 
 [NOTE]
@@ -38,11 +38,11 @@ AI 模型处理两种主要类型的消息：用户消息（用户的直接输�
 == 在这个部分
 
 * xref:chatclient/basics.adoc[创建并调用客户端]
-* xref:chatclient/responses.adoc[响应和流式输出]
+* xref:chatclient/responses.adoc[响应和流媒体]
 * xref:chatclient/defaults.adoc[默认和突变]
 * xref:chatclient/multiple-models.adoc[使用多个聊天模型]
 * xref:chatclient/metadata.adoc[消息元数据]
-* xref:chatclient/advisors.adoc[Advisor 与记忆]
+* xref:chatclient/advisors.adoc[Advisor和内存]
 * xref:chatclient/response-metadata.adoc[响应元数据和 Token 用法]
 
 要在 `ChatClient` 上构建代理，请参阅 xref:agents/index.adoc[Agents] 部分中的 xref:agents/chat-client.adoc[Agent 和 ChatClient]。

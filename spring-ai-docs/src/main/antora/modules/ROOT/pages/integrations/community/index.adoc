@@ -7,11 +7,11 @@
 
 [cols="2,2,3", options="header"]
 |===
-| 整合 |提供|文档
+| 整合|提供 |文档
 
-| 堂吉诃德 AI Jinfer
+| 堂吉诃德 AI 金弗
 | 在 JVM 内运行的聊天、嵌入、文本转语音、转录和决策模型
-| xref:integrations/models/jinfer/index.adoc[吉诃德 AI Jinfer]
+| xref:integrations/models/jinfer/index.adoc[吉诃德 AI 金弗]
 
 | 法学硕士
 | 聊天模型通过 TornadoVM 在 JVM、CPU 或 GPU（CUDA、OpenCL、Metal）上运行 GGUF 模型
@@ -38,7 +38,7 @@
 | https://github.com/spring-ai-community/spring-ai-a2a[弹簧-AI-a2a]
 
 | [[acp]]ACP Spring Boot 自动配置
-| https://agentclientprotocol.com[Agent 客户端协议 (ACP)] Java SDK 自动配置的客户端、代理和传输
+| 针对 https://agentclientprotocol.com[Agent 客户端协议 (ACP)] Java SDK 自动配置的客户端、代理和传输
 | https://github.com/spring-ai-community/acp-autoconfig[acp-自动配置]
 
 | [[acp-harness-client]]Spring AI ACP 线束客户端
@@ -46,11 +46,11 @@
 | https://spring-ai-community.github.io/spring-ai-acp-harness-client/[弹簧-AI-acp-harness-client]
 
 | [[决策扩展]]Spring AI 决策扩展
-| 模型作为法官，自我精炼和护栏Advisor，以及在xref:models/decision.adoc[`DecisionModel`] API上构建的模式
+| 模型作为法官，自我精炼和护栏Advisor，以及在xref:models/decision.adoc[ZT0ZZ] API上构建的模式
 | xref:models/decision.adoc#decision-extensions[基于决策模型]
 
 | [[会话扩展]]Spring AI 会话扩展
-| xref:memory/session/index.adoc[会话记忆]的附加组件：每个会话的轮次状态以及保存在会话日志中并在任何实例上恢复的工具调用确认
+| xref:memory/session/index.adoc[会话内存]的附加组件：每个会话的轮次状态以及保存在会话日志中并在任何实例上恢复的工具调用确认
 | link:{session-extensions-docs}/[弹簧-AI-会话扩展]
 
 | [[agentcore]]Spring AI AgentCore

@@ -94,13 +94,13 @@ spring.ai.model.audio.speech=google-genai
 |====
 | 物业 |描述 |默认
 
-| 弹簧.AI.Google.genai.tts.model |使用的 Gemini-TTS 模型。 `gemini-2.5-flash-tts`、`gemini-2.5-pro-tts`、`gemini-2.5-flash-lite-tts` 之一。 | Gemini-2.5-flash-tts
+| 弹簧.AI.Google.genai.tts.model |使用的 Gemini-TTS 型号。 `gemini-2.5-flash-tts`、`gemini-2.5-pro-tts`、`gemini-2.5-flash-lite-tts` 之一。 | Gemini-2.5-flash-tts
 | spring.AI.Google.genai.tts.语音名称 | spring.AI.Google.genai.tts.voice-name用于单扬声器合成的预建语音的名称（映射到 `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`），例如 `Kore`、`Leda`、`Callirrhoe`。与 `speaker-voice-configs` 互斥。 |科雷
 | spring.AI.Google.genai.tts.语言代码|用于语音合成的语言代码 (ISO 639-1)（映射到 `speechConfig.languageCode`），例如 `en`。 | -
 | spring.AI.Google.genai.tts.style-提示词 |可选的自然语言样式说明，描述如何朗读文本，例如“以好奇的方式说出以下内容”。它位于 `TextToSpeechPrompt` 携带的文本前面。 | -
 | spring.AI.Google.genai.tts.扬声器语音配置 |用于多扬声器合成的扬声器到语音映射的列表（映射到 `speechConfig.multiSpeakerVoiceConfig.speakerVoiceConfigs`）。必须提供恰好两个条目，每个条目将 `speaker`（与文本中使用的说话者标签匹配）与 `voice-name`（预构建的语音）配对。与 `voice-name` 互斥。 | -
 | spring.AI.Google.genai.tts.多扬声器轮 |多扬声器列表轮流合成，呈现为 `Speaker: text` 行，并用于代替 `TextToSpeechPrompt` 中传递的纯文本。每个条目将 `speaker`（与 `speaker-voice-configs` 的扬声器相匹配）与 `text` 配对，以在该回合发言。 | -
-| spring.AI.Google.genai.tts.音频编码 |音频字节流的格式。 Gemini-TTS 模型始终产生 24 kHz、16 位、单声道 PCM 音频； `PCM` 返回原始字节，`LINEAR16` 将它们包装在 WAV 标头中。 `LINEAR16`、`PCM` 之一。 |线性16
+| spring.AI.Google.genai.tts.音频编码 |音频字节流的格式。 Gemini-TTS 型号始终产生 24 kHz、16 位、单声道 PCM 音频； `PCM` 返回原始字节，`LINEAR16` 将它们包装在 WAV 标头中。 `LINEAR16`、`PCM` 之一。 |线性16
 |====
 
 NOTE: Google GenAI SDK 还支持通过 `speechConfig.voiceConfig.replicatedVoiceConfig` 进行语音克隆（语音样本加上录制的同意书）。
@@ -111,14 +111,14 @@ TIP: Gemini-TTS 模型仅使用自然语言进行引导：没有 `speed`、`pitc
 
 == 选型
 
-Google 提供具有不同功能的不同 Gemini-TTS 模型：
+Google 提供具有不同功能的不同 Gemini-TTS 型号：
 
 * `gemini-2.5-flash-tts` 低延迟且经济高效，并且支持单扬声器和多扬声器合成。
 非常适合实时语音助手和大容量日常应用。
 * `gemini-2.5-pro-tts` 为播客生成、有声读物和客户支持等结构化工作流程提供高度控制。
 * `gemini-2.5-flash-lite-tts` 是一种低延迟、经济高效的预览模型，仅支持单扬声器合成。
 
-所有 Gemini-TTS 模型都是可控的：自然语言样式指令（嵌入文本中或通过 `style-prompt` 设置）可以指导语气、节奏、口音和情感表达。
+所有 Gemini-TTS 型号都是可控的：自然语言样式指令（嵌入文本中或通过 `style-prompt` 设置）可以指导语气、节奏、口音和情感表达。
 
 == 运行时选项
 

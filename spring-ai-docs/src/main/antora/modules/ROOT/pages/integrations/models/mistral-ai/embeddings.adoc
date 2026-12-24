@@ -1,17 +1,17 @@
 = Mistral AI 嵌入
 :page-aliases: api/embeddings/mistralai-embeddings.adoc
 
-Spring AI 支持 Mistral AI 的文本嵌入模型。
+Spring AI 支持 Mistral AI 的文本嵌入型号。
 嵌入是文本的向量表示，通过段落在高维向量空间中的位置来捕获段落的语义。
 Mistral AI 嵌入 API 提供最先进的文本嵌入，可用于许多 NLP 任务。
 
-== 可用模型
+== 可用型号
 
 Mistral AI 提供两个嵌入模型，每个都针对不同的用例进行了优化：
 
 [cols="2,2,1,4", stripes=even]
 |====
-| 模型|尺寸|使用案例|描述
+| 型号|尺寸|使用案例|描述
 
 | `mistral-embed`
 | 1024
@@ -24,7 +24,7 @@ Mistral AI 提供两个嵌入模型，每个都针对不同的用例进行了优
 | 针对代码相似性、代码搜索和带有代码存储库的检索增强生成 (RAG) 进行了专门的嵌入模型优化。提供专为理解代码语义而设计的高维嵌入。
 |====
 
-选择模型时：
+选择型号时：
 
 * 将 `mistral-embed` 用于一般文本内容，例如文档、文章或用户查询
 * 在处理代码、技术文档或构建代码感知的 RAG 系统时使用 `codestral-embed`
@@ -75,7 +75,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -152,7 +152,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 
-| 弹簧.AI.模型.嵌入 |启用 OpenAI 嵌入模型。  | Mistral
+| 弹簧.AI.型号.嵌入 |启用 OpenAI 嵌入模型。  | Mistral
 | spring.AI.mistralai.嵌入.base-url |可选覆盖 spring.AI.mistralai.base-url 以提供嵌入特定 url | -
 | spring.AI.mistralai.嵌入.API-key |可选覆盖 spring.AI.mistralai.API-key 以提供嵌入特定的 API-key | -
 | spring.AI.mistralai.嵌入.元数据-模式 |文档内容提取模式。      |嵌入式嵌入技术

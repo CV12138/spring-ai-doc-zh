@@ -71,7 +71,7 @@ MCP 服务器支持多种协议和传输机制。
 * **实用程序/完成** - 为服务器提供标准化方法，为提示词和资源 URI 提供参数自动完成建议
 * **实用程序/日志记录** - 为服务器提供标准化方法来向客户端发送结构化日志消息
 * **实用程序/进度** - 通过通知消息对长时间运行的操作进行可选进度跟踪
-* **Utility/Ping** - 可选的健康检查机制，用于服务器报告其状态
+* **实用程序/Ping** - 可选的健康检查机制，用于服务器报告其状态
 
 默认情况下启用所有功能。
 禁用某项功能将阻止服务器注册并向客户端公开相应的功能。
@@ -317,7 +317,7 @@ spring:
 |无状态 WebFlux 传输
 |`McpServerCustomizer<WebFluxStatelessServerTransport.Builder>`
 
-|SSE WebMVC 传输
+|SSE WebMVC transport
 |`McpServerCustomizer<WebMvcSseServerTransportProvider.Builder>`
 
 |SSE WebFlux 传输

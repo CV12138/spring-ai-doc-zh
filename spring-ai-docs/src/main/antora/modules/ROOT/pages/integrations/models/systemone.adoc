@@ -78,7 +78,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 当您设置 `spring.ai.systemone.timeout` 时，客户端的请求工厂将根据应用程序的 `ClientHttpRequestFactoryBuilder` 和 `spring.http.clients` 设置再次构建，并具有读取超时。
 这会替换 `RestClientCustomizer` 安装的请求工厂，因此在这种情况下，请保留该属性未设置并在您自己的工厂上设置超时。
 重试涵盖连接失败、请求超时、速率限制和服务器错误，并在服务器询问速率限制时等待。
-其他模型的 `spring.ai.retry` 属性不适用于该客户端。
+其他型号的 `spring.ai.retry` 属性不适用于该客户端。
 
 [[decision-properties]]
 === 决策属性
@@ -98,7 +98,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 | spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision启用系统一决策模型。 | `systemone`
-| spring.AI.systemone.decision.model | spring.AI.systemone.decision.model |模型名称或别名。
+| spring.AI.systemone.decision.model | spring.AI.systemone.decision.model |型号名称或别名。
 取消设置后，将应用 `SystemOneClient` 的默认模型：自动配置的客户端的 `jev-latest` 或您定义的客户端 bean 的 `defaultModel(...)`。
 Ollama，Laya和llmman没有`jev-latest`，所以当你指向其中之一时设置它。 | -
 | spring.AI.systemone.decision.provider | spring.AI.systemone.decision.provider |观察中记录的提供者名称，例如 `laya` 或 `llmman`。 | `systemone`
@@ -107,7 +107,7 @@ Ollama，Laya和llmman没有`jev-latest`，所以当你指向其中之一时设�
 NOTE: 当 Ollama 或 OpenAI 启动器也在类路径上时，默认情况下每个自动配置都有自己的决策模型。
 选择带有 `spring.ai.model.decision` 的选项，或限定注入点。
 
-TIP: 您可以通过一次调用来更改模型，使用 `DecisionPrompt` 的 <<decision-options>>。
+TIP: 您可以通过一次调用来更改型号，使用 `DecisionPrompt` 的 <<decision-options>>。
 
 [[manual-configuration]]
 == 手动配置
@@ -160,13 +160,13 @@ include::partial$decision/example-short-call.adoc[]
 
 [cols="2,5,2"]
 |====
-| 建造者方法 |描述 |默认
+| 建造者方法|描述 |默认
 
 | `options(SystemOneDecisionOptions)`
 | 默认选项。
-当没有设置模型时，使用客户端的默认模型。
-| 客户端默认模型
-| `provider(String)` |观察的提供者名称，例如当客户端指向其中之一时的 `ollama`、`laya` 或 `llmman`。 | `systemone`
+当没有设置型号时，使用客户端的默认型号。
+| 客户端默认型号
+| `provider(String)` |观察的提供者名称，例如 `ollama`、`laya` 或 `llmman`（当客户端指向其中之一时）。 | `systemone`
 | `observationRegistry(ObservationRegistry)` |观察调用的注册表。 | `ObservationRegistry.NOOP`
 | `observationConvention(DecisionModelObservationConvention)` |观察结果遵循的约定。 |默认约定
 |====
@@ -179,7 +179,7 @@ include::partial$decision/example-short-call.adoc[]
 
 [cols="2,3,3,4"]
 |====
-| 后端|客户|模型|差异
+| 后端 |客户|型号|差异
 
 | 类型安全 Jev
 | `baseUrl` `https://api.typesafe.ai`（默认）和您的 API 密钥
@@ -212,7 +212,7 @@ llmman没有`jev-latest`，所以设置`defaultModel(...)`。
 输出 Token 始终为 `0`。
 |====
 
-TIP: 对于Ollama，xref:integrations/models/ollama/decision.adoc[`OllamaDecisionModel`]使用相同的协议，并增加了Spring Boot 自动配置和模型的拉动。
+TIP: 对于Ollama，xref:integrations/models/ollama/decision.adoc[ZT0ZZ]使用相同的协议，并增加了Spring Boot 自动配置和模型的拉动。
 
 后端使用不同的模型，因此他们的答案不同。
 当您从一个后端移动到另一个后端时，请再次检查您的阈值。
@@ -258,11 +258,11 @@ include::partial$decision/example-answers.adoc[]
 
 [cols="3,2,5"]
 |====
-| 特色 |支持 |笔记
+| 特色|支持 |笔记
 
-| 文字输入 |是的 |
+| 文字输入|是的 |
 | 文字配图|没有 |系统一仅决定文本，因此输入中的图像会使呼叫失败。
-| 字段输入|是的 |使用 `LinkedHashMap` 保持字段有序。
+| 字段输入 |是的 |使用 `LinkedHashMap` 保持字段有序。
 | 对话输入|是的 |发送工具调用和工具结果，而不发送推理。
 | 概率|是的 |对于所有三种问题。
 | 信心|是的 |用于选择和评分答案。
@@ -327,13 +327,13 @@ Ollama，Laya和llmman没有发送请求id，所以id是`null`，观察没有这
 
 `SystemOneClient` 是决策模型所基于的 `/v1/systemone` 协议的客户端。
 对于starter来说，它是一个普通的bean，`SystemOneDecisionModel`是推荐的使用方式。
-客户端本身可以列出服务器的模型，或者按原样发送协议请求。
+客户端本身可以列出服务器的型号，或者按原样发送协议请求。
 
 === 建设者
 
 [cols="2,5,2"]
 |====
-| 建造者方法 |描述 |默认
+| 建造者方法|描述 |默认
 
 | `apiKey(String)` | API 密钥，作为承载 Token 发送。
 必需的，除非 `systemOneApi` 提供传输。 | -
@@ -395,7 +395,7 @@ response.requestId(); // quote it when you report a problem
 请求另一种答案会抛出 `SystemOneAnswerTypeException`，而请求响应未携带的名称会抛出 `SystemOneMissingAnswerException`。
 两者都会说明您询问的名称以及响应内容。
 
-=== 列出模型
+=== 列出型号
 
 [source,java]
 ----
@@ -428,7 +428,7 @@ for (ModelMetadata model : client.listModels()) {
 | `SystemOneAnswerTypeException`、`SystemOneMissingAnswerException` |当您阅读另一种答案或响应中未包含的答案时，向客户端提出。
 |====
 
-== 可观察性
+== 可观测性
 
 Spring AI 将调用观察为 `decision` 操作，并将配置的提供程序名称作为 `gen_ai.system` 键。
 请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
@@ -436,4 +436,4 @@ Spring AI 将调用观察为 `decision` 操作，并将配置的提供程序名�
 == 示例代码
 
 `SystemOneDecisionModelIT` 测试针对 `SYSTEMONE_BASE_URL`、`SYSTEMONE_API_KEY` 和 `SYSTEMONE_MODEL` 环境变量指向的服务器运行。
-它显示了三种问题以及字段和对话输入。
+它显示了三种问题、字段和对话输入。

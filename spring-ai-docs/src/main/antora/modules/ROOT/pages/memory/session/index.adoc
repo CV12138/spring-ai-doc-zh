@@ -28,7 +28,7 @@ xref:memory/chat-memory.adoc[Chat Memory] 存储每个对话 ID 的消息的平�
 
 | 会议
 | `spring-ai-session`
-| 核心：`Session`、`SessionEvent`、`SessionService`、`SessionRepository` 以及 `InMemorySessionRepository`、`EventFilter` 和压缩，包括 `ChatModelSummarizer`。
+| 核心：`Session`、`SessionEvent`、`SessionService`、`SessionRepository` 以及 `InMemorySessionRepository`、`EventFilter` 和压实，包括 `ChatModelSummarizer`。
 不依赖于 `ChatClient`。
 
 | 会话 Advisor

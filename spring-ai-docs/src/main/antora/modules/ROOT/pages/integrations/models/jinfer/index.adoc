@@ -1,5 +1,5 @@
 [[jinfer]]
-= 堂吉诃德 AI Jinfer
+= 堂吉诃德 AI 金弗
 :community-project: The jinfer Spring AI integration
 :community-docs: https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-spring-ai
 :community-issues: https://github.com/qxoticai/qxotic/issues
@@ -13,7 +13,7 @@ https://github.com/qxoticai/qxotic/tree/main/jinfer[jinfer]（“JVM 推理”�
 
 [cols="1,3", stripes=even]
 |====
-| 模型类型|它涵盖什么
+| 型号类型|它涵盖什么
 
 | xref:integrations/models/jinfer/chat.adoc[聊天]
 | 使用图像、音频和视频输入、语音回复、工具调用、语法约束的结构化输出、推理、提示词缓存和推测解码进行聊天。

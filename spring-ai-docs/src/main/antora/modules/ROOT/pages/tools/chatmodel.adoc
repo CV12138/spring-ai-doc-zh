@@ -5,8 +5,8 @@
 `ChatModel` 是聊天提供商的低级接口。
 它将工具定义发送到模型并返回模型的响应，但它不执行该响应中的工具调用：这是调用者的工作。
 
-对于大多数应用程序，xref:tools/index.adoc[`ChatClient`] 是更好的切入点。
-它的 xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`] 运行工具调用循环，它与内存、检索和其他 xref:advisors/index.adoc[advisors] 一起工作。
+对于大多数应用程序，xref:tools/index.adoc[ZT0ZZ] 是更好的切入点。
+它的 xref:tools/tool-calling-advisor.adoc[ZT0ZZ] 运行工具调用循环，它与内存、检索和其他 xref:advisors/index.adoc[advisors] 一起工作。
 此页面适用于故意使用较低级别 API 的代码。
 
 [[when-to-use]]
@@ -199,5 +199,5 @@ chatModel.call(new Prompt("Tell me about customer 42", options));
 == 参见
 
 * xref:tools/index.adoc[工具调用]，`ChatClient`路径
-* xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`]，运行 `ChatClient` 的循环
+* xref:tools/tool-calling-advisor.adoc[ZT0ZZ]，运行 `ChatClient` 的循环
 * xref:upgrading/spring-ai-2-0.adoc#tool-calling-1x-to-2x[将工具调用从 1.x 升级到 2.0]

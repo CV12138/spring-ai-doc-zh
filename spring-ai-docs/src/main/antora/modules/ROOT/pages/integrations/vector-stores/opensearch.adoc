@@ -13,10 +13,10 @@ link:https://opensearch.org/docs/latest/search-plugins/knn/index/[OpenSearch k-N
 
 == 先决条件
 
-* A running OpenSearch instance.
+* 正在运行的 OpenSearch 实例。
 可以使用以下选项：
-** link:https://opensearch.org/docs/latest/opensearch/install/index/[Self-Managed OpenSearch]
-** link:https://docs.aws.amazon.com/opensearch-service/[Amazon OpenSearch Service]
+** link:https://opensearch.org/docs/latest/opensearch/install/index/[自我管理的开放搜索]
+** link:https://docs.aws.amazon.com/opensearch-service/[Amazon OpenSearch 服务]
 * 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `OpenSearchVectorStore` 存储的嵌入。
 
 == 自动配置
@@ -123,10 +123,10 @@ spring:
 
 |`spring.ai.vectorstore.opensearch.uris`| OpenSearch 集群端点的 URI | -
 |`spring.ai.vectorstore.opensearch.username`|访问OpenSearch集群的用户名 | -
-|`spring.ai.vectorstore.opensearch.password`|指定用户名的密码| -
+|`spring.ai.vectorstore.opensearch.password`|指定用户名的密码 | -
 |`spring.ai.vectorstore.opensearch.index-name`|存储向量的索引名称 | `spring-ai-document-index`
 |`spring.ai.vectorstore.opensearch.initialize-schema`|是否初始化所需的schema | `false`
-|`spring.ai.vectorstore.opensearch.similarity`|使用的相似函数（k-NN 空间类型）（cosinesimil、l1、l2、linf、内积）| `cosinesimil`
+|`spring.ai.vectorstore.opensearch.similarity`|要使用的相似函数（k-NN 空间类型）（cosinesimil、l1、l2、linf、内积）| `cosinesimil`
 |`spring.ai.vectorstore.opensearch.use-approximate-knn`|是否使用近似 k-NN 来加快搜索速度。如果为 true，则使用基于 HNSW 的近似搜索。如果为 false，则使用精确的强力 k-NN。请参阅 link:https://opensearch.org/docs/latest/search-plugins/knn/approximate-knn/[ 近似 k-NN] 和 link:https://opensearch.org/docs/latest/search-plugins/knn/knn-score-script/[E 精确 k-NN] | `false`
 |`spring.ai.vectorstore.opensearch.dimensions`|用于验证的向量大小、内置索引映射以及自定义映射中的维度占位符。
 未设置时，新的内置近似映射使用 1536；精确映射和自定义映射占位符使用嵌入模型的大小。
@@ -246,7 +246,7 @@ public EmbeddingModel embeddingModel() {
 === 自定义映射
 
 仅当存储创建索引时才使用使用 `mappingJson` 或 `spring.ai.vectorstore.opensearch.mapping-json` 设置的自定义映射；它不会更改现有索引。
-映射中的固定大小（例如 `"dimension": 4`）创建一个接受四维向量的字段。
+映射中的固定大小（例如 `"dimension": 4`）会创建一个接受四维向量的字段。
 如果您还配置了 `dimensions`，请将其设置为相同的值：它控制验证，但不会重写映射中的固定大小。
 要让存储填写大小，请写入 `"dimension": %s`，它会成为配置的 `dimensions`，或者在未配置时成为嵌入模型的大小。
 要创建索引而不调用嵌入模型，请显式配置 `dimensions`。

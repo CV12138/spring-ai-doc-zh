@@ -12,8 +12,8 @@
 | 接口 |当
 
 | `BaseAdvisor`
-| Advisor 在模型调用之前更改或检查请求以及之后的响应。
-您实现 `before(...)` 和 `after(...)`，`BaseAdvisor` 从它们实现 `call()` 和 `stream()`。
+| Advisor 在模型调用之前更改或检查请求以及在模型调用之后的响应。
+您实现 `before(...)` 和 `after(...)`，而 `BaseAdvisor` 从它们实现 `call()` 和 `stream()`。
 
 | `CallAdvisor` 和 `StreamAdvisor`
 | Advisor 需要控制链其余部分的调用：它在不调用它的情况下进行应答，多次调用它，或者转换流式输出响应的流。
@@ -221,7 +221,7 @@ Advisor 可以多次调用链的其余部分，例如重试或循环。
 
 image::spring-ai-advisor-call-stream.svg[How BaseAdvisor runs before() and after(),860,opts=inline]
 
-* `before(...)` 默认运行在 `getScheduler()`、`Schedulers.boundedElastic()` 返回的调度器上，因此可能会阻塞。
+* `before(...)`默认运行在`getScheduler()`、`Schedulers.boundedElastic()`返回的调度器上，因此可能会阻塞。
 * `after(...)` 仅针对带有结束原因的块运行，通常是最后一个。
 所有其他块都保持不变地通过。
 

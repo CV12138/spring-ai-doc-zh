@@ -3,13 +3,13 @@
 
 include::partial$incubating-note.adoc[]
 
-子代理是另一个 xref:agents/foundations.adoc[`Agent<I, O>`]，它使用自己的模型、工具、指令和对话来处理任务的一部分，然后返回其输出。
+子代理是另一个 xref:agents/foundations.adoc[ZT0ZZ]，它使用自己的模型、工具、指令和对话来处理任务的一部分，然后返回其输出。
 这可以使每个代理的上下文保持集中，并只为每个代理提供其任务所需的工具和权限。
 代理以两种方式运行子代理：
 
 [cols="1,3,3", options="header"]
 |===
-| |作为节点|作为工具
+| |作为节点 |作为工具
 
 | 创建于
 | `AgentNodes.subAgent(name, agent)`
@@ -37,10 +37,10 @@ include::partial$incubating-note.adoc[]
 
 `GraphAgent` 没有模型、工具或指令：它的节点运行用 `AgentNodes.subAgent(..)` 创建的子代理，并且它的图决定下一个运行哪个。
 它适合预先知道步骤的情况，因为步骤的顺序是确定的，并且每个步骤都是键入的。
-它的图是使用与 xref:agents/graph.adoc[`ModelGraphAgent`] 相同的节点和边构建的，它还可以运行子代理节点来委托其部分任务。
+它的图是使用与 xref:agents/graph.adoc[ZT0ZZ] 相同的节点和边构建的，它还可以运行子代理节点来委托其部分任务。
 与子图不同，子图是同一代理的片段，子代理带来自己的模型、工具和指令。
 
-`ChatClientAgent` 将现有的 xref:agents/chat-client.adoc[`ChatClient`] 引入图中，并具有自己的模型、工具和 Advisor。
+`ChatClientAgent` 将现有的 xref:agents/chat-client.adoc[ZT1ZZ] 引入图中，并具有自己的模型、工具和 Advisor。
 以下代理处理取消的航班：`ChatClient` 将乘客的消息分类到 `Disruption`，然后两个代理同时搜索重新预订选项，每个代理都有自己的说明和工具，找到的第一个选项获胜：
 
 image::agents/graph-agent.svg[A GraphAgent running a ChatClientAgent, then two ModelGraphAgents in parallel]

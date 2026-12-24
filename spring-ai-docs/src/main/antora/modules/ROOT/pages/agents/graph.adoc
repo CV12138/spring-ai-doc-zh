@@ -3,7 +3,7 @@
 
 include::partial$incubating-note.adoc[]
 
-`ModelGraphAgent` 是 xref:agents/foundations.adoc[`Agent<I, O>`]，其线束是图表。
+`ModelGraphAgent` 是 xref:agents/foundations.adoc[ZT1ZZ]，其线束是图表。
 该页面逐个构建，从单个类型的节点到在崩溃后幸存下来并等待数天等待人的答案的运行。
 
 它的例子是一个旅行助手：给定一个`Trip`，它借助工具预测天气，询问一个人是否继续，然后写一个`PackingList`：
@@ -50,7 +50,7 @@ image::agents/control-vs-autonomy.svg[A model in a loop versus a graph]
 在普通循环中，每一个都是对模型提出的请求，希望它遵循它。
 图表将作品的形状变成你写下来的东西。
 节点完成工作：模型调用、工具执行、简单的 Java 函数或整个其他代理。
-边缘决定接下来发生什么，并且可以查看前一个节点的输出来执行此操作。
+边决定接下来发生什么，并且可以查看前一个节点的输出来执行此操作。
 循环是允许的，因为工具调用循环本身是一个具有一个循环的图，并且受到迭代预算的限制。
 该模型仍然在您邀请它进入的节点内做它擅长的事情。
 
@@ -61,18 +61,18 @@ image::agents/control-vs-autonomy.svg[A model in a loop versus a graph]
 * 您可以看到的结构：图表既是数据又是代码，因此可以绘制、审查和讨论。
 
 TIP: 图表并不总是答案。
-如果控制流不是问题的难点，那么带有 `ChatClient`]（其循环由模型驱动）的 xref:agents/chat-client.adoc[agent 会更简单，您应该更喜欢它。
+如果控制流不是问题的难点，那么带有 `ChatClient`ZT2ZZ（其循环由模型驱动）的 xref:agents/chat-client.adoc[agent 会更简单，您应该更喜欢它。
 
 [[one-model-at-every-scale]]
 == 各种规模的模型
 
 图表在两个截然不同的尺度上有帮助。
 
-在大规模上，工作流程会协调多个代理：对请求进行分类、预测、预订。
+在大规模情况下，工作流程会协调多个代理：对请求进行分类、预测、预订。
 每个步骤都是一个具有自己的模型和工具的代理，并且图决定了顺序、分支以及并行运行的内容。
 `GraphAgent` 是此作业的代理：它没有自己的模型，只有节点，请参阅 xref:agents/subagents.adoc#graph-agent[GraphAgent]。
 
-在小规模上，该图是围绕单个模型的线束：工具调用循环、对答案的验证、向人提出的问题。
+在小规模上，该图是围绕单个模型的线束：工具调用循环、答案的验证、向人提出的问题。
 这就是 `ModelGraphAgent` 的本质：它拥有一个模型及其工具，它的图决定每个模型调用和每个工具执行。
 
 image::agents/big-and-small.svg[The same graph model at three scales]
@@ -139,7 +139,7 @@ image::agents/graph-anatomy.svg[Anatomy of a typed graph]
 将 `forecast` 直接连接到 `pack` 无法编译，因为 `Forecast` 不是 `Approval`。
 当两个节点不太适合时，变换边会沿途转换值。
 
-节点声明它需要的上下文，运行图的代理提供它：
+节点声明它所需的上下文，运行图的代理提供它：
 
 * 普通节点不需要任何东西。
 * 读取或写入运行数据的节点需要 `ExecutionContext`。
@@ -151,7 +151,7 @@ image::agents/graph-anatomy.svg[Anatomy of a typed graph]
 == 接线节点
 
 对于直线，`Graph.sequence(..)` 就足够了。
-旅行助手的图将工具调用循环作为子图运行，这是一个记住预测的节点、一个批准步骤，然后是装箱单：
+旅行助理的图将工具调用循环作为子图运行，这是一个记住预测的节点、一个批准步骤，然后是装箱单：
 
 [tabs]
 ======
@@ -273,7 +273,7 @@ val pack = AgentNodes.builder("pack")
 相同的上下文提供 `call(..)` 用于普通模型调用，`callStructured(..)` 用于获取键入的答案，以及 `executeToolCalls(..)` 用于运行模型所需的工具调用。
 因运行时异常而失败的工具不会导致运行失败：它的消息将作为调用结果传回模型，以便模型可以恢复。
 
-`AgentNodes` 提供现成的节点，大多数图都将其与自己的逻辑结合起来：
+`AgentNodes` 提供了现成的节点，大多数图都将其与自己的逻辑结合起来：
 
 * `builder(..)` 从函数创建节点，如 `remember` 和 `pack`。
 * `callModel(..)`、`callModelStructured(..)` 和 `executeToolCalls(..)` 是自定义循环的构建块。

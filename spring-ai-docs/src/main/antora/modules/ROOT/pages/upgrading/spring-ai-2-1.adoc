@@ -80,7 +80,7 @@ MarkdownDocumentReader reader = new MarkdownDocumentReader(List.of(resources), c
 
 ==== 迁移
 
-删除 `field == 'value'` 过滤表达式中的值的任何手动转义：
+删除 `field == 'value'` 过滤表达式中值的任何手动转义：
 
 [source,java]
 ----
@@ -116,14 +116,14 @@ Spring AI 2.1 基于 Spring Boot 4.2 构建，Spring AI 2.0 基于 Spring Boot 4
 请参阅 xref:tools/confirmation.adoc[工具调用确认]。
 * `OpenAiResponsesChatModel` 支持 OpenAI 响应 API，紧邻 `OpenAiChatModel` 的聊天完成 API。
 请参阅 xref:integrations/models/openai/responses.adoc[OpenAI 响应 API]。
-* `DecisionModel` 是新模型 API，将在下一节中介绍。
+* `DecisionModel` 是新型号 API，将在下一节中介绍。
 
 === 决策模型
 
 ==== 新：`DecisionModel` API
 
 `org.springframework.ai.decision` 中的新 `DecisionModel` API 在一组已知结果中进行选择，例如是或否、多个类别之一或量表中的一个级别，并报告每个结果的可能性。
-它遵循另一模型API的形状：`DecisionPrompt`进去，`DecisionResponse`出来，`DecisionOptions`调谐呼叫。
+它遵循另一个型号API的形状：`DecisionPrompt`进去，`DecisionResponse`出来，`DecisionOptions`调谐呼叫。
 可以使用三种实现：
 
 * `OpenAiDecisionModel`，由 OpenAI 决策 API 支持，并由 `spring.ai.openai.decision` 下的 OpenAI 启动器自动配置。
@@ -203,7 +203,7 @@ API 密钥现在使用 `Authorization: Bearer` 而不是 `X-Api-Key`。
 
 ===== 影响
 
-* 非流式输出响应有一个 `Generation`；独立思考和经过编辑的思考的世代已经过去了。
+* 非流式输出响应有一个 `Generation`；独立思考和编辑思考的一代人已经过去了。
 阅读 `getResult().getOutput().getReasoning()` 的推理。
 * 包专用的 `AnthropicChatModel.AnthropicAssistantMessage` 与 `anthropicThinkingContents` 元数据条目一起被删除。
 从早期版本编写的聊天记忆恢复的消息在重放时会失去思维障碍。
@@ -270,7 +270,7 @@ List<String> thoughts = response.getResult().getOutput().getReasoning().stream()
 
 ===== 影响
 
-* 仅工具调用选择不再保留空的 `TextPart`； `getText()` 仍然返回空字符串。
+* 仅工具调用选择不再包含空的 `TextPart`； `getText()` 仍然返回空字符串。
 * 没有有效负载的推理部分将重播为 `reasoning_content`，包括由另一个聊天模型生成的推理部分，例如为没有加密内容的推理项返回的推理文本 `OpenAiResponsesChatModel`（例如来自响应兼容服务器后面的 `gpt-oss`）。
 由其他提供者签名的推理不会被重播，包含某些内容的消息的任何推理也不会被重播。
 对于拒绝 `reasoning_content` 的服务器，将 `replayReasoningContent` 设置为 `false`。
@@ -302,7 +302,7 @@ API 定义的完成原因按其名称报告，例如 `STOP`，如前所述。
 
 ===== 影响
 
-* 仅工具调用选择不再保留空的 `TextPart`； `getText()` 返回空字符串。
+* 仅工具调用选择不再包含空的 `TextPart`； `getText()` 返回空字符串。
 * 没有任何内容的选项具有空文本，而不是 `null` 文本。
 * 流式响应现在保留了推理：聚合消息保存 `ReasoningPart`，并重播为 `reasoning_content`，这是 DeepSeek 文档在思考模式下对携带工具的请求的每个辅助消息所要求的。
 * 早期辅助消息（包括流式消息）的推理也在无需工具的请求中以 `reasoning_content` 形式发送，而 API 会忽略它。
@@ -364,7 +364,7 @@ OpenAI 自动配置现在通过 Spring Boot `ConnectionDetails` bean `OpenAiConn
 这是用于将 OpenAI 模型指向容器中运行的 OpenAI 兼容服务器的钩子，例如通过 Testcontainers 或 Docker Compose。
 请参阅 xref:integrations/models/openai/chat.adoc#_connection_details[连接详细信息]。
 
-=== Bedrock Converse
+=== Bedrock 匡威
 
 ==== 更改：响应是单代有序 `MessagePart`
 
@@ -488,9 +488,9 @@ Ollama 流式传输的工具调用是完整的部分。
 
 ==== 更改：矢量大小来自商店，而不是来自嵌入模型
 
-支持 `upsert` 并使用查询嵌入进行搜索的向量存储在发送之前会根据索引的宽度检查每个向量。
+支持 `upsert` 并使用查询嵌入进行搜索的向量存储在发送每个向量之前根据索引的宽度检查每个向量。
 它们从配置的 `dimensions` 或现有索引、表或集合中获取该宽度。
-他们仅在自己创建索引时询问嵌入模型。
+They ask the 嵌入模型 only when they create the index themselves.
 `QdrantVectorStore` 和 `RedisVectorStore` 获得 `dimensions` 构建器选项以及 `spring.ai.vectorstore.qdrant.dimensions` 和 `spring.ai.vectorstore.redis.dimensions` 属性。
 请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
 
@@ -528,7 +528,7 @@ Ollama 流式传输的工具调用是完整的部分。
 ==== `distance` 是 `PgVectorStore` 中保留的元数据密钥
 
 `PgVectorStore` 将计算出的相似距离写入每个返回文档的 `distance` 下的元数据（通过 `DocumentMetadata.DISTANCE`）。
-以前，如果存储的文档在其自己的元数据中已包含 `distance` 键，则它会被计算值悄悄覆盖。
+以前，如果存储的文档在其自己的元数据中已包含 `distance` 密钥，则它会被计算值悄悄覆盖。
 此问题已得到修复：现在会保留存储的值，并在检测到碰撞时记录警告。
 
 ===== 影响
@@ -577,7 +577,7 @@ Skipping computed similarity distance for document <id> because its metadata alr
 ===== 迁移
 
 在应处理过滤响应的位置捕获 `ContentFilteredException`。
-它包含完成原因、提供者返回的文本以及响应。
+它包含完成原因、提供者返回的文本和响应。
 
 ==== 更改：`StructuredOutputValidationAdvisor` 不重复过滤的响应
 
@@ -590,7 +590,7 @@ Skipping computed similarity distance for document <id> because its metadata alr
 ==== 已弃用：`ChatMemory`，支持会话记忆
 
 `ChatMemory` API（`ChatMemory`、`MessageWindowChatMemory`、`ChatMemoryRepository`、`InMemoryChatMemoryRepository`）、`MessageChatMemoryAdvisor`、JDBC、Cassandra、Neo4j、MongoDB 和 Redis 聊天记忆存储库及其自动配置已在 3.0.0 中弃用并删除。
-xref:memory/session/index.adoc[会话记忆]替换它们； xref:upgrading/session-memory.adoc[迁移到会话记忆] 将一个映射到另一个。
+xref:memory/session/index.adoc[会话内存]替换它们； xref:upgrading/session-memory.adoc[迁移到会话内存] 将一个映射到另一个。
 Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 HSQLDB、Oracle、SQL Server 和 SQLite 的会话方言计划在 3.0.0 之前发布，届时将删除已弃用的模块。
 
 ===== 影响
@@ -615,7 +615,7 @@ Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 HSQLDB、Oracle、SQ
 
 * `ChatClient.entity(...)`抛出一个`GuardrailRefusalException`，它携带拒绝，它之前将故障响应传递给输出转换器。
 它是`ContentFilteredException`。
-使用默认的 JSON 转换器表示转换失败，因此异常的类型发生变化。
+使用默认的JSON转换器表示转换失败，因此异常的类型发生变化。
 对于接受纯文本的转换器（例如 `ListOutputConverter`），调用返回转换后的失败响应，现在抛出异常。
 * `ChatClient.responseEntity(...)` 返回带有 `null` 实体的响应来代替转换。
 * `StructuredOutputValidationAdvisor` 按原样返回拒绝，而不验证它或再次询问模型。
@@ -631,7 +631,7 @@ Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 HSQLDB、Oracle、SQ
 === 现代 MCP 服务器
 
 [[upgrading-modern-mcp-completions]]
-==== 更改：完成属于他们的提示词或模板
+==== 更改：完成属于其提示词或模板
 
 在 Spring AI 2.1.0-RC2 中，现代 MCP 服务器 (`spring.ai.mcp.server.protocol=MODERN`) 从单独的 `List<SyncCompletionRegistration>` bean 和 `McpSyncCompletionRepository` 提供完成服务。
 两者都消失了：完成现在属于其提示词或资源模板。

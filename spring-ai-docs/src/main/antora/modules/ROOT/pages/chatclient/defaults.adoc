@@ -151,7 +151,7 @@ Advisor 可以修改用于创建最终 `Prompt` 的数据。
 
 运行时值以不同的方式与默认值结合：
 
-* `tools(...)` 将工具添加到默认工具中：请求既有向 `defaultTools(...)` 注册的工具，也有其自己的工具。
+* `tools(...)` 将工具添加到默认工具中：请求同时具有向 `defaultTools(...)` 注册的工具和其自己的工具。
 * `advisors(...)` 将 Advisor 添加到默认的 Advisor 中。
 * `toolContext(...)` 将条目添加到默认工具上下文，并用相同的键替换那些条目。
 * `options(...)` 替换用 `defaultOptions(...)` 设置的选项。

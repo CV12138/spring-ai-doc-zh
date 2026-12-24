@@ -8,7 +8,7 @@ Spring 作为关键贡献者很早就加入了 MCP 生态系统，帮助开发�
 
 == 介绍视频
 
-**link:https://www.youtube.com/watch?v=FLpS7OfD5-s[模型上下文协议（MCP） 简介 - YouTube]**
+**link:https://www.youtube.com/watch?v=FLpS7OfD5-s[ZT2ZZ (MCP) 简介 - YouTube]**
 
 从这里开始了解模型上下文协议（MCP） 的介绍性概述，解释核心概念和架构。
 
@@ -103,7 +103,7 @@ spring:
 
 === 实施视频
 
-**link:https://www.youtube.com/watch?v=hmEVUtulHTI[Spring AI 模型上下文协议（MCP） 集成 - YouTube]**
+**link:https://www.youtube.com/watch?v=hmEVUtulHTI[Spring AI 模型上下文协议（MCP） (MCP) 集成 - YouTube]**
 
 Spring AI 的 MCP 集成的视频演练，涵盖服务器和客户端实现。
 
@@ -142,7 +142,7 @@ Spring AI 的 MCP 集成的视频演练，涵盖服务器和客户端实现。
 == 社区资源
 
 * link:https://github.com/spring-ai-community/awesome-spring-ai[Awesome Spring AI] - 社区示例和资源
-* link:https://modelcontextprotocol.org/[MCP官方规格]
+* link:https://modelcontextprotocol.org/[ZT2ZZ官方规格]
 * link:https://github.com/modelcontextprotocol/java-sdk[官方MCP Java SDK] - Spring团队开发的Java SDK
 * link:https://java.sdk.modelcontextprotocol.io/latest/overview/[MCP Java SDK 文档]
 

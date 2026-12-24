@@ -15,7 +15,7 @@ NOTE: jinfer Spring AI 集成是由 Quixotic AI 项目维护的外部模块，�
 +
 [cols="3,2,3", stripes=even]
 |====
-| 模型|神器|同伴
+| 型号|神器|同伴
 | https://huggingface.co/remixerdec/Inflect-Nano-v2-GGUF[Inflect]（纳米、微米）| `jinfer-inflect2` | `lexicon`（推荐）：存储库的 `lexicon.bin` 发音词典。如果没有它，jinfer 将在 GGUF 文件旁边或类路径上使用 `lexicon.bin`，或者在 `PATH` 上使用 `espeak-ng`。
 | https://huggingface.co/simonfxr/kokoro.cpp-GGUF[心] | `jinfer-kokoro` | `voice`，语音文件。 `PATH` 上还需要 `espeak-ng`。
 |====
@@ -105,7 +105,7 @@ TextToSpeechResponse response = textToSpeechModel.call(new TextToSpeechPrompt(
 块按顺序发出，可以包含静音，并且不一定与句子对齐。
 取消订阅会停止合成。
 
-每个响应都在 `JinferSpeechModel.SAMPLE_RATE` (Hz) 和 `JinferSpeechModel.CHANNELS` 键下以整数元数据形式携带播放参数。
+每个响应都在 `JinferSpeechModel.SAMPLE_RATE` (Hz) 和 `JinferSpeechModel.CHANNELS` 键下携带整数元数据的播放参数。
 
 [source,java]
 ----
@@ -122,9 +122,9 @@ textToSpeechModel.stream(new TextToSpeechPrompt("Hello again."))
 在 WebFlux 应用程序中，从处理程序返回 `Flux`。
 仅在命令性边界处阻塞，例如上面的独立示例，而绝不会在事件循环线程上阻塞。
 
-== 可观察性
+== 可观测性
 
-`JinferSpeechModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准文本转语音模型观测值。
+`JinferSpeechModel` 使用 `jinfer` 提供程序名称记录 Spring AI 的标准文本转语音模型观测值。
 自动配置使用应用程序的 `ObservationRegistry` 和可选的 `TextToSpeechModelObservationConvention` bean。
 请参阅 xref:observability/index.adoc#_text_to_speech_model[文本转语音模型可观测性]。
 

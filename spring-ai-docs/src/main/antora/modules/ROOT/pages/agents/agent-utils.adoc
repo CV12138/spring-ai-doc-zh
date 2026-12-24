@@ -68,50 +68,50 @@ Agent Utils 是使用 `ChatClient` 构建和测试的。
 | 能力|课程 |用它来
 
 | 文件和代码搜索
-| link:{agent-utils-docs}/tools/FileSystemTools/[`FileSystemTools`]、link:{agent-utils-docs}/tools/GrepTool/[`GrepTool`]、link:{agent-utils-docs}/tools/GlobTool/[`GlobTool`]
+| link:{agent-utils-docs}/tools/FileSystemTools/[ZT0ZZ]、link:{agent-utils-docs}/tools/GrepTool/[ZT1ZZ]、link:{agent-utils-docs}/tools/GlobTool/[ZT2ZZ]
 | 让模型读取、写入和编辑文件，并查找文件和文本。
 
 | 壳牌
-| link:{agent-utils-docs}/tools/ShellTools/[`ShellTools`]
+| link:{agent-utils-docs}/tools/ShellTools/[ZT0ZZ]
 | 让模型也在后台运行命令。
 
 | 网络
-| link:{agent-utils-docs}/tools/SmartWebFetchTool/[`SmartWebFetchTool`]、link:{agent-utils-docs}/tools/BraveWebSearchTool/[`BraveWebSearchTool`]
-| 获取并总结网页，并使用 Brave Search API 搜索网络。
+| link:{agent-utils-docs}/tools/SmartWebFetchTool/[ZT0ZZ]、link:{agent-utils-docs}/tools/BraveWebSearchTool/[ZT1ZZ]
+| 获取并汇总网页，并使用 Brave Search API 搜索网络。
 
 | 环境背景
-| link:{agent-utils-docs}/tools/AgentEnvironment/[`AgentEnvironment`]
+| link:{agent-utils-docs}/tools/AgentEnvironment/[ZT0ZZ]
 | 将项目的环境和Git状态信息添加到系统提示词中。
 
 | 向用户提问
-| link:{agent-utils-docs}/tools/AskUserQuestionTool/[`AskUserQuestionTool`]
+| link:{agent-utils-docs}/tools/AskUserQuestionTool/[ZT0ZZ]
 | 让模型在运行时向用户询问多项选择题。
 
 | 任务清单
-| link:{agent-utils-docs}/tools/TodoWriteTool/[`TodoWriteTool`]
+| link:{agent-utils-docs}/tools/TodoWriteTool/[ZT0ZZ]
 | 让模型将任务计划为步骤列表并跟踪其进度。
 
 | 代理技巧
-| link:{agent-utils-docs}/tools/SkillsTool/[`SkillsTool`]
+| link:{agent-utils-docs}/tools/SkillsTool/[ZT0ZZ]
 | 提供模型指令、脚本和参考文件，仅在任务需要时才加载它们。
 
 | 长期记忆
-| link:{agent-utils-docs}/tools/AutoMemoryTools/[`AutoMemoryTools`]、link:{agent-utils-docs}/tools/AutoMemoryToolsAdvisor/[`AutoMemoryToolsAdvisor`]、link:{agent-utils-docs}/tools/AutoDreamService/[`AutoDreamService`]、link:{agent-utils-docs}/tools/AutoDreamAdvisor/[`AutoDreamAdvisor`]
+| link:{agent-utils-docs}/tools/AutoMemoryTools/[ZT0ZZ]、link:{agent-utils-docs}/tools/AutoMemoryToolsAdvisor/[ZT1ZZ]、link:{agent-utils-docs}/tools/AutoDreamService/[ZT2ZZ]、link:{agent-utils-docs}/tools/AutoDreamAdvisor/[ZT3ZZ]
 | 在对话中保留事实，并在后台巩固它们。
 
 | 沙盒执行
-| link:{agent-utils-docs}/tools/WorkspaceAndExecSPI/[`Workspace`、`ExecBackend`]、link:{agent-utils-docs}/tools/DockerCliExecBackend/[`DockerCliExecBackend`]
+| link:{agent-utils-docs}/tools/WorkspaceAndExecSPI/[ZT0ZZ、`ExecBackend`ZT4ZZ、link:{agent-utils-docs}/tools/DockerCliExecBackend/[ZT2ZZ]
 | 将文件工具限制在一个目录中，并在容器中运行 shell 命令。
 
 | 循环控制
-| link:{agent-utils-docs}/tools/InterruptAdvisor/[`InterruptAdvisor`]、link:{agent-utils-docs}/tools/ToolCallListener/[`ToolCallListener`]
+| link:{agent-utils-docs}/tools/InterruptAdvisor/[ZT0ZZ]、link:{agent-utils-docs}/tools/ToolCallListener/[ZT1ZZ]
 | 停止正在运行的代理，并观察每个工具调用。
 |===
 
 == 最小编码剂
 
 以下代理可以搜索、读取和更改一个项目的文件、运行命令并保留任务列表。
-它是用 `ChatClient` 或 xref:agents/graph.adoc#model-graph-agent[`ModelGraphAgent`] 构建的，使用相同的工具：
+它是用 `ChatClient` 或 xref:agents/graph.adoc#model-graph-agent[ZT1ZZ] 构建的，使用相同的工具：
 
 [tabs]
 ======
@@ -162,17 +162,17 @@ Agent<String, String> codingAgent(ChatModel chatModel) {
 `ShellTools` 的工作目录仅设置命令开始的位置，并且不会阻止命令到达其他文件。
 
 WARNING: Shell 和文件工具让模型在运行应用程序的机器上运行。
-在具有 link:{agent-utils-docs}/tools/DockerCliExecBackend/[`DockerCliExecBackend`] 的容器中运行命令，并考虑使用 xref:tools/confirmation.adoc[Tool 调用确认 ] 作为人们应该批准其效果的工具。
+在具有 link:{agent-utils-docs}/tools/DockerCliExecBackend/[ZT0ZZ] 的容器中运行命令，并考虑使用 xref:tools/confirmation.adoc[Tool 调用确认 ] 作为人们应该批准其效果的工具。
 `ModelGraphAgent` 尚不接受工具调用确认：它会在不询问的情况下运行标记为 `requiresConfirmation` 的工具。
 
-要跨请求保持对话，请将 xref:memory/session/index.adoc[会话记忆] 添加到 `ChatClient`，或将 xref:agents/foundations.adoc#built-in-features[`SessionFeature`] 添加到代理。
+要跨请求保持对话，请将 xref:memory/session/index.adoc[会话内存] 添加到 `ChatClient`，或将 xref:agents/foundations.adoc#built-in-features[ZT1ZZ] 添加到代理。
 link:https://github.com/spring-ai-community/spring-ai-agent-utils/tree/main/examples/code-agent-demo[code 代理 demo] 是一个包含所有工具的完整编码助手。
 
 == 代理技巧
 
 https://agentskills.io[Agent 技能] 是一种开放格式，用于打包指令、脚本和参考文件，代理在需要时加载这些文件。
 技能是一个包含 `SKILL.md` 文件的目录：YAML 前面的内容中包含名称和描述，后面是说明。
-It can also contain scripts and reference files.
+它还可以包含脚本和参考文件。
 该模型只能看到名称和描述，并在任务与其匹配时加载技能。
 在 Agent Utils 中，代理技能适用于任何模型，这与 Anthropic API] 的 xref:integrations/models/anthropic/skills-and-web-search.adoc[ 技能不同。
 
@@ -191,7 +191,7 @@ ChatClient chatClient = chatClientBuilder
 
 == 长期记忆
 
-xref:memory/session/index.adoc[会话记忆]保留一个会话。
+xref:memory/session/index.adoc[会话内存]保留一个会话。
 `AutoMemoryTools` 将对话中的事实（例如用户的偏好或有关项目的决策）保存为目录中的文件。
 模型通过使用工具来创建、编辑和删除内存文件来决定要记住什么。
 
@@ -206,7 +206,7 @@ ChatClient chatClient = chatClientBuilder
     .build();
 ----
 
-返回响应后，`AutoDreamService` 和 `AutoDreamAdvisor` 会在后台巩固内存。
+返回响应后，`AutoDreamService` 和 `AutoDreamAdvisor` 在后台巩固内存。
 
 == 向用户提出的问题
 

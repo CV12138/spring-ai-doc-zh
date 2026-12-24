@@ -1,4 +1,4 @@
-= ElevenLabs文本转语音 (TTS)
+= 十一实验室文本转语音 (TTS)
 :page-aliases: api/audio/speech/elevenlabs-speech.adoc
 
 == 介绍
@@ -44,13 +44,13 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 === 连接属性
 
 前缀 `spring.ai.elevenlabs` 用作*所有*ElevenLabs 相关配置（连接和 TTS 特定设置）的属性前缀。
-This is defined in `ElevenLabsConnectionProperties`.
+这是在 `ElevenLabsConnectionProperties` 中定义的。
 
 [cols="3,5,1"]
 |====
 | 物业 |描述 |默认
-| spring.AI.elevenlabs.base-url | The base URL for the ElevenLabs API. | https://api.elevenlabs.io
-| spring.AI.elevenlabs.API-key | Your ElevenLabs API key.           | -
+| spring.AI.elevenlabs.base-url | ElevenLabs API 的基本 URL。 | https://api.elevenlabs.io
+| spring.AI.elevenlabs.API-key |您的 ElevenLabs API 密钥。           | -
 |====
 
 === 配置属性
@@ -73,13 +73,13 @@ This is defined in `ElevenLabsConnectionProperties`.
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.audio.speech | spring.AI.model.audio.speech |启用音频语音模型 |  ElevenLabs
+| spring.AI.model.audio.speech | spring.AI.model.audio.speech |启用音频语音模型 |  十一实验室
 | spring.AI.elevenlabs.tts.model-id | spring.AI.elevenlabs.tts.model-id |要使用的模型的 ID。 | -
 | spring.AI.elevenlabs.tts.voice-id | spring.AI.elevenlabs.tts.voice-id |必填：要使用的语音的 ID。这是*语音 ID*，而不是语音名称。 | -
 | spring.AI.elevenlabs.tts.输出格式 |  生成的音频的输出格式。请参阅下面的 xref:#output-formats[输出格式]。 | -
 |====
 
-NOTE: 基本 URL 和 API 密钥由所有 ElevenLabs 模型共享，并通过 `spring.ai.elevenlabs.base-url` 和 `spring.ai.elevenlabs.api-key` 进行设置。
+NOTE: 基本 URL 和 API 密钥由所有 ElevenLabs 型号共享，并通过 `spring.ai.elevenlabs.base-url` 和 `spring.ai.elevenlabs.api-key` 进行设置。
 但是，为了简单起见，通常建议使用全局 `spring.ai.elevenlabs` 前缀，除非您有特定原因对不同的 ElevenLabs 服务使用不同的凭据。
 更具体的 `tts` 属性将覆盖全局属性。
 

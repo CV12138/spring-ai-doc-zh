@@ -5,7 +5,7 @@ Spring AI 支持来自 OpenAI 的各种 AI 语言模型，OpenAI 是 ChatGPT 背
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -90,7 +90,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 == 自动配置
 
@@ -126,7 +126,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 ==== 重试属性
 
 OpenAI 模块不使用 `spring.ai.retry` 属性。
-OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 模型设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此模型设置 `spring.ai.openai.chat.max-retries`。
+OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 型号设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此型号设置 `spring.ai.openai.chat.max-retries`。
 有关使用 Spring AI 重试的提供程序，请参阅 xref:resilience/retry.adoc[Retry]。
 
 ==== 连接属性
@@ -182,8 +182,8 @@ Spring AI 自动将 `User-Agent: spring-ai` 标头与所有请求一起发送到
 | spring.AI.OpenAI.chat.base-url | spring.AI.OpenAI.chat.base-url | `spring.ai.openai.base-url` 属性的可选覆盖以提供特定于聊天的 URL。 |  -
 | spring.AI.OpenAI.chat.API-key | `spring.ai.openai.api-key` 的可选覆盖以提供特定于聊天的 API 密钥。 |  -
 | spring.AI.OpenAI.chat.organization-id | spring.AI.OpenAI.chat.organization-id |或者，您可以指定用于 API 请求的组织。 |  -
-| 弹簧.AI.OpenAI.chat.model |要使用的 OpenAI 聊天模型的名称。您可以选择以下模型：`gpt-5.4-mini`、`gpt-5.4`、`gpt-6-luna` 等。请参阅 https://platform.openai.com/docs/models[models] 页面了解更多信息。 | `gpt-5.4-mini`
-| spring.AI.OpenAI.chat.温度|用于控制生成完成的明显创造力的采样温度。较高的值将使输出更加随机，而较低的值将使结果更加集中和确定。不建议针对相同的完成请求修改 `temperature` 和 `top_p`，因为这两个设置的交互很难预测。 | -
+| 弹簧.AI.OpenAI.chat.model |要使用的 OpenAI 聊天模型的名称。您可以选择以下型号：`gpt-5.4-mini`、`gpt-5.4`、`gpt-6-luna` 等。请参阅 https://platform.openai.com/docs/models[models] 页面了解更多信息。 | `gpt-5.4-mini`
+| spring.AI.OpenAI.chat.温度|使用的采样温度控制生成的完成的明显创造力。较高的值将使输出更加随机，而较低的值将使结果更加集中和确定。不建议针对相同的完成请求修改 `temperature` 和 `top_p`，因为这两个设置的交互很难预测。 | -
 | spring.AI.OpenAI.chat.频率惩罚 | -2.0 和 2.0 之间的数字。正值根据新的 Token 迄今为止在文本中的现有频率对它们进行惩罚，从而降低模型逐字重复同一行的可能性。 | -
 | spring.AI.OpenAI.chat.logit-bias | spring.AI.OpenAI.chat.logit-bias |修改指定 Token 出现在补全中的可能性。 | -
 | spring.AI.OpenAI.chat.logprobs | spring.AI.OpenAI.chat.logprobs |是否返回输出 Token 的对数概率。 | -
@@ -230,26 +230,26 @@ Spring AI 自动将 `User-Agent: spring-ai` 标头与所有请求一起发送到
 ====
 GPT-5.2 和 GPT-5.4 模型（包括默认的 `gpt-5.4-mini`）仅通过推理努力接受 `temperature`、`top-p` 和 `logprobs`，`none` 是它们的默认值。
 对于任何其他推理工作，设置它们的请求都会失败。
-GPT-6.2 模型不支持它们，`gpt-5`、`gpt-5-mini` 和 `gpt-5-nano` 也不支持。
-其他模型请参见link:https://developers.openai.com/api/docs/models[OpenAI模型]列表中的模型页面。
+GPT-6.2 型号不支持它们，`gpt-5`、`gpt-5-mini` 和 `gpt-5-nano` 也不支持。
+其他型号请参见link:https://developers.openai.com/api/docs/models[OpenAI型号]列表中的型号页面。
 ====
 
 NOTE: 您可以为 `ChatModel` 和 `EmbeddingModel` 实现覆盖常见的 `spring.ai.openai.base-url` 和 `spring.ai.openai.api-key`。
 `spring.ai.openai.chat.base-url` 和 `spring.ai.openai.chat.api-key` 属性（如果设置）优先于通用属性。
-如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 通过将请求特定的 <<chat-options>> 添加到 `Prompt` 调用，可以在运行时覆盖所有以 `spring.ai.openai.chat` 为前缀的属性。
 
-=== Token 限制参数：特定于模型的用法
+=== Token 限制参数：特定于型号的用法
 
 OpenAI 提供了两个互斥的参数来控制 Token 生成限制：
 
 [cols="2,3,3", stripes=even]
 |====
-| 参数|使用案例|兼容模型
+| 参数|使用案例|兼容型号
 
-| `maxTokens` |已被 OpenAI 弃用；不适合推理模型|旧模型以及不接受 `max_completion_tokens` 的 OpenAI 兼容服务器
-| `maxCompletionTokens` |推理模型|当前模型，例如 gpt-5.4-mini、gpt-5.4 和 gpt-6-luna
+| `maxTokens` |已被 OpenAI 弃用；不适合推理模型|旧型号以及不接受 `max_completion_tokens` 的 OpenAI 兼容服务器
+| `maxCompletionTokens` |推理模型|当前型号，例如 gpt-5.4-mini、gpt-5.4 和 gpt-6-luna
 |====
 
 IMPORTANT: 这些参数**互斥**。
@@ -270,7 +270,7 @@ ChatResponse response = chatModel.call(
     ));
 ----
 
-仅将 `maxTokens` 与不接受 `max_completion_tokens` 的模型或 OpenAI 兼容服务器一起使用。
+仅将 `maxTokens` 与不接受 `max_completion_tokens` 的型号或 OpenAI 兼容服务器一起使用。
 
 **构建器模式验证：**
 `OpenAiChatOptions` 构建器永远不会保留两者：`maxCompletionTokens` 获胜，以两者中先设置者为准：
@@ -299,7 +299,7 @@ https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/s
 启动时，可以使用 `OpenAiChatModel.builder().options(...)` 或 `spring.ai.openai.chat.*` 属性配置默认选项。
 
 在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
-例如，要覆盖特定请求的默认模型和温度：
+例如，要覆盖特定请求的默认型号和温度：
 
 [source,java]
 ----
@@ -451,7 +451,7 @@ view of the fruit inside.
 
 === 声音的
 
-提供输入音频多模式支持的 OpenAI 模型包括 `gpt-audio-1.5`。
+提供输入音频多模式支持的 OpenAI 型号包括 `gpt-audio-1.5`。
 有关详细信息，请参阅 link:https://platform.openai.com/docs/guides/audio[Audio] 指南。
 
 OpenAI link:https://platform.openai.com/docs/api-reference/chat/create#chat-create-messages[用户消息API]可以将base64编码的音频文件列表与消息合并。
@@ -498,7 +498,7 @@ TIP: 您也可以传递多个音频文件。
 
 === 输出音频
 
-提供输入音频多模式支持的 OpenAI 模型包括 `gpt-audio-1.5`。
+提供输入音频多模式支持的 OpenAI 型号包括 `gpt-audio-1.5`。
 有关详细信息，请参阅 link:https://platform.openai.com/docs/guides/audio[Audio] 指南。
 
 OpenAI link:https://platform.openai.com/docs/api-reference/chat/create#chat-create-messages[Assistant Message API] 可以包含带有消息的 Base64 编码音频文件列表。
@@ -846,7 +846,7 @@ ChatClient openAiChatClient = ChatClient.builder(chatModel).build();
 * 动态旋转 API 键
 * 实现自定义 API 键选择逻辑
 
-== 可观察性
+== 可观测性
 
 对于每个 OpenAI 调用，Spring AI 在两层发出微米观测值：
 

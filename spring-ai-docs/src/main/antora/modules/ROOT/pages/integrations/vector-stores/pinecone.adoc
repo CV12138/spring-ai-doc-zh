@@ -1,7 +1,7 @@
 = Pinecone
 :page-aliases: api/vectordbs/pinecone.adoc
 
-本节将引导您完成设置 Pinecone `VectorStore` 来存储文档嵌入并执行相似性搜索。
+本部分将引导您完成设置 Pinecone `VectorStore` 来存储文档嵌入并执行相似性搜索。
 
 link:https://www.pinecone.io/[Pinecone] 是一个流行的基于云的矢量数据库，它允许您有效地存储和搜索矢量。
 
