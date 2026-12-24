@@ -1,9 +1,9 @@
 = Qdrant
 :page-aliases: api/vectordbs/qdrant.adoc
 
-本部分将引导您完成设置 Qdrant `VectorStore` 来存储文档嵌入并执行相似性搜索。
+本节将引导您完成设置 Qdrant `VectorStore` 来存储文档嵌入并执行相似性搜索。
 
-link:https://www.qdrant.tech/[Qdrant] 是一个开源的高性能矢量搜索引擎/数据库。
+link:https://www.qdrant.tech/[Qdrant] 是一个开源、高性能的矢量搜索引擎/数据库。
 它使用 HNSW（分层可导航小世界）算法进行高效的 k-NN 搜索操作，并为基于元数据的查询提供高级过滤功能。
 
 == 先决条件
@@ -98,7 +98,7 @@ spring:
 |===
 |物业 |描述 |默认值
 
-|`spring.ai.vectorstore.qdrant.host`| Qdrant服务器的主机 | `localhost`
+|`spring.ai.vectorstore.qdrant.host`| Qdrant服务器的主机| `localhost`
 |`spring.ai.vectorstore.qdrant.port`| Qdrant服务器的gRPC端口 | `6334`
 |`spring.ai.vectorstore.qdrant.api-key`|用于身份验证的 API 密钥 | -
 |`spring.ai.vectorstore.qdrant.collection-name`|要使用的集合的名称 | `vector_store`

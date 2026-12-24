@@ -7,7 +7,7 @@ Advisor 是一个围绕模型调用运行的组件：它可以在模型看到请
 Advisor 之于 `ChatClient` 就像过滤器之于 servlet 容器。
 
 `ChatClient`的大部分特征都是Advisor：
-xref:memory/session/chat-client.adoc[会话内存]、xref:rag/index.adoc[检索增强生成]、xref:tools/loop.adoc[工具调用循环]、xref:structured-output/validation.adoc[模式验证]、xref:resilience/guardrails.adoc[guardrails]和日志记录。
+xref:memory/session/chat-client.adoc[会话记忆]、xref:rag/index.adoc[检索增强生成]、xref:tools/loop.adoc[工具调用循环]、xref:structured-output/validation.adoc[模式验证]、xref:resilience/guardrails.adoc[guardrails]和日志记录。
 甚至对模型的调用也是由 Advisor（链中的最后一个）进行的。
 要了解 `ChatClient` 调用的作用，请查看其 Advisor 链。
 对于基于 `ChatClient` 构建的代理，该链是其 xref:agents/index.adoc#agent-harness[harness] 的主干，是代理的一部分，不是模型。
@@ -163,7 +163,7 @@ Advisor 使用上下文向彼此和自身传递信息：Advisor 可以在向下�
 
 == 工具调用 Advisor
 
-`ToolCallingAdvisor`是`ChatClient`除了调用该型号的Advisor之外唯一自己添加的Advisor。
+`ToolCallingAdvisor`是`ChatClient`除了调用该模型的Advisor之外唯一自己添加的Advisor。
 一条链最多可以有一个实现 `ToolAdvisor` 的 Advisor，因此添加您自己的 `ToolCallingAdvisor` 或子类（例如 `ToolSearchToolCallingAdvisor`）将替换默认的 `ToolCallingAdvisor`。
 
 要禁用自动注册，例如自行运行工具循环：
@@ -171,9 +171,9 @@ Advisor 使用上下文向彼此和自身传递信息：Advisor 可以在向下�
 * 每次调用自动配置的`ChatClient`，设置`spring.ai.chat.client.tool-calling.enabled=false`；
 * 对于一次呼叫，添加 `.advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))`。
 
-请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor] 和 xref:tools/loop.adoc[ZT4ZZ Loop]。
+请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor] 和 xref:tools/loop.adoc[工具调用 Loop]。
 
-== 可观测性
+== 可观察性
 
 链中的每个 Advisor 都会被观察：`spring.ai.advisor` 观察测量在 Advisor 中花费的时间，包括其后的 Advisor，并带有其名称和顺序。
 在跟踪中，调用的 Advisor 链显示为嵌套跨度。

@@ -124,7 +124,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 
 == 示例代码
 
-要在应用程序中配置 Azure `SearchIndexClient`，可以使用以下代码：
+要在应用程序中配置 Azure `SearchIndexClient`，您可以使用以下代码：
 
 [source,java]
 ----
@@ -276,7 +276,7 @@ spring.ai.vectorstore.azure.embedding-field-name=vector
 spring.ai.vectorstore.azure.metadata-field-name=meta_data
 ----
 
-IMPORTANT: 使用具有自定义字段名称的现有索引时，设置 `initialize-schema=false` 以防止 Spring AI 尝试使用默认架构创建新索引。
+IMPORTANT: 当使用具有自定义字段名称的现有索引时，设置 `initialize-schema=false` 以防止 Spring AI 尝试使用默认架构创建新索引。
 
 === 通过 Builder API 进行配置
 

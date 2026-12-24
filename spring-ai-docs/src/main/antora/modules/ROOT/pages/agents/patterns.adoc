@@ -3,7 +3,7 @@
 :page-aliases: api/effective-agents.adoc
 
 NOTE: 这些示例使用 `ChatClient`。
-在孵化 xref:agents/foundations.adoc[ZT1ZZ] API 上使用 `GraphAgent` 构建的版本即将推出。
+在孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API 上使用 `GraphAgent` 构建的版本即将推出。
 
 在最近的一份研究出版物中，https://www.anthropic.com/research/building-effective-agents[构建有效的代理]、Anthropic分享了有关构建有效的大语言模型（大语言模型）代理的宝贵见解。
 这项研究特别有趣的是它强调简单性和可组合性而不是复杂的框架。
@@ -27,7 +27,7 @@ NOTE: 这些示例展示了如何应用模式，而不是添加到应用程序�
 . *代理*：大语言模型动态指导自己的流程和工具使用的系统
 
 关键的见解是，虽然完全自主的代理可能看起来很有吸引力，但工作流程通常为明确定义的任务提供更好的可预测性和一致性。
-这完全符合可靠性和可维护性至关重要的企业需求。
+这完全符合可靠性和可维护性至关重要的企业要求。
 
 让我们来看看 Spring AI 如何通过五个基本模式来实现这些概念，每个模式都服务于特定的用例：
 
@@ -95,7 +95,7 @@ List<String> parallelResponse = new ParallelizationWorkflow(chatClient)
 
 === 3. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/routing-workflow[路由工作流程]
 
-路由模式实现了智能任务分配，能够对不同类型的输入进行专门处理。
+路由模式实现了智能任务分配，能够对不同类型的输入进行专门的处理。
 
 image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F5c0c0e9fe4def0b584c04d37849941da55e5e71c-2401x1000.png&w=3840&q=75[Routing Workflow]
 
@@ -222,7 +222,7 @@ EvaluationResponse response = chatClient.prompt(prompt)
 === xref:chatclient/index.adoc[一致API]
 
 - 不同大语言模型提供商的统一接口
-- 在模型集成中重试失败的模型调用（请参阅 xref:resilience/retry.adoc[Retry]）
+- 模型集成中失败的模型调用重试（请参阅 xref:resilience/retry.adoc[Retry]）
 - 灵活的提示词管理
 
 == 最佳实践和建议
@@ -248,7 +248,7 @@ EvaluationResponse response = chatClient.prompt(prompt)
 这些模式与其他 Spring AI 功能相结合，可以构建更强大的代理：
 
 * xref:agents/agent-utils.adoc[Spring AI Agent Utils]（社区）提供现成的代理块：工具、代理技能、长期记忆、子代理和循环控制，您可以添加到 `ChatClient`。
-* xref:memory/session/index.adoc[会话内存] 跨请求保存会话，包括工具调用，并在其增长时对其进行压缩。
+* xref:memory/session/index.adoc[会话记忆] 跨请求保存会话，包括工具调用，并在其增长时对其进行压缩。
 * xref:tools/index.adoc[工具调用] 和 xref:mcp/index.adoc[MCP] 给出代理要采取的操作，定义为 Java 方法或由 MCP 服务器提供。
 * xref:tools/confirmation.adoc[工具调用确认] 要求人员在工具调用运行之前批准该工具调用。
 * xref:advisors/recursive.adoc[递归Advisor]允许您编写自己的循环，例如评估器优化器循环，如Advisor。

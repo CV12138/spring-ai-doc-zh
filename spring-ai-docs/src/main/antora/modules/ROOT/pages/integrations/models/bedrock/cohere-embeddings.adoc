@@ -16,7 +16,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 == 自动配置
 
@@ -107,8 +107,8 @@ java -Dspring.ai.model.embedding=bedrock-cohere -jar your-application.jar
 [cols="3,4,1", stripes=even]
 |====
 | 物业 |描述 |默认
-| 弹簧.AI.型号.嵌入 |启用或禁用对 Cohere 的支持 | Bedrock-一致
-| 弹簧.AI.Bedrock.cohere.嵌入.模型|要使用的型号 ID。有关支持的模型，请参阅 https://github.com/spring-projects/spring-ai/blob/056b95a00efa5b014a1f488329fbd07a46c02378/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/api/CohereEmbeddingBedrockApi.java#L150[CohereEmbeddingModel]。  | cohere.embed-multilingual-v3
+| 弹簧.AI.模型.嵌入 |启用或禁用对 Cohere 的支持 | Bedrock-一致
+| 弹簧.AI.Bedrock.cohere.嵌入.模型|要使用的模型 ID。有关支持的模型，请参阅 https://github.com/spring-projects/spring-ai/blob/056b95a00efa5b014a1f488329fbd07a46c02378/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/api/CohereEmbeddingBedrockApi.java#L150[CohereEmbeddingModel]。  | cohere.embed-multilingual-v3
 | spring.AI.Bedrock.cohere.嵌入.输入类型 |前置特殊的 Token 以区分每种类型。不应将不同类型混合在一起，除非混合类型用于搜索和检索。在这种情况下，请使用 search_document 类型嵌入语料库，并使用 search_query 类型嵌入查询。  |搜索_文档
 | spring.AI.Bedrock.cohere.嵌入.truncate |指定 API 如何处理长于最大 Token 长度的输入。 `NONE`（输入太长是错误）、`START`（丢弃输入的开头）或 `END`（丢弃输入的结尾）之一。  |没有任何
 |====

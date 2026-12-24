@@ -324,7 +324,7 @@ TIP: 当您拥有用户级权限并且所有 MCP 请求都发生在用户上下�
 [WARNING]
 ====
 这些流将每个请求的 Token 附加到每个传出的 HTTP 请求，但它们不会为每个用户提供自己的 MCP 协议会话。
-自动配置的 MCP 客户端是应用程序范围的单例，并且有状态传输在客户端 bean 的生命周期内保留其 `Mcp-Session-Id`，因此该 bean 的所有用户共享一个 MCP 会话。
+Autoconfigured MCP clients are application-scoped singletons, and a stateful transport keeps its `Mcp-Session-Id` for the lifetime of the client bean, so all users of that bean share one MCP session.
 不要依赖 MCP 会话来隔离用户，并确保您调用的 MCP 服务器也不这样做。
 
 请参阅 xref:mcp/client/index.adoc#client-scope-and-session-boundaries[Client Scope and Session Boundaries] 了解完整含义以及如何获得每用户协议隔离。
@@ -646,7 +646,7 @@ SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
 == 示例和集成
 
-link:https://github.com/spring-ai-community/mcp-security/tree/main/samples[samples 目录] 包含该项目中所有模块的工作示例，包括集成测试。
+link:https://github.com/spring-ai-community/mcp-security/tree/main/samples[samples 目录] 包含此项目中所有模块的工作示例，包括集成测试。
 
 借助 `mcp-server-security` 和支持的 `mcp-authorization-server`，您可以集成：
 

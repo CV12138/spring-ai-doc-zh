@@ -33,7 +33,7 @@ OpenAI 模块将基本 URL 按原样传递给 OpenAI SDK，因此它必须包含
 == 与 OpenAI 的差异
 
 Groq 通过此 API 支持聊天、流式输出和工具调用，但不是所有 OpenAI 功能。
-有关其不支持的参数，请参阅 Groq 的 https://console.groq.com/docs/openai[OpenAI 兼容性说明]。
+有关其不支持的参数，请参阅 Groq 的 https://console.groq.com/docs/openai[OpenAI 兼容性说明 ]。
 
 要发送 `OpenAiChatOptions` 没有的参数，请使用 `extraBody`，请参阅 xref:integrations/models/openai-compatible/index.adoc[OpenAI-Compatible Endpoints]。
 

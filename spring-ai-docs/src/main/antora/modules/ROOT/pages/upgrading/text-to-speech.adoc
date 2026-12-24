@@ -317,7 +317,7 @@ public class SpeechController {
 == Spring Boot 配置更改
 
 Spring Boot 自动配置属性保持不变。
-无需对 `application.properties` 或 `application.yml` 文件进行任何更改。
+No changes are required to your `application.properties` or `application.yml` files.
 
 但是，如果您有显式 bean 引用或限定符，请更新它们：
 
@@ -348,7 +348,7 @@ Spring Boot 自动配置属性保持不变。
 error: cannot find symbol SpeechModel
 ----
 
-**解决方案：** 按照步骤 1 中所述更新导入，将 `SpeechModel` 更改为 `TextToSpeechModel`。
+**解决方案：** 按照步骤 1 中的说明更新导入，将 `SpeechModel` 更改为 `TextToSpeechModel`。
 
 === 问题 2：类型不匹配 - Float 无法转换为 Double
 

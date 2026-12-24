@@ -3,7 +3,7 @@
 = 模式验证和自我修正
 :page-aliases: api/structured-output/validation.adoc
 
-默认的 xref:structured-output/index.adoc[ZT0ZZ] 调用_要求_模型生成与模式匹配的 JSON，但不能_强制_它。
+默认的 xref:structured-output/index.adoc[`.entity(...)`] 调用_要求_模型生成与模式匹配的 JSON，但不能_强制_它。
 当模型返回额外字段、省略必需字段或将 JSON 包装在散文中时，解析器会抛出异常。
 
 处理格式错误的输出的最简单方法是检测它并重试。
@@ -83,12 +83,12 @@ var validationAdvisor = StructuredOutputValidationAdvisor.builder()
 * 累积每次验证尝试中的 Token 使用情况，因此返回的 `ChatResponse` 报告所有重试的累积使用情况，而不仅仅是最终尝试（请参阅 xref:chatclient/response-metadata.adoc#_cumulative_usage_across_multi_step_flows[ 多步骤流中的累积使用情况]）。
 * 可选择支持自定义 `JsonMapper`。
 
-有关 Advisor 背后的递归 Advisor 机制​​的详细信息，请参阅 xref:advisors/recursive.adoc#structured-output-validation-advisor[ZT0ZZ]。
+有关 Advisor 背后的递归 Advisor 机制​​的详细信息，请参阅 xref:advisors/recursive.adoc#structured-output-validation-advisor[`StructuredOutputValidationAdvisor`]。
 
 == 与提供者本机输出相结合
 
 `validateSchema()` 是一个_响应方_安全网——它在事后捕获不良输出并重试。
-xref:structured-output/native.adoc[ZT0ZZ] 是一个互补的_请求方_约束。
+xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 是一个互补的_请求方_约束。
 两者自然组合：
 
 [source,java]

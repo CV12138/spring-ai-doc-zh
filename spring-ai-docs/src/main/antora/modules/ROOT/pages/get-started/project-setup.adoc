@@ -176,7 +176,7 @@ xref:reference/modules.adoc[Modules 和 Starters] 列出了 Spring AI 发布的�
 每个集成的页面都会显示其所需的启动器或模块：
 
 * xref:integrations/models/index.adoc[模型提供商]
-* xref:integrations/vector-stores/index.adoc[矢量商店]
-* xref:integrations/stores/index.adoc[会话和内存存储]
+* xref:integrations/vector-stores/index.adoc[向量存储]
+* xref:integrations/stores/index.adoc[会话与记忆存储]
 * xref:integrations/document-readers/index.adoc[文档阅读器]
 * xref:mcp/index.adoc[模型上下文协议]

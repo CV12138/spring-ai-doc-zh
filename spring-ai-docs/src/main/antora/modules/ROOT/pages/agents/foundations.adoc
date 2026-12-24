@@ -29,7 +29,7 @@ fun <R : Any> resumeRun(runId: RunIdentification, value: R): AgentRun<O>
 ======
 
 由于每个代理都是 `Agent<I, O>`，代理组成：xref:agents/subagents.adoc#graph-agent[graph] 将代理作为节点运行，模型将它们称为 xref:agents/subagents.adoc#subagents-as-tools[tools]，通过 xref:agents/protocols.adoc#a2a[A2A] 调用的远程代理与其他代理一样。
-xref:agents/chat-client.adoc[ZT0ZZ] 仍然是构建代理的稳定方式，并且 `Agent<I, O>` 可以使用它而不是取代它。
+xref:agents/chat-client.adoc[`ChatClient`] 仍然是构建代理的稳定方式，并且 `Agent<I, O>` 可以使用它而不是取代它。
 
 以下代理实施 `Agent<I, O>`：
 
@@ -143,7 +143,7 @@ agent.run("Weather in Paris?").use { run ->
 ======
 
 `Source` 来自 https://github.com/spring-projects-experimental/stream-source[stream-source] 库：读取它会阻塞消费者线程，因此更喜欢虚拟线程，停止读取的消费者最终会暂停代理。
-增量是预览：在拦截器或后续节点处理响应之前，它们在模型写入时发布。
+增量是预览：它们在模型写入时发布，在拦截器或后续节点处理响应之前。
 护栏检查的内容是运行的输出，而不是其增量。
 
 `resumeResult(..)` 和 `resumeRun(..)` 恢复为一个人暂停的运行，请参阅 <<human-in-the-loop>>。

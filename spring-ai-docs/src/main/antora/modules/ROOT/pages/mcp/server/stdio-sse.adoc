@@ -5,7 +5,7 @@ STDIO 和 SSE MCP 服务器支持多种传输机制，每种机制都有其专�
 
 使用 STDIO，客户端将服务器作为子进程启动，并通过标准输入和输出与其交换消息。
 
-WARNING: 自 Spring AI 2.0.0 起，SSE 服务器传输已被弃用，并将被删除。
+WARNING: 自 Spring AI 2.0.0 起，SSE 服务器传输已弃用并将被删除。
 对于新服务器使用 xref:mcp/server/streamable-http.adoc[Streamable-HTTP]，并显式设置 `spring.ai.mcp.server.protocol=STREAMABLE`。
 当 `spring.ai.mcp.server.protocol` 为 `SSE` 或未设置时，WebMVC 和 WebFlux 启动器选择 SSE。
 
@@ -84,7 +84,7 @@ TIP: 使用 xref:mcp/client/transports.adoc#_stdio_transport_properties[STDIO �
 |`enabled` |启用/禁用 MCP 服务器 |`true`
 |`tool-callback-converter` |启用/禁用 Spring AI ToolCallbacks 到 MCP 工具规范的转换 |`true`
 |`stdio` |启用/禁用 STDIO 传输 |`false`
-|`protocol` |WebMVC 和 WebFlux 启动器的服务器协议。 `SSE` 选择 SSE 传输，未设置该属性时也会选择 SSE |-
+|`protocol` |WebMVC 和 WebFlux 启动器的服务器协议。 `SSE` 选择 SSE 传输，未设置该属性时也会选择该传输 |-
 |`name` |用于识别的服务器名称 |`mcp-server`
 |`version` |服务器版本 |`1.0.0`
 |`instructions` |为客户端提供有关如何与此服务器交互的指导的可选说明 |`null`

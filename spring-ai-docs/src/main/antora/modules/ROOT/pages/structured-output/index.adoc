@@ -7,7 +7,7 @@
 当下游代码需要在字段上路由、保留值或在结果上分支时，该文本必须成为类型记录。
 *结构化输出* 弥补了这一差距：模型被引导以生成符合模式的文本，并且应用程序将其解析回类型化对象，代码库的其余部分可以像任何其他域类型一样对待。
 
-Spring AI通过`.entity(...)`直接在xref:chatclient/index.adoc[ZT0ZZ]流式API上暴露结构化输出。
+Spring AI通过`.entity(...)`直接在xref:chatclient/index.adoc[`ChatClient`]流式API上暴露结构化输出。
 您为想要返回的形状定义一个 Java 类型，Spring AI 负责剩下的工作：根据您的类型生成 JSON 架构，指示模型遵循它，并将响应反序列化为您的类型。
 
 本页涵盖高级 `ChatClient` 路径。
@@ -117,7 +117,7 @@ ActorsFilms films = chatClient.prompt()
 
 === 两者结合
 
-这两个开关解决不同的问题并且自然组合：
+这两个开关解决不同的问题并且自然地组合：
 
 [source,java]
 ----
@@ -182,7 +182,7 @@ long totalTokens = raw.getMetadata().getUsage().getTotalTokens();
 | `.responseEntity(...)`（相同的重载）
 
 | 模型将 JSON 包装在 markdown 栅栏中，或非 JSON 格式
-| 实现 xref:structured-output/converters.adoc[ZT0ZZ] 并将其传递给 `.entity(...)`
+| 实现 xref:structured-output/converters.adoc[`StructuredOutputConverter<T>`] 并将其传递给 `.entity(...)`
 
 | 流式输出回复
 | 不支持 - `.entity(...)` 仅适用于 `.call()`； `.stream()` 返回文本块，而不是键入的对象

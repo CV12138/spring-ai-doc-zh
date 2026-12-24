@@ -1,4 +1,4 @@
-= 宝石火向量存储
+= GemFire向量存储
 :page-aliases: api/vectordbs/gemfire.adoc
 
 本部分将引导您完成设置 `GemFireVectorStore` 以存储文档嵌入并执行相似性搜索。

@@ -143,7 +143,7 @@ public MyService(TextToSpeechModel textToSpeechModel) { ... }
 ** 用于接收原始系统消息的 `instructions` 占位符。
 ** 用于接收检索到的对话内存的 `long_term_memory` 占位符。
 
-==== 可观测性
+==== 可观察性
 * 重构内容观察以使用日志记录而不是跟踪（https://github.com/spring-projects/spring-ai/commit/ca843e85887aa1da6300c77550c379c103500897[ca843e8]）
   ** 用日志处理程序替换内容观察过滤器
   ** 重命名配置属性以更好地反映其用途：

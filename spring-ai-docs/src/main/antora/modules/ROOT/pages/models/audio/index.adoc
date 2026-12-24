@@ -7,7 +7,7 @@ Spring AI 有两种音频模型类型：转录将语音转换为文本，文本�
 
 [cols="1,2,2", options="header"]
 |===
-| 型号类型|接口及主要方法 |实施
+| 模型类型|接口及主要方法|实施
 
 | xref:models/audio/transcription.adoc[转录]
 | `TranscriptionModel`：`transcribe(Resource)` 返回一个 `String`； `streamTranscribe(Resource)` 返回 `Flux<String>`。

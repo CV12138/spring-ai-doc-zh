@@ -24,14 +24,14 @@ Spring AI 2.0 使工具调用循环成为 `ChatClient` 的 Advisor 链的一流�
 流程一览：
 
 1. 您定义工具 (ZZT1​​ZZDefining Tools]) 并将它们传递给 `ChatClient`。
-2. `ChatClient` 自动注册驱动循环的 `ToolCallingAdvisor` (xref:tools/loop.adoc#the-tool-calling-loop[ZT4ZZ Loop])。
+2. `ChatClient` 自动注册驱动循环的 `ToolCallingAdvisor` (xref:tools/loop.adoc#the-tool-calling-loop[工具调用 Loop])。
 3. 模型决定调用哪些工具； `ToolCallingManager` 执行它们；循环继续，直到模型在没有工具调用的情况下产生响应。
 4. 链中的其他 Advisor — 内存、可观察性、重试、自定义逻辑 — 通过单个拨盘组成循环：**Advisor 排序**（xref:tools/loop.adoc#memory-and-the-tool-loop[ 内存和工具循环]）。
 
 NOTE: 该架构取代了 Spring AI 1.x 的每 `ChatModel` 工具执行循环。
 低级用例仍然支持直接调用 `ChatModel` — 请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ]。
 
-TIP: 检查 xref:integrations/models/comparison.adoc[Chat 型号比较 ] 以了解哪些型号支持工具调用。
+TIP: 检查 xref:integrations/models/comparison.adoc[Chat 模型比较 ] 以了解哪些模型支持工具调用。
 
 [[quick-start]]
 == 快速入门
@@ -116,7 +116,7 @@ xref:agents/agent-utils.adoc[Spring AI Agent Utils] 为代理提供现成的工�
 == 在这个部分
 
 * xref:tools/defining.adoc[定义工具]
-* xref:tools/loop.adoc[ZT2ZZ 循环]
+* xref:tools/loop.adoc[工具调用 循环]
 * xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]
 * xref:tools/confirmation.adoc[工具调用确认]
 * xref:tools/tool-search.adoc[工具搜索]

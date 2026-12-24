@@ -119,7 +119,7 @@ var chatClient = ChatClient.builder(chatModel)
 	.build();
 ----
 
-有关其选项和扩展点，请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]；有关概念，请参阅 xref:tools/loop.adoc[ZT6ZZ Loop]；有关子类，请参阅 xref:tools/tool-search.adoc[Tool Search]。
+有关其选项和扩展点，请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]；有关概念，请参阅 xref:tools/loop.adoc[工具调用 Loop]；有关子类，请参阅 xref:tools/tool-search.adoc[Tool Search]。
 
 [[structured-output-validation-advisor]]
 === `StructuredOutputValidationAdvisor`
@@ -131,7 +131,7 @@ var chatClient = ChatClient.builder(chatModel)
 * 当答案不匹配时，它将验证错误添加到用户消息中，并再次调用链的其余部分。
 * `maxRepeatAttempts(...)` 设置第一次调用后再次询问的次数，默认为 3，因此模型最多被调用四次。
 * 它不会验证模型请求工具的回合，而是将其返回给工具调用 Advisor。
-* 当答案是 xref:resilience/guardrails.adoc#_refusals[guardrail refusal] 或当提供者的安全过滤器停止答案时，它会停止而不再次询问。
+* 当答案是 xref:resilience/guardrails.adoc#_refusals[guardrail refusal] 时，或者当提供商的安全过滤器停止答案时，它会停止而不再次询问。
 * 它累积所有尝试的 Token 使用情况。
 * 它仅支持 `call()`：对于 `stream()`，它会因 `UnsupportedOperationException` 而失败。
 

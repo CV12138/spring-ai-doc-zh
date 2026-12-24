@@ -56,7 +56,7 @@ var cacheOptions = AnthropicCacheOptions.builder()
 
 [cols="3,5,1", stripes=even]
 |====
-| 选项|描述 |默认
+| 选项 |描述 |默认
 
 | `strategy` |要使用的缓存策略。 | `NONE`
 | `messageTypeTtl` |每个消息类型的 TTL。可用值：`FIVE_MINUTES`、`ONE_HOUR`。 | `FIVE_MINUTES` 适用于所有类型

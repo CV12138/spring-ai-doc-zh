@@ -53,7 +53,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 == 自动配置
 
@@ -133,7 +133,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 | spring.AI.mistralai.chat.base-url | spring.AI.mistralai.chat.base-url |可选覆盖 `spring.ai.mistralai.base-url` 属性以提供特定于聊天的 URL。 |  -
 | spring.AI.mistralai.chat.API-key | `spring.ai.mistralai.api-key` 的可选覆盖以提供特定于聊天的 API 密钥。 |  -
 | spring.AI.mistralai.chat.model | spring.AI.mistralai.chat.model | Mistral AI 聊天模型使用。 | `mistral-small-2603`
-| spring.AI.mistralai.chat.温度 |使用的采样温度控制生成的完成的明显创造力。较高的值将使输出更加随机，而较低的值将使结果更加集中和确定。不建议针对相同的完成请求修改 `temperature` 和 `top_p`，因为这两个设置的交互很难预测。 | 0.7
+| spring.AI.mistralai.chat.温度 |用于控制生成完成的明显创造力的采样温度。较高的值将使输出更加随机，而较低的值将使结果更加集中和确定。不建议针对相同的完成请求修改 `temperature` 和 `top_p`，因为这两个设置的交互很难预测。 | 0.7
 | spring.AI.mistralai.chat.max-Token |聊天完成时生成的 Token 的最大数量。输入 Token 和生成的 Token 的总长度受到模型上下文长度的限制。 | -
 | spring.AI.mistralai.chat.safe-提示词 |指示是否在所有对话之前注入安全提示词。 |假的
 | spring.AI.mistralai.chat.random-seed | spring.AI.mistralai.chat.random-seed | spring.AI.mistralai.chat.random-seed此功能处于测试阶段。如果指定，我们的系统将尽最大努力进行确定性采样，以便使用相同种子和参数的重复请求应返回相同的结果。 | -
@@ -158,7 +158,7 @@ link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-mis
 启动时，可以使用 `MistralAiChatModel.builder().options(...)` 构建器方法或 `spring.ai.mistralai.chat.*` 属性配置默认选项。
 
 在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
-例如，要覆盖特定请求的默认型号和温度：
+例如，要覆盖特定请求的默认模型和温度：
 
 [source,java]
 ----
@@ -324,7 +324,7 @@ Mistral AI 支持文本和视觉模式。
 
 === 想象
 
-Mistral AI 型号提供视觉多模式支持。
+Mistral AI 模型提供视觉多模式支持。
 有关详细信息，请参阅 link:https://docs.mistral.ai/capabilities/vision/[Vision] 指南。
 
 Mistral AI link:https://docs.mistral.ai/api/#tag/chat/operation/chat_completion_v1_chat_completions_post[User Message API] 可以将 Base64 编码图像或图像 URL 的列表与消息合并。
@@ -419,7 +419,7 @@ view of the fruit inside.
 == OpenAI API 兼容性
 
 Mistral 与 OpenAI API 兼容，您可以使用 xref:integrations/models/openai/chat.adoc[Spring AI OpenAI] 客户端与 MisTrial 对话。
-为此，您需要将 OpenAI 基本 URL 配置为 Mistral AI 平台：`spring.ai.openai.chat.base-url=https://api.mistral.ai/v1`，并选择 Mistral 型号：`spring.ai.openai.chat.model=mistral-small-latest` 并设置 Mistral AI API 密钥：`spring.ai.openai.chat.api-key=<YOUR MISTRAL API KEY`。
+为此，您需要将 OpenAI 基本 URL 配置为 Mistral AI 平台：`spring.ai.openai.chat.base-url=https://api.mistral.ai/v1`，并选择 Mistral 模型：`spring.ai.openai.chat.model=mistral-small-latest` 并设置 Mistral AI API 密钥：`spring.ai.openai.chat.api-key=<YOUR MISTRAL API KEY`。
 
 检查 link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/proxy/MistralWithOpenAiChatModelIT.java[MistralWithOpenAiChatModelIT.java] 测试，了解使用 Mistral 而不是 Spring AI OpenAI 的示例。
 
@@ -547,7 +547,7 @@ Flux<ChatCompletionChunk> streamResponse = this.mistralAiApi.chatCompletionStrea
 
 ==== MistralAiApi 样本
 
-* link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-mistral-ai/src/test/java/org/springframework/ai/mistralai/api/MistralAiApiIT.java[MistralAiApiIT.java] 测试提供了一些如何使用轻量级库的一般示例。
+* link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-mistral-ai/src/test/java/org/springframework/ai/mistralai/api/MistralAiApiIT.java[MistralAiApiIT.java] 测试提供了一些如何使用轻量级库的常规示例。
 
 * link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-mistral-ai/src/test/java/org/springframework/ai/mistralai/api/tool/PaymentStatusFunctionCallingIT.java[PaymentStatusFunctionCallingIT.java] 测试展示了如何使用低级 API 调用工具函数。
 基于 link:https://docs.mistral.ai/guides/function-calling/[Mistral AI 函数调用 ] 教程。
@@ -587,7 +587,7 @@ dependencies {
 === 自动配置
 
 `spring-ai-starter-model-mistral-ai` 启动器还有自动配置和 `MistralOcrApi` bean (`MistralAiOcrAutoConfiguration`)。
-与其他 Mistral AI 型号一样，它默认启用。
+与其他 Mistral AI 模型一样，它默认启用。
 Spring AI没有便携式OCR模型：注入`MistralOcrApi`并调用它，如下所示。
 
 [cols="3,5,1", stripes=even]

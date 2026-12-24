@@ -161,7 +161,7 @@ for (Document doc : splitDocuments) {
 * `TokenTextSplitter`与`jtokkit`库和配置的编码一起算Token，默认为`CL100K_BASE`；使用构建器的 `withEncodingType()` 方法设置另一个。
 * 分割器尝试通过在可能的情况下打破句子边界来创建语义上有意义的块。
 * 原始文档中的元数据被保留并复制到从该文档派生的所有块中。
-* 如果 `copyContentFormatter` 设置为 `true`（默认行为），原始文档中的内容格式化程序（如果设置）也会复制到派生块中。
+* 如果 `copyContentFormatter` 设置为 `true`（默认行为），原始文档中的内容格式化程序（如果设置）也会复制到派生块。
 * 此拆分器对于为具有 Token 限制的大型语言模型准备文本特别有用，可确保每个块都在模型的处理能力范围内。
 * *自定义标点符号*：默认标点符号（`.`、`?`、`!`、`\n`）非常适合英文文本。
 对于其他语言或专门内容，请使用构建器的 `withPunctuationMarks()` 方法自定义标点符号。

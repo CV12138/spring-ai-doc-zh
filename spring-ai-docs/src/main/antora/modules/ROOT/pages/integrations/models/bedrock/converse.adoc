@@ -1,7 +1,7 @@
-= Bedrock 匡威 API
+= Bedrock Converse API
 :page-aliases: api/chat/bedrock-converse.adoc
 
-link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html[Amazon Bedrock Converse API] 为对话式 AI 模型提供统一的界面，并具有增强的功能，包括函数/工具调用、多模式输入和流式输出响应。
+link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html[Amazon Bedrock Converse API] 为对话式 AI 模型提供了统一的界面，具有增强的功能，包括函数/工具调用、多模式输入和流式输出响应。
 
 Bedrock Converse API 具有以下高级功能：
 
@@ -11,7 +11,7 @@ Bedrock Converse API 具有以下高级功能：
 * 系统消息：支持系统级指令和上下文设置
 
 TIP: Bedrock Converse API 提供跨多个模型提供商的统一接口，同时处理特定于 AWS 的身份验证和基础设施问题。
-目前Converse API link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的型号]包括：
+目前Converse API link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的模型]包括：
 `Amazon Titan`、`Amazon Nova`、`AI21 Labs`、`Anthropic Claude`、`Cohere Command`、`Meta Llama`、`Mistral AI`。
 
 [NOTE]
@@ -100,16 +100,16 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.chat |启用 Bedrock 与聊天模型相反。 | Bedrock-匡威
-| spring.AI.Bedrock.converse.chat.model | spring.AI.Bedrock.converse.chat.model |要使用的型号 ID。您可以使用https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的型号和型号功能] |没有任何。从 AWS Bedrock 控制台中选择您的 https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/models[modelId]。
+| spring.AI.model.chat |启用 Bedrock 与聊天模型相反。 | Bedrock-Converse
+| spring.AI.Bedrock.converse.chat.model | spring.AI.Bedrock.converse.chat.model |要使用的模型 ID。您可以使用https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的模型和模型功能] |没有任何。从 AWS Bedrock 控制台中选择您的 https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/models[modelId]。
 | spring.AI.Bedrock.converse.chat.温度 |控制输出的随机性。值的范围可以超过 [0.0,1.0] | -
 | spring.AI.Bedrock.converse.chat.top-p | spring.AI.Bedrock.converse.chat.top-p采样时要考虑的Token的最大累积概率。 | AWS Bedrock 默认值
-| spring.AI.Bedrock.converse.chat.top-k | spring.AI.Bedrock.converse.chat.top-k不发送到Bedrock，因为匡威API没有这个字段；对于接受它的型号，将其设置为 `request-parameters`。 | -
+| spring.AI.Bedrock.converse.chat.top-k | spring.AI.Bedrock.converse.chat.top-k不发送到Bedrock，因为ConverseAPI没有这个字段；对于接受它的模型，将其设置为 `request-parameters`。 | -
 | spring.AI.Bedrock.converse.chat.max-Token | spring.AI.Bedrock.converse.chat.max-Token |生成的响应中 Token 的最大数量。 | -
 | spring.AI.Bedrock.converse.chat.stop-sequences | spring.AI.Bedrock.converse.chat.stop-sequences停止生成的序列。 | -
 | spring.AI.Bedrock.converse.chat.频率惩罚 | spring.AI.Bedrock.converse.chat.频率惩罚不发送到Bedrock，因为Converse API没有这个字段。 | -
 | spring.AI.Bedrock.converse.chat.presence-penalty | spring.AI.Bedrock.converse.chat.presence-penalty |不发送到Bedrock，因为Converse API没有这个字段。 | -
-| spring.AI.Bedrock.converse.chat.request-parameters。* |特定于型号的请求字段，以 Converse `additionalModelRequestFields` 形式发送。值可以嵌套，例如 `request-parameters.output_config.effort=low`。 | -
+| spring.AI.Bedrock.converse.chat.request-parameters。* |特定于模型的请求字段，以 Converse `additionalModelRequestFields` 形式发送。值可以嵌套，例如 `request-parameters.output_config.effort=low`。 | -
 | spring.AI.Bedrock.converse.chat.cache-options.strategy | spring.AI.Bedrock.converse.chat.cache-options.strategy | 提示词缓存策略，`BedrockCacheStrategy` 值，请参阅 <<_cache_strategies>>。 |无
 | spring.AI.Bedrock.converse.chat.cache-options.ttl |缓存生存时间：`FIVE_MINUTES` 或 `ONE_HOUR`。 | -
 | spring.AI.Bedrock.converse.chat.cache-options.cache-tool-结果 | spring.AI.Bedrock.converse.chat.cache-options.cache-tool-results在最后一个工具结果消息后添加一个缓存点，策略为 `CONVERSATION_HISTORY`。 |假的
@@ -152,15 +152,15 @@ AWS Bedrock 的 https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-cach
 
 [NOTE]
 ====
-*支持的型号*
+*支持的模型*
 
-通过 AWS Bedrock 提供的 Claude 3.x、Claude 4.x 和 Amazon Nova 型号支持提示词缓存。
+通过 AWS Bedrock 提供的 Claude 3.x、Claude 4.x 和 Amazon Nova 模型支持提示词缓存。
 
 *Token 要求*
 
-不同型号的缓存有效性的最小 Token 阈值不同：
-- Claude Sonnet 4 和大多数型号：1024+ Token
-- 特定于型号的要求可能会有所不同 - 请参阅 AWS Bedrock 文档
+不同模型的缓存有效性的最小 Token 阈值不同：
+- Claude Sonnet 4 和大多数模型：1024+ Token
+- 特定于模型的要求可能会有所不同 - 请参阅 AWS Bedrock 文档
 ====
 
 === 缓存策略
@@ -169,8 +169,8 @@ Spring AI 通过 `BedrockCacheStrategy` 枚举提供战略缓存放置：
 
 * `NONE`：完全禁用提示词缓存（默认）
 * `SYSTEM_ONLY`：仅缓存系统消息内容
-* `TOOLS_ONLY`：仅缓存工具定义（仅限 Claude 型号）
-* `SYSTEM_AND_TOOLS`：缓存系统消息和工具定义（仅限 Claude 型号）
+* `TOOLS_ONLY`：仅缓存工具定义（仅限 Claude 模型）
+* `SYSTEM_AND_TOOLS`：缓存系统消息和工具定义（仅限 Claude 模型）
 * `CONVERSATION_HISTORY`：缓存聊天记忆场景中的整个对话历史记录
 
 这种策略方法可确保最佳缓存断点放置，同时保持在 AWS Bedrock 的 4 个断点限制之内。
@@ -179,11 +179,11 @@ Spring AI 通过 `BedrockCacheStrategy` 枚举提供战略缓存放置：
 ====
 *亚马逊 Nova 限制*
 
-Amazon Nova 型号（Nova Micro、Lite、Pro、Premier）仅支持 `system` 和 `messages` 内容的缓存。
+Amazon Nova 模型（Nova Micro、Lite、Pro、Premier）仅支持 `system` 和 `messages` 内容的缓存。
 它们**不**支持 `tools` 的缓存。
 
 如果您尝试对 Nova 模型使用 `TOOLS_ONLY` 或 `SYSTEM_AND_TOOLS` 策略，AWS 将返回 `ValidationException`。
-对 Amazon Nova 型号使用 `SYSTEM_ONLY` 策略。
+对 Amazon Nova 模型使用 `SYSTEM_ONLY` 策略。
 ====
 
 === 启用提示词缓存
@@ -216,7 +216,7 @@ ChatResponse response = chatModel.call(
 
 ==== 仅工具缓存
 
-缓存大型工具定义，同时保持系统提示词动态（仅限 Claude 型号）：
+缓存大型工具定义，同时保持系统提示词动态（仅限 Claude 模型）：
 
 [source,java]
 ----
@@ -236,12 +236,12 @@ ChatResponse response = chatModel.call(
 );
 ----
 
-NOTE: 此策略仅在 Claude 型号上支持。
-Amazon Nova 型号将返回 `ValidationException`。
+NOTE: 仅 Claude 模型支持此策略。
+Amazon Nova 模型将返回 `ValidationException`。
 
 ==== 系统和工具缓存
 
-缓存系统指令和工具定义以实现最大程度的重用（仅限 Claude 型号）：
+缓存系统指令和工具定义以实现最大程度的重用（仅限 Claude 模型）：
 
 [source,java]
 ----
@@ -265,13 +265,13 @@ ChatResponse response = chatModel.call(
 ----
 
 NOTE: 该策略使用 2 个缓存断点（一个用于工具，一个用于系统）。
-仅 Claude 型号支持。
+仅 Claude 模型支持。
 
 ==== 对话历史记录缓存
 
 缓存多轮聊天机器人和助手不断增长的对话历史记录：
 
-NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话内存]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话内存]。
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
 
 [source,java]
 ----
@@ -693,16 +693,16 @@ public class MultiTenantAIService {
 === 最佳实践
 
 1. **选择正确的策略**：
-   - 使用 `SYSTEM_ONLY` 可重复使用系统提示词和说明（适用于所有型号）
+   - 使用 `SYSTEM_ONLY` 可重复使用系统提示词和说明（适用于所有模型）
    - 当您拥有大型稳定刀具但动态系统提示词（仅限 Claude）时，请使用 `TOOLS_ONLY`
    - 当系统和工具都较大且稳定时使用 `SYSTEM_AND_TOOLS`（仅限 Claude）
    - 使用 `CONVERSATION_HISTORY` 和 ChatClient 内存进行多轮对话
    - 使用 `NONE` 显式禁用缓存
 
-2. **满足 Token 要求**：重点关注满足最低 Token 要求（大多数型号为 1024+ Token）的缓存内容。
+2. **满足 Token 要求**：重点关注满足最低 Token 要求（大多数模型为 1024+ Token）的缓存内容。
 
 3. **重复使用相同的内容**：缓存在提示词内容完全匹配的情况下效果最佳。
-即使是很小的更改也需要新的缓存条目。
+即使很小的更改也需要新的缓存条目。
 
 4. **监控 Token 使用情况**：使用元数据指标跟踪缓存有效性：
 
@@ -718,9 +718,9 @@ Integer cacheWrite = (Integer) response.getMetadata().getMetadata().get("cacheWr
 每次缓存访问都会重置计时器。
 这可以使用 `BedrockCacheOptions` 上的 `BedrockCacheTtl` 或通过 `spring.ai.bedrock.converse.chat.cache-options.ttl` 属性进行配置。
 
-7. **型号兼容性**：请注意特定于型号的限制：
-   - **Claude 型号**：支持所有缓存策略
-   - **Amazon Nova 型号**：仅支持 `SYSTEM_ONLY` 和 `CONVERSATION_HISTORY`（不支持工具缓存）
+7. **模型兼容性**：请注意特定于模型的限制：
+   - **Claude 模型**：支持所有缓存策略
+   - **Amazon Nova 模型**：仅支持 `SYSTEM_ONLY` 和 `CONVERSATION_HISTORY`（不支持工具缓存）
 
 8. **工具稳定性**：使用 `TOOLS_ONLY`、`SYSTEM_AND_TOOLS` 或 `CONVERSATION_HISTORY` 策略时，确保工具保持稳定。
 由于级联失效，更改工具定义将使所有下游缓存断点失效。
@@ -731,7 +731,7 @@ AWS Bedrock 遵循具有级联失效的分层缓存模型：
 
 **缓存层次结构**：`Tools → System → Messages`
 
-每个级别的更改都会使该级别和所有后续级别无效：
+每个级别的更改都会使该级别和所有后续级别失效：
 
 [cols="1,1,1,1", stripes=even]
 |====
@@ -806,7 +806,7 @@ Spring AI 中的提示词缓存实现遵循以下关键设计原则：
 
 === 成本考虑
 
-提示词缓存的 AWS Bedrock 定价（近似值，因型号而异）：
+提示词缓存的 AWS Bedrock 定价（近似值，因模型而异）：
 
 * **缓存写入**：比基本输入 Token 贵约 25%
 * **缓存读取**：便宜约 90%（仅为基本输入 Token 价格的 10%）
@@ -935,7 +935,7 @@ Amazon Bedrock 要求重放中出现这些推理块 - 忽略它们会导致 API 
 == 结构化输出 [[结构化输出]]
 
 AWS Bedrock 通过 JSON 架构支持本机结构化输出，确保模型生成严格符合您指定结构的响应。
-此功能适用于 link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的型号]，包括 Anthropic、Claude 和 Amazon Nova。
+此功能适用于 link:https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html[支持的模型]，包括 Anthropic、Claude 和 Amazon Nova。
 
 === 将 ChatClient 与本机结构化输出一起使用
 
@@ -1078,7 +1078,7 @@ The image shows a close-up view of a wire fruit basket containing several pieces
 
 === 视频
 
-link:https://docs.aws.amazon.com/nova/latest/userguide/modalities-video.html[Amazon Nova 型号] 允许您在负载中包含单个视频，该视频可以以 Base64 格式或通过 Amazon S3 URI 提供。
+link:https://docs.aws.amazon.com/nova/latest/userguide/modalities-video.html[Amazon Nova 模型] 允许您在负载中包含单个视频，该视频可以以 Base64 格式或通过 Amazon S3 URI 提供。
 
 目前，Bedrock Nova 支持 `video/x-matroska`、`video/quicktime`、`video/mp4`、`video/webm`、`video/x-flv`、`video/mpeg`、`video/x-ms-wmv` 和 `video/3gpp` mime 类型的视频。
 
@@ -1135,7 +1135,7 @@ The video shows a group of baby chickens, also known as chicks, huddled together
 
 === 文件
 
-对于某些型号，Bedrock 允许您通过 Converse API 文档支持（可以以字节为单位提供）在有效负载中包含文档。
+对于某些模型，Bedrock 允许您通过 Converse API 文档支持（可以以字节为单位提供）在有效负载中包含文档。
 文档支持有两种不同的变体，如下所述：
 
 - **文本文档类型**（txt、csv、html、md 等），其中重点是文本理解。
@@ -1143,7 +1143,7 @@ The video shows a group of baby chickens, also known as chicks, huddled together
 - **媒体文档类型**（pdf、docx、xlsx），重点是基于视觉的理解来回答问题。
 这些用例包括根据图表、图形等回答问题。
 
-目前，Anthropic link:https://docs.anthropic.com/en/docs/build-with-claude/pdf-support[PDF 支持（测试版）] 和 Amazon Bedrock Nova 型号支持文档多模态。
+目前，Anthropic link:https://docs.anthropic.com/en/docs/build-with-claude/pdf-support[PDF 支持（测试版）] 和 Amazon Bedrock Nova 模型支持文档多模态。
 
 下面是一个简单的代码示例，演示了用户文本与媒体文档的组合。
 
@@ -1203,7 +1203,7 @@ image::test.pdf.png[Multimodal Test PNG, 200, 200, align="left"]
 
 默认情况下，`BedrockProxyChatModel` 通过 `MediaFetcher` 进行提取，`MediaFetcher` 会阻止对不可全局访问的地址的请求，包括环回、本地链路和专用范围，以及不太常见的地址，例如 IPv6 唯一本地地址和 IPv4 运营商级 NAT 空间。
 
-IMPORTANT: 此阻止列表是深度防御，不能替代将获取限制到已知良好的主机。
+IMPORTANT: 此阻止列表是深度防御，不能替代将提取限制到已知良好的主机。
 阻止列表只能拒绝它已经知道的地址范围，因此它不能保证覆盖每个当前或未来的非公共地址范围。
 如果您的应用程序接受来自不受信任的用户的媒体 URL，请使用显式主机允许列表配置 `MediaFetcher`，而不是单独依赖阻止列表。
 

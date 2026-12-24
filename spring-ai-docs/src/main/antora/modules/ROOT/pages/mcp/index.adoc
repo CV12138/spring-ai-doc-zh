@@ -79,7 +79,7 @@ MCP 有两代，Spring AI 均支持：
 |xref:mcp/client/modern.adoc[2026-07-28 连接]、xref:mcp/server/modern.adoc[2026-07-28 服务器]
 |===
 
-两代产品的注释和 `ToolCallback` 桥接器的工作方式相同。
+注释和 `ToolCallback` 桥接器在两代中的工作方式相同。
 一些注释和参数仅适用于一代，请参阅 xref:mcp/annotations/index.adoc#protocol-support[Protocol Support]。
 
 NOTE: 2026-07-28 修订版需要 MCP Java SDK `2.2.0` 行或更高版本，这是 Spring AI 默认使用的版本。

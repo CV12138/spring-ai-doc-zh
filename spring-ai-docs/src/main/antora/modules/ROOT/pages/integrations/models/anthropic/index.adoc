@@ -2,7 +2,7 @@
 = Anthropic
 :page-aliases: api/chat/minimax-chat.adoc
 
-`spring-ai-anthropic` 模块集成了 Anthropic Claude 型号。
+`spring-ai-anthropic` 模块集成了 Anthropic Claude 模型。
 将 `spring-ai-starter-model-anthropic` 启动器添加到自动配置中。
 
 * xref:integrations/models/anthropic/chat.adoc[Chat] 涵盖设置、身份验证、聊天选项、工具调用、流式输出、扩展思维、多模式输入和结构化输出。

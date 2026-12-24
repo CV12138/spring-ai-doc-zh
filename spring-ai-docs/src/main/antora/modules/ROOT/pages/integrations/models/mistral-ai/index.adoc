@@ -6,5 +6,5 @@
 
 * xref:integrations/models/mistral-ai/chat.adoc[聊天]
 * xref:integrations/models/mistral-ai/embeddings.adoc[嵌入]
-* xref:integrations/models/mistral-ai/moderation.adoc[适度]
+* xref:integrations/models/mistral-ai/moderation.adoc[内容审核]
 * xref:integrations/models/mistral-ai/chat.adoc#_mistral_ai_ocr[OCR]，通过低级`MistralOcrApi`客户端

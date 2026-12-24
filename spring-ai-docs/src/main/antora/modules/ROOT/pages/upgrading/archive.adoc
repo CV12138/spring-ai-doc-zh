@@ -90,7 +90,7 @@ ChatClient chatClient = new OpenAiChatClient(api)
 
 === 行为改变
 
-==== 可观测性
+==== 可观察性
 * 重构内容观察以使用日志记录而不是跟踪（https://github.com/spring-projects/spring-ai/commit/ca843e85887aa1da6300c77550c379c103500897[ca843e8]）
   ** 用日志处理程序替换内容观察过滤器
   ** 重命名配置属性以更好地反映其用途：
@@ -202,7 +202,7 @@ CreateMessageResult result = exchange.createMessage(new CreateMessageRequest(...
 ----
 
 
-=== 启用/禁用型号自动配置
+=== 启用/禁用模型自动配置
 
 先前用于启用/禁用模型自动配置的配置属性已被删除：
 
@@ -216,7 +216,7 @@ CreateMessageResult result = exchange.createMessage(new CreateMessageRequest(...
 
 要完全禁用特定模型类型的自动配置，即使只存在一个提供程序，也请将相应的属性设置为与类路径上的任何提供程序都不匹配的值（例如，`none` 或 `disabled`）。
 
-您可以参考 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/model/SpringAIModels.java[ZT0ZZ] 枚举来获取众所周知的提供程序值的列表。
+您可以参考 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/model/SpringAIModels.java[`SpringAIModels`] 枚举来获取众所周知的提供程序值的列表。
 
 * `spring.ai.model.audio.speech=<model-provider|none>`
 * `spring.ai.model.audio.transcription=<model-provider|none>`
@@ -248,7 +248,7 @@ NOTE: 自动升级提示词当前可处理工件 ID 更改、包重定位和模�
 Spring AI 入门工件的命名模式已更改。
 您需要根据以下模式更新依赖项：
 
-* 起始型号：`spring-ai-\{model\}-spring-boot-starter` → `spring-ai-starter-model-\{model\}`
+* 起始模型：`spring-ai-\{model\}-spring-boot-starter` → `spring-ai-starter-model-\{model\}`
 * 向量存储起动机：`spring-ai-\{store\}-store-spring-boot-starter` → `spring-ai-starter-vector-store-\{store\}`
 * MCP 起动机：`spring-ai-mcp-\{type\}-spring-boot-starter` → `spring-ai-starter-mcp-\{type\}`
 
@@ -307,7 +307,7 @@ Spring AI 自动配置已从单个整体工件更改为每个模型、向量存�
 
 相反，每个组件现在都有自己的自动配置工件，遵循以下模式：
 
-* 型号自动配置：`spring-ai-autoconfigure-model-\{model\}`
+* 模型自动配置：`spring-ai-autoconfigure-model-\{model\}`
 * 向量存储自动配置：`spring-ai-autoconfigure-vector-store-\{store\}`
 * MCP 自动配置：`spring-ai-autoconfigure-mcp-\{type\}`
 
@@ -315,7 +315,7 @@ Spring AI 自动配置已从单个整体工件更改为每个模型、向量存�
 
 [tabs]
 ======
-型号::
+模型::
 +
 [source,xml,indent=0,subs="verbatim,quotes"]
 ----
@@ -393,7 +393,7 @@ image::spring-ai-dependencies.png[Spring AI Dependencies, width=1000, align="cen
 - JSON 实用程序和资源处理
 - 结构化日志记录和可观察性支持
 
-==== 弹簧-AI-型号
+==== 弹簧-AI-模型
 
 提供AI能力抽象：
 - `ChatModel`、`EmbeddingModel` 和 `ImageModel` 等接口
@@ -418,7 +418,7 @@ image::spring-ai-dependencies.png[Spring AI Dependencies, width=1000, align="cen
 - 基于Advisor的拦截
 - 同步和反应式流式输出支持
 
-==== 弹簧-AI-矢量商店-Advisor
+==== 弹簧-AI-向量存储-Advisor
 
 桥接器与 RAG 的向量存储聊天：
 - `QuestionAnswerAdvisor`：将上下文注入提示词
@@ -446,7 +446,7 @@ Neo4j 用于聊天对话的图形数据库持久性。
 
 * `spring-ai-commons`（基础）
 * `spring-ai-model`（取决于公共端）
-* `spring-ai-vector-store` 和 `spring-ai-client-chat`（均取决于型号）
+* `spring-ai-vector-store` 和 `spring-ai-client-chat`（均取决于模型）
 * `spring-ai-vector-store-advisor` 和 `spring-ai-rag`（取决于客户端聊天和向量存储）
 * `spring-ai-model-chat-memory-*` 模块（取决于客户端聊天）
 
@@ -558,7 +558,7 @@ Spring Boot 3.4.2管理的依赖可以参考https://github.com/spring-projects/s
 
 * 如果您要升级到 Spring Boot 3.4.2，请务必参阅 https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.4-Release-Notes#upgrading-from-spring-boot-33[this] 文档，了解配置 REST 客户端所需的更改。
 值得注意的是，如果类路径上没有 HTTP 客户端库，则可能会导致使用 `JdkClientHttpRequestFactory`，而之前会使用 `SimpleClientHttpRequestFactory`。
-要切换到使用Z​​ZT0ZZ，需要设置`spring.http.client.factory=simple`。
+要切换到使用Z​​`SimpleClientHttpRequestFactory`，需要设置`spring.http.client.factory=simple`。
 * 如果您使用的是不同版本的 Spring Boot（例如 Spring Boot 3.3.x）并且需要特定版本的依赖项，则可以在构建配置中覆盖它。
 
 === 向量存储 API 变化
@@ -585,7 +585,7 @@ vectorStore.delete(ids);
 
 == 升级到1.0.0.M5
 
-* 矢量生成器已经过重构以保持一致性。
+* 矢量构建器已经过重构以保持一致性。
 * 当前的 VectorStore 实现构造函数已被弃用，请使用构建器模式。
 * VectorStore 实现包已移至唯一的包名称，避免了工件之间的冲突。
 例如 `org.springframework.ai.vectorstore` 到 `org.springframework.ai.pgvector.vectorstore`。
@@ -631,10 +631,10 @@ vectorStore.delete(ids);
 
 新包 `model` 包含接口和基类，支持为任何输入/输出数据类型组合创建 AI 模型客户端。
 目前，chat 和图像模型包实现了这一点。
-我们很快就会将嵌入包更新到这个新型号。
+我们很快就会将嵌入包更新到这个新模型。
 
 新的“便携式选项”设计模式。
-我们希望在 `ModelCall` 中为不同的基于聊天的 AI 模型提供尽可能多的可移植性。
+我们希望在 `ModelCall` 中跨不同基于聊天的 AI 模型提供尽可能多的可移植性。
 有一组通用的生成选项，然后是特定于模型提供者的选项。
 使用了一种“鸭子打字”方法。
 模型包中的`ModelOptions`是一个标记接口，指示该类的实现将为模型提供选项。
@@ -653,7 +653,7 @@ vectorStore.delete(ids);
 - 弹簧-AI-Qdrant -> 弹簧-AI-Qdrant-store
 - 弹簧-AI-gemfire -> 弹簧-AI-gemfire-store
 - 弹簧-AI-Azure-向量存储-spring-boot-starter -> 弹簧-AI-Azure-store-spring-boot-starter
-- spring-AI-Redis-spring-boot-starter -> spring-AI-starter-vector-store-Redis
+- 弹簧-AI-Redis-弹簧启动启动器->弹簧-AI-启动器-向量存储-Redis
 
 == 升级到0.8.1
 
@@ -679,7 +679,7 @@ vectorStore.delete(ids);
 </dependency>
 ----
 
-Palm2 型号的相关启动启动程序已更改为
+Palm2 模型的相关启动启动程序已更改为
 
 [source,xml]
 ----
@@ -716,9 +716,9 @@ Palm2 型号的相关启动启动程序已更改为
 请参阅集成测试的使用情况，文档即将推出。
 * 新包 `model` 包含接口和基类，支持为任何输入/输出数据类型组合创建 AI 模型客户端。
 目前，chat 和图像模型包实现了这一点。
-我们很快就会将嵌入包更新到这个新型号。
+我们很快就会将嵌入包更新到这个新模型。
 * 新的“便携式选项”设计模式。
-我们希望在 `ModelCall` 中为不同的基于聊天的 AI 模型提供尽可能多的可移植性。
+我们希望在 `ModelCall` 中跨不同基于聊天的 AI 模型提供尽可能多的可移植性。
 有一组通用的生成选项，然后是特定于模型提供者的选项。
 使用了一种“鸭子打字”方法。
 模型包中的`ModelOptions`是一个标记接口，指示该类的实现将为模型提供选项。
@@ -743,7 +743,7 @@ Palm2 型号的相关启动启动程序已更改为
 
 === 2023 年 12 月 20 日更新
 
-重构Ollama客户端及相关类和包名称
+重构Ollama客户端及相关类和包名
 
 * 将 org.springframework.AI.Ollama.client.OllamaClient 替换为 org.springframework.AI.Ollama.OllamaModelCall。
 * OllamaChatClient 方法签名已更改。

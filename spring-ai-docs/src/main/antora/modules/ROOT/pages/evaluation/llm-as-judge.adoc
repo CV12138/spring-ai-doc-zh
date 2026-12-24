@@ -319,7 +319,7 @@ image::https://raw.githubusercontent.com/spring-io/spring-io-static/refs/heads/m
 .社区：Spring AI 决策扩展
 [TIP]
 ====
-link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[ZT0ZZ] 运行相同的自优化循环，并以 xref:models/decision.adoc[决策模型] 作为判断。
+link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[`DecisionSelfRefineAdvisor`] 运行相同的自优化循环，并以 xref:models/decision.adoc[决策模型] 作为判断。
 法官回答输入的问题，因此其判决不需要解析。
 请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
 ====

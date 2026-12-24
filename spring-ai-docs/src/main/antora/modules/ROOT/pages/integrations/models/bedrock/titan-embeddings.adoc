@@ -22,7 +22,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -114,8 +114,8 @@ java -Dspring.ai.model.embedding=bedrock-titan -jar your-application.jar
 [cols="3,4,1", stripes=even]
 |====
 | 物业 |描述 |默认
-| 弹簧.AI.型号.嵌入 |启用或禁用对 Titan 嵌入的支持 | Bedrock-泰坦
-| 弹簧.AI.Bedrock.titan.嵌入.模型 |要使用的型号 ID。有关支持的型号，请参阅 `TitanEmbeddingBedrockApi.TitanEmbeddingModel` 枚举。  | amazon.titan-embed-image-v1
+| 弹簧.AI.模型.嵌入 |启用或禁用对 Titan 嵌入的支持 | Bedrock-泰坦
+| 弹簧.AI.Bedrock.titan.嵌入.模型 |要使用的模型 ID。有关支持的模型，请参阅 `TitanEmbeddingBedrockApi.TitanEmbeddingModel` 枚举。  | amazon.titan-embed-image-v1
 | spring.AI.Bedrock.titan.嵌入.输入类型 |输入的发送方式：`IMAGE`（base64 编码图像）或 `TEXT`。将其设置为 `TEXT` 以嵌入文本。 |图像
 |====
 
@@ -221,13 +221,13 @@ EmbeddingResponse embeddingResponse = embeddingModel
 
 == 低级 TitanEmbeddingBedrockApi 客户端 [[低级-API]]
 
-https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/titan/api/TitanEmbeddingBedrockApi.java[TitanEmbeddingBedrockApi] 在 AWS Bedrock https://docs.aws.amazon.com/bedrock/latest/userguide/titan-multiemb-models.html[Titan 嵌入型号 ] 之上提供轻量级 Java 客户端。
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/titan/api/TitanEmbeddingBedrockApi.java[TitanEmbeddingBedrockApi] 在 AWS Bedrock https://docs.aws.amazon.com/bedrock/latest/userguide/titan-multiemb-models.html[Titan 嵌入模型 ] 之上提供轻量级 Java 客户端。
 
 以下类图说明了 TitanEmbeddingBedrockApi 接口和构建块：
 
 image::bedrock/bedrock-titan-embedding-low-level-api.jpg[align="center", width="500px"]
 
-`TitanEmbeddingBedrockApi` 支持 `amazon.titan-embed-image-v1`、`amazon.titan-embed-text-v1` 和 `amazon.titan-embed-text-v2:0` 型号。
+`TitanEmbeddingBedrockApi` 支持 `amazon.titan-embed-image-v1`、`amazon.titan-embed-text-v1` 和 `amazon.titan-embed-text-v2:0` 模型。
 每个请求计算一个嵌入：Titan API 没有批次嵌入，因此 `BedrockTitanEmbeddingModel` 每个输入发送一个请求。
 
 以下是如何以编程方式使用 API 的简单代码片段：

@@ -209,7 +209,7 @@ void load(String sourceFile) {
 ----
 
 `add` 为您计算嵌入。
-如果您已经有了向量，请按原样使用 `upsert` 编写它们；请参阅 <<writing-precomputed-embeddings, 编写用户提供的嵌入 >>。
+如果您已经有了向量，请按原样使用 `upsert` 来编写它们；请参阅 <<writing-precomputed-embeddings, 编写用户提供的嵌入 >>。
 
 [[writing-precomputed-embeddings]]
 === 写入用户提供的嵌入
@@ -312,7 +312,7 @@ this.vectorStore.upsert(List.of(new EmbeddedDocument(reference, embedding)));
 
 NOTE: 空文本使文档有效；这不是内容。
 即使 `isText()` 报告为 true，携带 `CONTENT_REF` 的文档也是参考行。
-`upsert` 需要文本的原因是：没有存储可以保留不包含任何内容的行，因此媒体文档会被拒绝而不是半写入。
+`upsert` 需要文本的原因是：没有存储可以保留不包含任何内容的行，因此媒体文档被拒绝而不是半写入。
 
 该指针是一个普通的元数据条目。
 框架中没有任何内容读取或验证它，因此保持它非空取决于您。
@@ -328,7 +328,7 @@ Document chunk = Document.builder()
 this.vectorStore.add(List.of(chunk));
 ----
 
-只有包含空文本的行才必须经过 `upsert`，因为 `add` 嵌入了文本，并且没有任何内容可嵌入。
+只有包含空文本的行才需要经过 `upsert`，因为 `add` 会嵌入文本，并且不会嵌入任何内容。
 
 搜索没有变化。
 `similaritySearch` 匹配向量并一如既往地返回 `Document` ，对于这些行，调用者遵循指针：
@@ -378,7 +378,7 @@ SearchRequest request = SearchRequest.builder()
 List<Document> filteredDocuments = retriever.similaritySearch(request);
 ----
 
-可以将其他选项传递到 `similaritySearch` 方法中来定义要检索的文档数量以及相似性搜索的阈值。
+可以将其他选项传递到 `similaritySearch` 方法中，以定义要检索的文档数量以及相似性搜索的阈值。
 
 [[searching-with-precomputed-embeddings]]
 === 使用用户提供的查询嵌入进行搜索

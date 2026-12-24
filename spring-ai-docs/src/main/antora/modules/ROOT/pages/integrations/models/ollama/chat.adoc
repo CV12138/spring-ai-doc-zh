@@ -104,7 +104,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 | spring.AI.model.chat |启用 Ollama 聊天模型。 | Ollama
-| spring.AI.Ollama.chat.model | spring.AI.Ollama.chat.model | https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的型号] 的名称。 | Mistral
+| spring.AI.Ollama.chat.model | spring.AI.Ollama.chat.model | https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的模型] 的名称。 | Mistral
 | spring.AI.Ollama.chat.format | spring.AI.Ollama.chat.format |返回响应的格式。接受 `"json"`（任何 JSON 结构）或 JSON 架构对象（强制结构）。详细信息请参见 <<Structured Outputs>>。 | -
 | spring.AI.Ollama.chat.keep_alive | spring.AI.Ollama.chat.keep_alive |控制模型在请求后加载到内存中的时间长度 | 5m
 | spring.AI.Ollama.chat.think | spring.AI.Ollama.chat.think |控制模型是否在最终答案之前发出推理轨迹。 | -
@@ -116,14 +116,14 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 [cols="3,6,1", stripes=even]
 |====
 | 物业 |描述 |默认
-| spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa |是否使用NUMA。                                           |假的
+| spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa是否使用NUMA。                                           |假的
 | spring.AI.Ollama.chat.num-ctx | spring.AI.Ollama.chat.num-ctx |设置用于生成下一个 Token 的上下文窗口的大小。 | 2048
 | spring.AI.Ollama.chat.num-batch | spring.AI.Ollama.chat.num-batch | 提示词加工最大批量。 |第512章
 | spring.AI.Ollama.chat.num-gpu | spring.AI.Ollama.chat.num-gpu |要发送到 GPU 的层数。在 macOS 上，默认为 1 启用金属支持，0 禁用。这里的1表示NumGPU应该动态设置 | -1
 | spring.AI.Ollama.chat.main-gpu | spring.AI.Ollama.chat.main-gpu |当使用多个 GPU 时，此选项控制将哪个 GPU 用于小张量，对于小张量，在所有 GPU 上分割计算的开销是不值得的。相关 GPU 将使用稍多的 VRAM 来存储临时结果的暂存缓冲区。 | 0
 | spring.AI.Ollama.chat.low-vram | spring.AI.Ollama.chat.low-vram | - |假的
 | 弹簧.AI.Ollama.chat.f16-kv | - |真实
-| spring.AI.Ollama.chat.logits-all | spring.AI.Ollama.chat.logits-all |返回所有 Token 的 logits，而不仅仅是最后一个。要使完成能够返回 logprobs，这必须为 true。 | -
+| spring.AI.Ollama.chat.logits-all | spring.AI.Ollama.chat.logits-all |返回所有 Token 的 logits，而不仅仅是最后一个。为了使完成能够返回 logprobs，这必须是 true。 | -
 | spring.AI.Ollama.chat.vocab-only | spring.AI.Ollama.chat.vocab-only |仅加载词汇，而不加载权重。 | -
 | spring.AI.Ollama.chat.use-mmap | spring.AI.Ollama.chat.use-mmap |默认情况下，模型被映射到内存中，这允许系统根据需要仅加载模型的必要部分。但是，如果模型大于 RAM 总量，或者系统可用内存不足，则使用 mmap 可能会增加页面调出的风险，从而对性能产生负面影响。禁用 mmap 会导致加载时间变慢，但如果不使用 mlock，则可能会减少页面输出。请注意，如果模型大于 RAM 总量，关闭 mmap 将根本无法加载模型。 |空
 | spring.AI.Ollama.chat.use-mlock | spring.AI.Ollama.chat.use-mlock |将模型锁定在内存中，防止其在内存映射时被换出。这可以提高性能，但会需要更多 RAM 来运行，并且在模型加载到 RAM 时可能会减慢加载时间，从而牺牲了内存映射的一些优势。 |假的
@@ -141,7 +141,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 | spring.AI.Ollama.chat.repeat-penalty | spring.AI.Ollama.chat.repeat-penalty |设置惩罚重复的强度。较高的值（例如，1.5）将对重复进行更严厉的惩罚，而较低的值（例如，0.9）将更宽松。 | 1.1
 | spring.AI.Ollama.chat.presence-penalty | spring.AI.Ollama.chat.presence-penalty | - | 0.0
 | spring.AI.Ollama.chat.频率惩罚 | - | 0.0
-| spring.AI.Ollama.chat.mirostat | spring.AI.Ollama.chat.mirostat |启用 Mirostat 采样以控制困惑度。 （默认值：0、0 = 禁用、1 = Mirostat、2 = Mirostat 2.0）| 0
+| spring.AI.Ollama.chat.mirostat | spring.AI.Ollama.chat.mirostat |启用 Mirostat 采样以控制Perplexity度。 （默认值：0、0 = 禁用、1 = Mirostat、2 = Mirostat 2.0）| 0
 | spring.AI.Ollama.chat.mirostat-tau | spring.AI.Ollama.chat.mirostat-tau |控制输出的一致性和多样性之间的平衡。较低的值将导致文本更加集中和连贯。 | 5.0
 | spring.AI.Ollama.chat.mirostat-eta | spring.AI.Ollama.chat.mirostat-eta |影响算法对生成文本反馈的响应速度。较低的学习率将导致调整速度较慢，而较高的学习率将使算法更具响应性。 | 0.1
 | spring.AI.Ollama.chat.penalize-newline | spring.AI.Ollama.chat.penalize-newline - |真实
@@ -160,7 +160,7 @@ IMPORTANT: `OllamaOptions` 类已被删除。
 启动时，可以使用 `OllamaChatModel.builder().options(...)` 构建器方法或 `spring.ai.ollama.chat.*` 属性配置默认选项。
 
 在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
-例如，要覆盖特定请求的默认型号和温度：
+例如，要覆盖特定请求的默认模型和温度：
 
 [source,java]
 ----
@@ -177,12 +177,12 @@ ChatResponse response = chatModel.call(
 TIP: 除了特定于模型的 link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/api/OllamaChatOptions.java[OllamaChatOptions] 之外，您还可以使用使用 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/DefaultChatOptionsBuilder.java[ChatOptions#builder()] 创建的便携式 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/ChatOptions.java[ChatOptions] 实例。
 
 [[auto-pulling-models]]
-== 自动拉动型号
+== 自动拉动模型
 
 当 Ollama 实例中不可用时，Spring AI Ollama 可以自动拉取模型。
 此功能对于开发和测试以及将应用程序部署到新环境特别有用。
 
-TIP: 您还可以按名称拉出数千个免费的 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
+TIP: 您还可以按名称拉出数千个免费 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
 
 拉取模型的策略有以下三种：
 
@@ -255,7 +255,7 @@ TIP: 您需要 Ollama 0.2.8 或更高版本才能使用工具调用，并且需�
 == 思维模式（推理）
 
 Ollama 支持推理模型的思维模式，可以在提供最终答案之前发出其内部推理过程。
-此功能适用于 Qwen3、DeepSeek-v3.1、DeepSeek R1 和 GPT-OSS 等型号。
+此功能适用于 Qwen3、DeepSeek-v3.1、DeepSeek R1 和 GPT-OSS 等模型。
 
 TIP: 思维模式可以帮助您理解模型的推理过程，并可以提高对复杂问题的响应质量。
 
@@ -265,7 +265,7 @@ IMPORTANT: *默认行为 (Ollama 0.12+)*：具有思考能力的模型（例如 
 
 === 启用思维模式
 
-大多数型号（Qwen3、DeepSeek-v3.1、DeepSeek R1）支持简单的布尔启用/禁用：
+大多数模型（Qwen3、DeepSeek-v3.1、DeepSeek R1）支持简单的布尔启用/禁用：
 
 [source,java]
 ----
@@ -644,7 +644,7 @@ TIP: 对于大多数用例，使用 `.outputSchema(jsonSchemaString)` 进行 JSO
 Ollama 与 OpenAI API 兼容，您可以使用 xref:integrations/models/openai/chat.adoc[Spring AI OpenAI] 客户端与 Ollama 对话并使用工具。
 为此，您需要将 OpenAI 基本 URL 配置为 Ollama 实例：`spring.ai.openai.chat.base-url=http://localhost:11434/v1` 并选择提供的 Ollama 模型之一：`spring.ai.openai.chat.model=mistral`。
 
-TIP: 将 OpenAI 客户端与 Ollama 一起使用时，您可以使用 xref:integrations/models/openai-compatible/index.adoc[ZT3ZZ 选项 ] 传递 Ollama 特定参数（如 `top_k`、`repeat_penalty`、`num_predict`）。
+TIP: 将 OpenAI 客户端与 Ollama 一起使用时，您可以使用 xref:integrations/models/openai-compatible/index.adoc[`extraBody` 选项 ] 传递 Ollama 特定参数（如 `top_k`、`repeat_penalty`、`num_predict`）。
 这使您可以在使用 OpenAI 客户端时充分利用 Ollama 的全部功能。
 
 image::spring-ai-ollama-over-openai.jpg[Ollama OpenAI API compatibility, 800, 600, align="center"]
@@ -831,7 +831,7 @@ link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-oll
 image::ollama-chat-completion-api.jpg[OllamaApi Chat Completion API Diagram, 800, 600]
 
 NOTE: `OllamaApi`是低级API，不建议直接使用。
-请改用 `OllamaChatModel`。
+Use the `OllamaChatModel` instead.
 
 下面是一个简单的代码片段，展示了如何以编程方式使用 API：
 

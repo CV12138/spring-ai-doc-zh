@@ -197,7 +197,7 @@ public class ChatResponse implements ModelResponse<Generation> {
 
 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/model/ChatResponse.java[ChatResponse] 类保存 AI 模型的输出，每个 `Generation` 实例包含由单个提示词产生的潜在多个输出之一。
 
-`ChatResponse` 类还带有有关 AI 模型响应的 `ChatResponseMetadata` 元数据。
+`ChatResponse` 类还带有关于 AI 模型响应的 `ChatResponseMetadata` 元数据。
 
 [[Generation]]
 === 一代

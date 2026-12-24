@@ -12,7 +12,7 @@ Anthropic 的 https://docs.anthropic.com/en/docs/build-with-claude/citations[Cit
 
 [NOTE]
 ====
-*支持的型号*
+*支持的模型*
 
 所有活跃的 Claude 模型都支持引用。
 
@@ -227,7 +227,7 @@ if (citation.getType() == Citation.LocationType.CONTENT_BLOCK_LOCATION) {
 
 == 完整示例
 
-这是一个演示引用用法的完整示例：
+这是演示引用用法的完整示例：
 
 [source,java]
 ----

@@ -7,7 +7,7 @@ Google GenAI API 支持多模式提示词作为输入和输出文本或代码。
 例如，您可以向模型发送一盘饼干的照片，并要求它为您提供这些饼干的食谱。
 
 Gemini 是由 Google DeepMind 开发的一系列生成式 AI 模型，专为多模式用例而设计。
-Gemini API 使您可以访问 link:https://ai.google.dev/gemini-api/docs/models[各种型号]，例如 Gemini Flash-Lite、Gemini Flash 或 Gemini Pro。
+Gemini API 使您可以访问 link:https://ai.google.dev/gemini-api/docs/models[各种模型]，例如 Gemini Flash-Lite、Gemini Flash 或 Gemini Pro。
 
 该实现提供了两种认证模式：
 
@@ -103,7 +103,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 
-| spring.AI.Google.genai.chat.model | spring.AI.Google.genai.chat.model |支持https://ai.google.dev/gemini-api/docs/models[Google GenAI Chat型号]使用，包括`gemini-2.5-flash`、`gemini-2.5-flash-lite`、`gemini-2.5-pro`、`gemini-3.1-pro-preview`、`gemini-3.1-flash-lite`和`gemini-3.5-flash`。 | Gemini-2.5-闪光
+| spring.AI.Google.genai.chat.model | spring.AI.Google.genai.chat.model |支持https://ai.google.dev/gemini-api/docs/models[Google GenAI Chat模型]使用，包括`gemini-2.5-flash`、`gemini-2.5-flash-lite`、`gemini-2.5-pro`、`gemini-3.1-pro-preview`、`gemini-3.1-flash-lite`和`gemini-3.5-flash`。 | Gemini-2.5-闪光
 | spring.AI.Google.genai.chat.response-mime 类型 | spring.AI.Google.genai.chat.response-mime-type生成的候选文本的输出响应 mimetype。 |  `text/plain`：（默认）文本输出或 `application/json`：JSON 响应。
 | spring.AI.Google.genai.chat.Google-搜索检索|使用Google搜索接地功能| `true` 或 `false`，默认 `false`。
 | spring.AI.Google.genai.chat.include-服务器端工具调用 | spring.AI.Google.genai.chat.include-服务器端工具调用如果为 true，则 API 响应包括响应元数据中的服务器端工具调用和响应（例如，Google 搜索调用），从而允许观察服务器的工具使用情况。仅 Gemini 开发者 API (MLDev) 支持，Vertex AI 不支持。参见 <<server-side-tool-invocations>>。 | `false`
@@ -419,9 +419,9 @@ ChatResponse response = chatModel.call(
 ====
 **`thinkingLevel` 和 `thinkingBudget` 是互斥的。** 您不能在同一请求中使用两者 - 这样做会导致 API 错误。
 
-* 将 `thinkingLevel` 用于 **Gemini 3.x** 型号。
-`gemini-3.1-pro-preview`支持`LOW`、`MEDIUM`和`HIGH`，`gemini-3-pro-preview`仅支持`LOW`和`HIGH`； Gemini 3 Flash 型号支持所有级别（`MINIMAL`、`LOW`、`MEDIUM`、`HIGH`）。
-* **Gemini 2.5** 系列型号使用 `thinkingBudget`（Token 计数）。
+* 将 `thinkingLevel` 用于 **Gemini 3.x** 模型。
+`gemini-3.1-pro-preview`支持`LOW`、`MEDIUM`和`HIGH`，`gemini-3-pro-preview`仅支持`LOW`和`HIGH`； Gemini 3 Flash 模型支持所有级别（`MINIMAL`、`LOW`、`MEDIUM`、`HIGH`）。
+* **Gemini 2.5** 系列模型使用 `thinkingBudget`（Token 计数）。
 ====
 
 您可以将 `includeThoughts` 与 `thinkingLevel` 或 `thinkingBudget` 结合使用（但不能同时使用两者）：
@@ -451,13 +451,13 @@ ChatResponse response = chatModel.call(
     ));
 ----
 
-=== 型号支持
+=== 模型支持
 
 思维配置选项是特定于模型的：
 
 [cols="2,2,1,1,2", stripes=even]
 |====
-| 型号|型号 ID |思维水平|思考预算|笔记
+| 模型|模型 ID |思维水平|思考预算|笔记
 
 | Gemini 3.1 专业版预览
 | `gemini-3.1-pro-preview`
@@ -475,7 +475,7 @@ ChatResponse response = chatModel.call(
 | `gemini-3.1-flash-lite`
 | ✅ 所有级别
 | ❌ 不支持
-| 将 `thinkingLevel` 与任何级别一起使用，包括 `MINIMAL` 和 `MEDIUM`。
+| Use `thinkingLevel` with any level including `MINIMAL` and `MEDIUM`.
 
 | Gemini 2.5 Pro
 | `gemini-2.5-pro`
@@ -504,7 +504,7 @@ ChatResponse response = chatModel.call(
 
 [IMPORTANT]
 ====
-* 将 `thinkingLevel` 与不受支持的型号（例如 Gemini 2.5 或更早版本）一起使用将导致 API 错误。
+* 将 `thinkingLevel` 与不受支持的模型（例如 Gemini 2.5 或更早版本）一起使用将导致 API 错误。
 * 将 `MINIMAL` 与 `gemini-3.1-pro-preview` 或 `MINIMAL` 或 `MEDIUM` 与 `gemini-3-pro-preview` 一起使用会产生 `IllegalArgumentException`。
 * Gemini 3 专业预览版仅在 **全球** 端点上可用。
 设置 `spring.ai.google.genai.location=global` 或 `GOOGLE_CLOUD_LOCATION=global`。
@@ -531,7 +531,7 @@ API 不会**验证对话历史记录中先前回合的思想签名。
 * 当前回合的函数调用中缺少签名会导致 Gemini 3 Pro 出现 HTTP 400 错误
 * 对于并行函数调用，只有第一个 `functionCall` 部分带有签名
 
-对于 Gemini 2.5 Pro 和更早的型号，认为签名是可选的，而 API 比较宽松。
+对于 Gemini 2.5 Pro 和更早的模型，认为签名是可选的，而 API 比较宽松。
 
 === 配置
 
@@ -658,7 +658,7 @@ List<String> thoughts = message.getReasoning().stream().map(ReasoningPart::text)
 多模态是指模型同时理解和处理来自各种（输入）源的信息的能力，包括 `text`、`pdf`、`images`、`audio` 和其他数据格式。
 
 === 图像、音频、视频
-Google 的 Gemini AI 型号通过理解和集成文本、代码、音频、图像和视频来支持此功能。
+Google 的 Gemini AI 模型通过理解和集成文本、代码、音频、图像和视频来支持此功能。
 有关更多详细信息，请参阅博客文章 https://blog.google/technology/ai/google-gemini-ai/#introducing-gemini[Gemini] 介绍。
 
 Spring AI 的 `Message` 接口通过引入 Media 类型来支持多模态 AI 模型。

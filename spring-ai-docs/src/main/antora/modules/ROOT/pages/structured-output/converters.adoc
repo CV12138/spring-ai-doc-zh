@@ -8,7 +8,7 @@ xref:structured-output/index.adoc[ 高级 `.entity(...)` API] 构建在 `Structu
 
 * 解析内置转换器拒绝的答案，例如 JSON 周围的解释；
 * 生成 JSON 以外的格式，例如 YAML 或 CSV；
-* 使用具有低电平 xref:models/chat.adoc[ZT0ZZ] API 的转换器。
+* 使用具有低电平 xref:models/chat.adoc[`ChatModel`] API 的转换器。
 
 转换器在模型调用之前和之后参与。
 在调用之前，它提供添加到提示词的格式指令。
@@ -23,7 +23,7 @@ TIP: 格式指令要求模型提供格式，但不能强制它。
 
 == 结构化输出 API
 
-`StructuredOutputConverter` 接口将 Spring https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/converter/Converter.html[ZT1ZZ] 接口与 `FormatProvider` 结合起来：
+`StructuredOutputConverter` 接口将 Spring https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/converter/Converter.html[`Converter<String, T>`] 接口与 `FormatProvider` 结合起来：
 
 [source,java]
 ----
@@ -81,7 +81,7 @@ ActorsFilms actorsFilms = converter.convert(text);
 [[_getjsonschema]]
 === `getJsonSchema()`的角色
 
-`getJsonSchema()` 在 2.0 中作为 `StructuredOutputConverter` 的默认方法添加，允许转换器参与 xref:structured-output/native.adoc[ZT2ZZ] 和 xref:structured-output/validation.adoc[ZT3ZZ]。
+`getJsonSchema()` 在 2.0 中作为 `StructuredOutputConverter` 的默认方法添加，允许转换器参与 xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 和 xref:structured-output/validation.adoc[`validateSchema()`]。
 返回目标类型的架构，通常通过委托给 `BeanOutputConverter` 来实现，这两个选项都有效。
 如果将其保留为默认值（不会返回任何模式），则 `useProviderStructuredOutput()` 会退回到格式指令，而 `validateSchema()` 会抛出 `IllegalArgumentException`。
 
@@ -89,19 +89,19 @@ ActorsFilms actorsFilms = converter.convert(text);
 
 image::spring-ai-converter-hierarchy.svg[The structured output converters,860,opts=inline]
 
-* `BeanOutputConverter<T>` 将答案转换为 Java 类、记录或以 link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/ParameterizedTypeReference.html[ZT1ZZ] 形式给出的通用类型。
+* `BeanOutputConverter<T>` 将答案转换为 Java 类、记录或以 link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/ParameterizedTypeReference.html[`ParameterizedTypeReference`] 形式给出的通用类型。
 其格式指令包含类型的 JSON 架构，根据 JSON 架构草案 2020-12 生成。
 它清理答案的文本，请参阅 <<cleaning-the-response>>，并使用 Jackson `JsonMapper` 对其进行解析。
 这是`.entity(Class)` 和`.entity(ParameterizedTypeReference)` 使用的转换器。
 * `MapOutputConverter` 将答案转换为 `Map<String, Object>`。
-它扩展了 `AbstractMessageOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/messaging/converter/MessageConverter.html[ZT1ZZ] 解析文本。
+它扩展了 `AbstractMessageOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/messaging/converter/MessageConverter.html[`MessageConverter`] 解析文本。
 * `ListOutputConverter` 将逗号分隔的答案转换为 `List<String>`。
-它扩展了 `AbstractConversionServiceOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/ConversionService.html[ZT1ZZ] 转换文本。
+它扩展了 `AbstractConversionServiceOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/ConversionService.html[`ConversionService`] 转换文本。
 
 [[cleaning-the-response]]
 == 清理响应
 
-模型经常在他们要求的 JSON 周围添加一些东西：降价代码围栏，或者思维模型的推理。
+模型经常在他们被要求的 JSON 周围添加一些东西：降价代码围栏，或者思维模型的推理。
 在 `BeanOutputConverter` 解析答案之前，它会通过 `ResponseTextCleaner` 传递文本。
 默认的清理器按以下顺序应用：
 
@@ -111,7 +111,7 @@ image::spring-ai-converter-hierarchy.svg[The structured output converters,860,op
 . `WhitespaceCleaner` 再次修剪结果。
 
 要更改清洁，请将您自己的清洁器以及可选的 `JsonMapper` 传递给 `BeanOutputConverter` 构造函数。
-`ResponseTextCleaner` 有一个方法，`clean(String)`，所以一个 lambda 就可以了，而 `CompositeResponseTextCleaner` 链接了几个清理器。
+`ResponseTextCleaner` 有一个方法 `clean(String)`，因此 lambda 就可以了，而 `CompositeResponseTextCleaner` 则链接多个清理器。
 自定义清理程序会替换默认清理程序，因此请添加您仍然需要的默认步骤。
 
 == 使用转换器
@@ -220,7 +220,7 @@ Prompt prompt = PromptTemplate.builder()
 Map<String, Object> result = converter.convert(chatModel.call(prompt).getResult().getOutput().getText());
 ----
 
-`.entity(new ParameterizedTypeReference<Map<String, Object>>() {})` 也返回一个映射，但是通过 `BeanOutputConverter`，在格式指令中带有 JSON 模式。
+`.entity(new ParameterizedTypeReference<Map<String, Object>>() {})` 也返回一个映射，但是通过 `BeanOutputConverter`，在格式指令中带有 JSON 架构。
 
 === 列表输出转换器
 
@@ -294,12 +294,12 @@ ActorsFilms films = chatClient.prompt()
 	.entity(converter);
 ----
 
-该转换器仍然是 `BeanOutputConverter`，因此它仍然具有 JSON 模式，并且 xref:structured-output/validation.adoc[ZT1ZZ] 和 xref:structured-output/native.adoc[ZT2ZZ] 与 `.entity(ActorsFilms.class)` 一起工作。
+该转换器仍然是 `BeanOutputConverter`，因此它仍然具有 JSON 模式，并且 xref:structured-output/validation.adoc[`validateSchema()`] 和 xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 与 `.entity(ActorsFilms.class)` 一起工作。
 
 === 编写转换器
 
 如果要改变的不仅仅是清洁工作，请实施 `StructuredOutputConverter` 并将您保留的部分委托给 `BeanOutputConverter`。
-也委托 `getJsonSchema()`，以便两个选项都继续工作，请参阅 <<_getjsonschema,ZT1ZZ>> 的角色：
+也委托 `getJsonSchema()`，以便两个选项都继续工作，请参阅 <<_getjsonschema,`getJsonSchema()`>> 的角色：
 
 [source,java]
 ----

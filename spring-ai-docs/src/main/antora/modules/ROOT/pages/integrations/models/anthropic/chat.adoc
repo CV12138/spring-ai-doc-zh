@@ -13,7 +13,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 == 自动配置
 
@@ -61,7 +61,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 可以通过 `ChatClient` 上设置的 `AnthropicChatOptions.timeout()` 或每个请求的提示词选项来覆盖每次调用。 | `60s`
 | `spring.ai.anthropic.max-retries` |失败请求的最大重试次数 | `2`
 | `spring.ai.anthropic.custom-headers.*` |添加到所有 Anthropic 客户端请求的自定义 HTTP 标头 | -
-| `spring.ai.anthropic.chat.model` |型号名称 | `claude-haiku-4-5`
+| `spring.ai.anthropic.chat.model` |模型名称 | `claude-haiku-4-5`
 | `spring.ai.anthropic.chat.max-tokens` |最大 Token | `4096`
 | `spring.ai.anthropic.chat.temperature` |已弃用并被 `WARN` 日志忽略；删除该属性。 | -
 | `spring.ai.anthropic.chat.top-p` |已弃用并被 `WARN` 日志忽略；删除该属性。 | -
@@ -184,9 +184,9 @@ ChatResponse response = chatModel.call(
 
 [cols="3,5,1", stripes=even]
 |====
-| 选项|描述 |默认
+| 选项 |描述 |默认
 
-| 型号|要使用的 Claude 型号的名称。型号包括：`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-sonnet-4-6`、`claude-haiku-4-5`等。参见https://docs.anthropic.com/en/docs/about-claude/models[克劳德型号]。 | `claude-haiku-4-5`
+| 模型|要使用的 Claude 模型的名称。模型包括：`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-sonnet-4-6`、`claude-haiku-4-5`等。参见https://docs.anthropic.com/en/docs/about-claude/models[克劳德模型]。 | `claude-haiku-4-5`
 | 最大代币数 |响应中生成的 Token 的最大数量。 | 4096
 | 温度|已弃用并被 `WARN` 日志忽略；删除该选项。 | -
 | 顶P |已弃用并被 `WARN` 日志忽略；删除该选项。 | -
@@ -211,11 +211,11 @@ ChatResponse response = chatModel.call(
 
 [cols="3,5,1", stripes=even]
 |====
-| 选项|描述 |默认
+| 选项 |描述 |默认
 
 | 工具选择|控制模型调用哪个工具（如果有）。使用 `ToolChoiceAuto`、`ToolChoiceAny`、`ToolChoiceTool` 或 `ToolChoiceNone`。 |自动
 | 工具回调 |用于向模型注册的工具回调列表。 | -
-| 禁用并行工具使用 |如果为 true，模型将在每个响应中最多使用一个工具。 |错误的
+| 禁用并行工具使用 |如果为 true，则模型每次响应最多使用一个工具。 |错误的
 |====
 
 TIP: 除了特定于模型的 https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-anthropic/src/main/java/org/springframework/ai/anthropic/AnthropicChatOptions.java[AnthropicChatOptions] 之外，您还可以使用通过 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/DefaultChatOptionsBuilder.java[ChatOptions#builder()] 创建的可移植 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/ChatOptions.java[ChatOptions] 实例。
@@ -334,13 +334,13 @@ Anthropic Claude 模型支持“思考”功能，允许模型在提供最终答
 
 [NOTE]
 ====
-*支持的型号*
+*支持的模型*
 
 当前所有 Claude 模型都支持思维，但模型接受的配置取决于模型：
 
 * *Claude Sonnet 4.6 和 Claude Opus 4.6*：适应性思维 (`thinkingAdaptive()`)。
 思考预算 (`thinkingEnabled(budget)`) 仍然有效，但已被弃用。
-* *Claude Opus 4.7 及更高版本，以及 Claude 5 型号*：仅限自适应思维。
+* *Claude Opus 4.7 及更高版本，以及 Claude 5 模型*：仅限自适应思维。
 精心设计的预算因 400 错误而被拒绝。
 * *Claude Haiku 4.5*，默认模型：仅供思考预算。
 适应性思维被拒绝并出现 400 错误。
@@ -395,7 +395,7 @@ var options = AnthropicChatOptions.builder()
 
 === 思维显示设置
 
-默认取决于型号：Claude Sonnet 4.6、Claude Opus 4.6及更早的型号返回总结思维，后来的型号省略它。
+默认取决于模型：Claude Sonnet 4.6、Claude Opus 4.6及更早的模型返回总结思维，后来的模型省略它。
 您可以使用 `display` 参数来控制它，以减少 Token 成本：
 
 * **`SUMMARIZED`** - Claude 仍然充分思考，但返回一个浓缩的摘要，而不是原始的思想链。
@@ -664,7 +664,7 @@ var userMessage = UserMessage.builder()
     .build();
 ----
 
-当提示词缓存应用于用户消息时，缓存断点位于最后一个文本块上。
+当提示词缓存应用于用户消息时，缓存断点将出现在最后一个文本块上。
 
 == 结构化输出
 
@@ -673,11 +673,11 @@ Anthropic SDK 模块还支持 Anthropic 的工作量控制，用于调整响应�
 
 [NOTE]
 ====
-*型号要求*
+*模型要求*
 
-结构化输出适用于所有 Claude 型号。
-努力量控制需要一个支持它的模型，例如`claude-sonnet-4-6`；默认型号 `claude-haiku-4-5` 则没有。
-有关支持的型号，请参阅 Anthropic 文档中的 link:https://platform.claude.com/docs/en/build-with-claude/effort[Effort]。
+结构化输出适用于所有 Claude 模型。
+努力量控制需要一个支持它的模型，例如`claude-sonnet-4-6`；默认模型 `claude-haiku-4-5` 则没有。
+有关支持的模型，请参阅 Anthropic 文档中的 link:https://platform.claude.com/docs/en/build-with-claude/effort[Effort]。
 
 *架构要求*
 
@@ -903,7 +903,7 @@ rawMessage.usage();         // Usage with cache token details
 NOTE: 原始响应仅适用于同步调用。
 流式输出响应不包含它。
 
-== 可观测性
+== 可观察性
 
 对于每个 Anthropic 调用，Spring AI 在两层发出微米观测值：
 
@@ -946,7 +946,7 @@ Claude API 还可以将每个请求的自己的跨度（例如 `anthropic.messag
 
 * Claude API 遵循 `traceparent` 中的采样标志：当您的应用程序不对请求进行采样时，API 也不会为其发出跨度。
 默认情况下，Spring Boot 对 10% 的请求进行采样，您可以使用 `management.tracing.sampling.probability` 进行更改。
-* Claude API 仅读取 W3C `traceparent` 标头，这是 Spring Boot 的默认标头。
+* Claude API 仅读取 W3C `traceparent` 标头，这是 Spring Boot 的默认值。
 如果您使用 B3 传播，请同时添加 W3C，例如使用 `management.tracing.propagation.type=w3c,b3`。
 * AWS 上的 Claude 平台尚未读取 `traceparent`，因此发送到它的请求范围始终会启动自己的跟踪。
 
@@ -1014,4 +1014,4 @@ include::partial$anthropic/anthropic-http-client-customization.adoc[]
 
 * link:https://github.com/anthropics/anthropic-sdk-java[官方 Anthropic Java SDK]
 * link:https://docs.anthropic.com/[人类 API 文档]
-* link:https://docs.anthropic.com/en/docs/about-claude/models[克劳德型号]
+* link:https://docs.anthropic.com/en/docs/about-claude/models[克劳德模型]

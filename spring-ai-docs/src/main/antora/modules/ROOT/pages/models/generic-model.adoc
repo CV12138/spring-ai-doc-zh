@@ -1,5 +1,5 @@
 [[generic-model-api]]
-= 通用型号API
+= 通用模型API
 :page-aliases: api/generic-model.adoc
 
 为了给所有 AI 模型提供基础，创建了通用模型 API。
@@ -32,7 +32,7 @@ public interface Model<TReq extends ModelRequest<?>, TRes extends ModelResponse<
 }
 ----
 
-== 流媒体模型
+== 流式输出模型
 
 `StreamingModel` 接口提供通用 API，用于调用具有流式输出响应的 AI 模型。
 它抽象了发送请求和接收流式输出响应的过程。
@@ -53,7 +53,7 @@ public interface StreamingModel<TReq extends ModelRequest<?>, TResChunk extends 
 ----
 
 
-== 型号请求
+== 模型请求
 
 `ModelRequest` 接口代表对 AI 模型的请求。
 它封装了与 AI 模型交互所需的必要信息，包括指令或输入（通用类型 `T`）以及其他模型选项。
@@ -78,7 +78,7 @@ public interface ModelRequest<T> {
 }
 ----
 
-== 型号选项
+== 模型选项
 
 `ModelOptions` 界面代表 AI 模型交互的可自定义选项。
 该标记界面允许指定可影响 AI 模型的行为和输出的各种设置和参数。
@@ -125,7 +125,7 @@ public interface ModelResponse<T extends ModelResult<?>> {
 == 模型结果
 
 `ModelResult` 接口提供了访问 AI 模型的主输出以及与此结果关联的元数据的方法。
-它旨在提供标准化且全面的方法来处理和解释 AI 模型生成的输出。
+它旨在提供一种标准化且全面的方法来处理和解释 AI 模型生成的输出。
 
 [source,java]
 ----

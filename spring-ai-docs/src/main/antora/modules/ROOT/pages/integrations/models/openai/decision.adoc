@@ -88,7 +88,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 
 NOTE: `spring.ai.openai.decision.base-url`、`spring.ai.openai.decision.api-key` 和 `spring.ai.openai.decision.organization-id` 属性设置后，优先于常见的 `spring.ai.openai` 属性。
-当您对不同型号使用不同的 OpenAI 帐户时，这非常有用。
+当您对不同模型使用不同的 OpenAI 帐户时，这非常有用。
 
 TIP: 您可以使用 `DecisionPrompt` 的 <<decision-options>> 来更改一次调用的 `spring.ai.openai.decision.model` 和 `spring.ai.openai.decision.safety-identifier` 属性。
 
@@ -96,7 +96,7 @@ TIP: 您可以使用 `DecisionPrompt` 的 <<decision-options>> 来更改一次�
 
 `OpenAiDecisionOptions` 保存决策调用的设置。
 启动时，模型使用 `spring.ai.openai.decision` 属性的设置。
-您可以通过在提示词上设置选项来更改一次呼叫中的某些设置：
+您可以通过在提示词上设置选项来更改一次调用中的其中一些：
 
 [source,java]
 ----
@@ -111,7 +111,7 @@ include::partial$decision/example-questions.adoc[indent=4]
 include::partial$decision/example-answers.adoc[]
 ----
 
-当您仅更改型号时，便携式 `DecisionOptions` 也可以工作。
+当您仅更改模型时，便携式 `DecisionOptions` 也可以工作。
 
 在提示词上，您可以设置 `model`、`safetyIdentifier`、`timeout`、`customHeaders` 和 `deploymentName`。
 其他设置（例如 `baseUrl`、`apiKey`、`organizationId`、`maxRetries` 和 `proxy`）在构建模型时配置客户端，因此它们对提示词没有影响。
@@ -123,12 +123,12 @@ NOTE: `deploymentName` 以及 Microsoft Foundry 和 GitHub 模型设置的存在
 
 [cols="3,2,5"]
 |====
-| 特色|支持 |笔记
+| 特色 |支持 |笔记
 
-| 文字输入|是的 |
-| 文字配图|是的 |仅图像，且仅作为内联数据，不作为托管 URL。
+| 文字输入 |是的 |
+| 文字配图|是的 |仅图像，并且仅作为内联数据，而不是托管 URL。
 参见 <<request-mapping>>。
-| 字段输入 |是的 |
+| 字段输入|是的 |
 | 对话输入|是的 |工具调用和工具结果以文本形式发送，推理则不然。
 | 概率|是的 |对于所有三种问题。
 | 信心|是的 |用于选择和评分答案。
@@ -182,9 +182,9 @@ NOTE: `deploymentName` 以及 Microsoft Foundry 和 GitHub 模型设置的存在
 您可以从 `response.getMetadata().getId()` 和 `gen_ai.response.id` 观察键获得它。
 当您联系 OpenAI 做出决定时，请使用此 ID。
 
-== 可观测性
+== 可观察性
 
-Spring AI 将调用视为 `decision` 操作，其中 `openai` 作为 `gen_ai.system` 键。
+Spring AI 将调用观察为 `decision` 操作，其中 `openai` 作为 `gen_ai.system` 键。
 请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
 
 include::partial$decision/sample-controller.adoc[]

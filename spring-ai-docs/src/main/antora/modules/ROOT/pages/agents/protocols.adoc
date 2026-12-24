@@ -16,7 +16,7 @@ image::spring-ai-agentic-protocols.svg[An agent client talks ACP to several agen
 
 | https://a2a-protocol.org/[代理2代理 (A2A)]
 | 一个代理和其他代理，无论它们是使用什么框架或语言构建的。
-| 孵化：xref:agents/foundations.adoc[ZT0ZZ] 调用远程 A2A 代理作为代理，并且任何代理（包括 `ChatClient`）都作为 A2A 代理公开，请参阅 <<a2a>>。
+| 孵化：xref:agents/foundations.adoc[`Agent<I, O>`] 调用远程 A2A 代理作为代理，并且任何代理（包括 `ChatClient`）都作为 A2A 代理公开，请参阅 <<a2a>>。
 
 | https://agentclientprotocol.com[代理客户端协议 (ACP)]
 | 编辑器或命令行客户端及其驱动的代理。
@@ -30,7 +30,7 @@ image::spring-ai-agentic-protocols.svg[An agent client talks ACP to several agen
 
 include::partial$incubating-note.adoc[]
 
-Spring AI 将 xref:agents/foundations.adoc[ZT0ZZ] 在 A2A Java SDK 之上双向映射到 A2A 代理。
+Spring AI 将 xref:agents/foundations.adoc[`Agent<I, O>`] 在 A2A Java SDK 之上双向映射到 A2A 代理。
 
 [[a2a-client]]
 === 呼叫远程代理
@@ -55,7 +55,7 @@ A2A 任务是一次运行：请求输入的任务会中断运行，然后恢复�
 [[a2a-server]]
 === 揭露特工
 
-`ConvertingAgent` 和 `AgentExecutorAdapter`，在 `spring-ai-agent-a2a-server` 模块中，公开任何代理，包括包裹在 `ChatClientAgent` 中的 xref:agents/chat-client.adoc[ZT3ZZ]，作为 A2A 代理：
+`ConvertingAgent` 和 `AgentExecutorAdapter`，在 `spring-ai-agent-a2a-server` 模块中，公开任何代理，包括包裹在 `ChatClientAgent` 中的 xref:agents/chat-client.adoc[`ChatClient`]，作为 A2A 代理：
 
 [source,java]
 ----

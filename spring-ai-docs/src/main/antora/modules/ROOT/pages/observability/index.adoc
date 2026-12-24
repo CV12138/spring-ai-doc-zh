@@ -1,5 +1,5 @@
 [[introduction]]
-= 可观测性
+= 可观察性
 
 Spring AI 为每个 AI 操作记录 https://docs.micrometer.io/micrometer/reference/observation.html[微米观测值]。
 Spring Boot 将每个观察结果转换为计时器指标，并在启用跟踪时转换为跨度。
@@ -45,7 +45,7 @@ xref:observability/metrics.adoc[Metrics Reference] 列出了这些观察结果�
 `spring.ai.chat.client` 跨度包含每个 Advisor 的一个 `spring.ai.advisor` 跨度，按 Advisor 运行的顺序嵌套。
 模型调用是最后一个Advisor、`ChatModelCallAdvisor`内的`gen_ai.client.operation`跨度。
 
-以下跟踪是包含 xref:rag/index.adoc#_questionansweradvisor[ZT0ZZ] 的调用和一个工具调用。
+以下跟踪是包含 xref:rag/index.adoc#_questionansweradvisor[`QuestionAnswerAdvisor`] 的调用和一个工具调用。
 `ToolCallingAdvisor` 之后的 Advisor 在工具循环的每一轮中运行一次，因此向量存储查询和模型调用出现两次：
 
 image::spring-ai-trace.svg[The spans of a ChatClient call,900,opts=inline]
@@ -291,7 +291,7 @@ IMPORTANT: `gen_ai.client.token.usage` 指标测量单个模型调用使用的�
 |===
 |名称 |描述
 
-|`gen_ai.request.embedding.dimensions` |结果输出嵌入具有的维数。
+|`gen_ai.request.embedding.dimensions` |结果输出嵌入具有的维度数。
 |`gen_ai.usage.input_tokens` |模型输入中使用的 Token 的数量。
 |`gen_ai.usage.total_tokens` |模型交换中使用的Token总数。
 |===
@@ -333,7 +333,7 @@ IMPORTANT: `gen_ai.client.token.usage` 指标测量单个模型调用使用的�
 
 === 图像提示词数据
 
-图像提示词数据通常很大，并且可能包含敏感信息。
+图像提示词数据通常很大并且可能包含敏感信息。
 由于这些原因，默认情况下不会导出它。
 
 Spring AI 支持记录图像提示词数据，对于故障排除场景很有用。
@@ -349,7 +349,7 @@ Spring AI 支持记录图像提示词数据，对于故障排除场景很有用�
 WARNING: 如果启用图像提示词数据的记录，则存在泄露敏感或私人信息的风险。
 请小心！
 
-== 文本转语音型号
+== 文本转语音模型
 
 NOTE: 目前，仅以下 AI 模型提供商的 `TextToSpeechModel` 实现支持可观测性功能：OpenAI、ElevenLabs、Google GenAI。
 

@@ -76,7 +76,7 @@ throw new IllegalStateException("The session kept changing");       // <4>
 ----
 <1>版本第一。
 <2>那么决定取决于什么。
-<3> `false` 表示在其间附加另一个作家：再次阅读并再次决定。
+<3> `false` 表示在其间附加另一个写入器：再次阅读并再次决定。
 <4> 限制尝试：不断移动的日志不能永远保留调用者。
 
 三个规则保证了这一点的安全：
@@ -84,7 +84,7 @@ throw new IllegalStateException("The session kept changing");       // <4>
 * *仅使用经过版本检查的 `appendEvents` 写入状态事件。*
 在附加相同版本的多个作者中，只有一个被附加。
 每个商店都会保证这一点，并且存储库合同测试会对其进行检查。
-普通的 `appendEvent` 没有检查并且总是落地，因此一位将其用于状态事件的作家打破了所有这些的规则。
+普通的 `appendEvent` 没有检查并且总是落地，因此一位将其用于状态事件的写入器打破了所有这些的规则。
 * *在周围事务之外运行它。*
 当应用程序的事务管理器位于同一个 `DataSource` 上时，自动配置的 `JdbcSessionRepository` 在该管理器中运行，因此调用者的事务包括在其中进行的会话调用。
 在具有可重复读取或更高隔离（MySQL 和 MariaDB 上的默认设置）的事务内，读取的版本看不到其他写入者同时提交的内容。
@@ -133,7 +133,7 @@ public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain
 }
 ----
 <1> 呼叫的会话id；当呼叫没有呼叫时为 `IllegalStateException`。
-<2> An Advisor that runs before the `SessionTurnAdvisor` creates the session itself, with the same 元数据.
+<2> 在 `SessionTurnAdvisor` 创建会话本身之前运行的 Advisor，具有相同的元数据。
 
 这是阻塞路径。
 在`adviseStream`中，转弯之后的工作属于返回的磁通，例如在`doOnComplete`中：当磁通组装时，在转弯之前，放置在`chain.nextStream(request)`之后的代码运行。

@@ -46,7 +46,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -116,11 +116,11 @@ NOTE: `spring.ai.google.genai.embedding.credentials-uri` 和 `spring.ai.google.g
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.嵌入.text |启用 Google GenAI 嵌入 API 型号。 | Google-格奈
-| 弹簧.AI.Google.genai.嵌入.text.model | https://ai.google.dev/gemini-api/docs/models/gemini#text-embedding[Google GenAI Text 嵌入型号 ] 使用。支持的型号包括 `gemini-embedding-001`、`text-embedding-004` 和 `text-multilingual-embedding-002`。 | `gemini-embedding-001`
-| spring.AI.Google.genai.嵌入.text.task-type | spring.AI.Google.genai.嵌入.text.task-type预期的下游应用可帮助该模型生产出质量更好的嵌入。可用的 link:https://ai.google.dev/api/embeddings#tasktype[ 任务类型]：`RETRIEVAL_QUERY`、`RETRIEVAL_DOCUMENT`、`SEMANTIC_SIMILARITY`、`CLASSIFICATION`、`CLUSTERING`、`QUESTION_ANSWERING`、`FACT_VERIFICATION` | `RETRIEVAL_DOCUMENT`
+| spring.AI.model.嵌入.text |启用 Google GenAI 嵌入 API 模型。 | Google-格奈
+| 弹簧.AI.Google.genai.嵌入.text.model | https://ai.google.dev/gemini-api/docs/models/gemini#text-embedding[Google GenAI Text 嵌入模型 ] 使用。支持的模型包括 `gemini-embedding-001`、`text-embedding-004` 和 `text-multilingual-embedding-002`。 | `gemini-embedding-001`
+| spring.AI.Google.genai.嵌入.text.task-type | spring.AI.Google.genai.嵌入.text.task-type |预期的下游应用可帮助该模型生产出质量更好的嵌入。可用的 link:https://ai.google.dev/api/embeddings#tasktype[ 任务类型]：`RETRIEVAL_QUERY`、`RETRIEVAL_DOCUMENT`、`SEMANTIC_SIMILARITY`、`CLASSIFICATION`、`CLUSTERING`、`QUESTION_ANSWERING`、`FACT_VERIFICATION` | `RETRIEVAL_DOCUMENT`
 | spring.AI.Google.genai.嵌入.text.title |可选标题，仅在 task_type=RETRIEVAL_DOCUMENT 时有效。  | -
-| 弹簧.AI.Google.genai.嵌入.text.dimensions |结果输出嵌入应具有的维度数。支持型号版本 004 及更高版本。您可以使用此参数来减小嵌入大小，例如，用于存储优化。  | -
+| 弹簧.AI.Google.genai.嵌入.text.dimensions |结果输出嵌入应具有的维度数。支持模型版本 004 及更高版本。您可以使用此参数来减小嵌入大小，例如，用于存储优化。  | -
 |====
 
 == 样品控制器

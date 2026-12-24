@@ -8,7 +8,7 @@ Spring AI 支持 PostgresML 文本嵌入模型。
 嵌入可用于通过使用距离度量比较数字向量的相似性来查找相似的文本片段，或者它们可以用作其他机器学习模型的输入特征，因为大多数算法不能直接使用文本。
 
 许多预训练的大语言模型可用于从 PostgresML 中的文本生成嵌入。
-您可以浏览所有可用的 https://huggingface.co/models?library=sentence-transformers[型号]，在 Hugging Face 上找到最佳解决方案。
+您可以浏览所有可用的 https://huggingface.co/models?library=sentence-transformers[模型]，在 Hugging Face 上找到最佳解决方案。
 
 == 添加存储库和 BOM
 
@@ -16,7 +16,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -63,7 +63,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 [cols="3,5,1", stripes=even]
 |====
 | 物业 |描述 |默认
-| 弹簧.AI.型号.嵌入 |启用 PostgresML 嵌入模型。  |后格雷斯米尔
+| 弹簧.AI.模型.嵌入 |启用 PostgresML 嵌入模型。  |后格雷斯米尔
 | spring.AI.postgresml.嵌入.create-extension | spring.AI.postgresml.嵌入.create-extension |执行 SQL 'CREATE EXTENSION IF NOT EXISTS pgml' 以启用扩展 |假的
 | spring.AI.postgresml.嵌入.transformer |用于嵌入的拥抱面变压器模型。  | distilbert 基无壳
 | spring.AI.postgresml.嵌入.kwargs | spring.AI.postgresml.嵌入.kwargs |其他变压器特定选项。  |空地图

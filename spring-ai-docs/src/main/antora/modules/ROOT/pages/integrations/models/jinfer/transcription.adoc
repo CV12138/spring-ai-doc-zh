@@ -13,7 +13,7 @@ NOTE: jinfer Spring AI 集成是由 Quixotic AI 项目维护的外部模块，�
 
 * 与 xref:integrations/models/jinfer/chat.adoc#_prerequisites[Quixotic AI Chat] 相同的 Java 25、JVM 标志和 Spring Boot 要求。
 * 类路径上的转录模型系列。
-https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3[NVIDIA Parakeet] 型号由 `jinfer-parakeet` 提供。
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3[NVIDIA Parakeet] 模型由 `jinfer-parakeet` 提供。
 
 支持的检查点有 `parakeet-tdt-0.6b-v3`（多语言且无需语言选项）以及仅英语的 `parakeet-tdt-0.6b-v2`、`parakeet-tdt-1.1b`、`parakeet-tdt_ctc-1.1b` 和 `parakeet-tdt_ctc-110m`。
 他们的 GGUF 文件位于 https://huggingface.co/mudler/parakeet-cpp-gguf[mudler/parakeet-cpp-gguf] 存储库中的 `Q4_K`、`Q5_K`、`Q6_K`、`Q8_0` 和 `F16` 中。
@@ -103,7 +103,7 @@ Transcription transcription = jinferTranscriptionModel.transcribe(Path.of("speec
 System.out.println(transcription.text());
 ----
 
-== 可观测性
+== 可观察性
 
 `JinferTranscriptionModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准转录模型观察结果。
 自动配置使用应用程序的 `ObservationRegistry` 和可选的 `TranscriptionModelObservationConvention` bean。

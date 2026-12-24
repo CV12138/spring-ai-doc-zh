@@ -1,11 +1,11 @@
-= 稳定性 AI 图像生成
+= Stability AI 图像生成
 :page-aliases: api/image/stabilityai-image.adoc
 
-Spring AI 支持稳定性 AI 的 https://platform.stability.ai/docs/api-reference#tag/v1generation[文本到图像生成模型]。
+Spring AI 支持Stability AI 的 https://platform.stability.ai/docs/api-reference#tag/v1generation[文本到图像生成模型]。
 
 == 先决条件
 
-您将需要创建具有稳定性 AI 的 API 密钥才能访问其 AI 模型。
+您将需要创建具有Stability AI 的 API 密钥才能访问其 AI 模型。
 按照他们的 https://platform.stability.ai/docs/getting-started/authentication[入门文档] 获取您的 API 密钥。
 
 Spring AI 项目定义了一个名为 `spring.ai.stabilityai.api-key` 的配置属性，您应将其设置为从 Stability AI 获取的 `API Key` 的值。
@@ -44,7 +44,7 @@ String apiKey = System.getenv("STABILITYAI_API_KEY");
 
 == 自动配置
 
-Spring AI 为稳定性 AI 图像生成客户端提供 Spring Boot 自动配置。
+Spring AI 为Stability AI 图像生成客户端提供 Spring Boot 自动配置。
 要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
 
 [source, xml]
@@ -90,18 +90,18 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 进行此更改是为了允许配置多个模型。
 ====
 
-前缀 `spring.ai.stabilityai.image` 是属性前缀，可让您配置 `ImageModel` 实现以实现稳定性 AI。
+前缀 `spring.ai.stabilityai.image` 是属性前缀，可让您配置 `ImageModel` 实现以实现Stability AI。
 
 [cols="2,5,1"]
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.image |启用稳定性 AI 图像模型。  |稳定性ai
+| spring.AI.model.image |启用Stability AI 图像模型。  |稳定性ai
 | spring.AI.stabilityai.image.base-url |可选覆盖 spring.AI.OpenAI.base-url 以提供特定的 url |  `+https://api.stability.ai/v1+`
-| spring.AI.stabilityai.image.API-key | spring.AI.stabilityai.image.API-key |可选覆盖 spring.AI.OpenAI.API-key 以提供特定的 API-key |  -
+| spring.AI.stabilityai.image.API-key |可选覆盖 spring.AI.OpenAI.API-key 以提供特定的 API-key |  -
 | spring.AI.stabilityai.image.n |要生成的图像数量。必须介于 1 和 10 之间。 1
 | spring.AI.stabilityai.image.model | spring.AI.stabilityai.image.model | Stability AI 中使用的发动机/模型。该模型作为路径参数在 URL 中传递。          | `stable-diffusion-v1-6`
-| spring.AI.stabilityai.image.width | spring.AI.stabilityai.image.width |要生成的图像的宽度（以像素为单位），增量可被 64 整除。适用于引擎特定的尺寸验证。 |第512章
+| spring.AI.stabilityai.image.width |要生成的图像的宽度（以像素为单位），增量可被 64 整除。适用于引擎特定的尺寸验证。 |第512章
 | spring.AI.stabilityai.image.height | spring.AI.stabilityai.image.height |要生成的图像的高度（以像素为单位），增量可被 64 整除。适用于引擎特定的尺寸验证。第512章
 | spring.AI.stabilityai.image.response-format | spring.AI.stabilityai.image.response-format |返回生成的图像的格式。必须是“application/JSON”或“image/png”。                         | -
 | spring.AI.stabilityai.image.cfg_scale | spring.AI.stabilityai.image.cfg_scale |扩散过程遵守提示词文本的严格程度。范围：0 到 35。 7
@@ -121,7 +121,7 @@ https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-stabilit
 或者，使用前面描述的 `spring.ai.stabilityai.image.*` 属性。
 
 在运行时，您可以通过向 `ImagePrompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
-例如，要覆盖稳定性 AI 特定选项（例如质量和要创建的图像数量），请使用以下代码示例：
+例如，要覆盖Stability AI 特定选项（例如质量和要创建的图像数量），请使用以下代码示例：
 
 [source,java]
 ----

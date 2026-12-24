@@ -28,7 +28,7 @@ vectorStore.delete(List.of(document.getId()));
 
 == 按过滤表达式删除
 
-对于更复杂的删除条件，可以使用过滤表达式：
+对于更复杂的删除条件，您可以使用过滤表达式：
 
 [source,java]
 ----

@@ -1,5 +1,5 @@
 [[perplexity]]
-= 困惑聊天
+= Perplexity聊天
 :page-aliases: api/chat/perplexity-chat.adoc
 
 https://perplexity.ai/[Perplexity] 将其语言模型与实时网络搜索相结合，并通过 OpenAI 兼容的 API 提供它们。

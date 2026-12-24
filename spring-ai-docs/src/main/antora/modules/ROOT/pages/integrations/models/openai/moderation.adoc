@@ -1,4 +1,4 @@
-= 适度
+= 内容审核
 :page-aliases: api/moderation/openai-moderation.adoc
 
 == 介绍
@@ -8,7 +8,7 @@ Spring AI 支持 OpenAI 的审核模型，该模型允许您检测文本中潜�
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -45,7 +45,7 @@ dependencies {
 
 TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
 
-== 适度属性
+== 内容审核属性
 
 === 连接属性
 前缀 spring.AI.OpenAI 用作允许您连接到 OpenAI 的属性前缀。
@@ -82,7 +82,7 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 [cols="3,5,2"]
 |====
 | 物业 |描述 |默认
-| spring.AI.model.moderation | spring.AI.model.moderation |启用审核模式 |  OpenAI
+| spring.AI.model.moderation | spring.AI.model.moderation |启用审核模型 |  OpenAI
 | spring.AI.OpenAI.moderation.base-url | spring.AI.OpenAI.moderation.base-url |要连接的 URL |  https://api.openai.com
 | spring.AI.OpenAI.moderation.API-key | API 钥匙 |  -
 | spring.AI.OpenAI.moderation.organization-id | spring.AI.OpenAI.moderation.organization-id |您可以选择指定用于 API 请求的组织。 |  -
@@ -91,7 +91,7 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 
 NOTE: 您可以覆盖常见的 `spring.ai.openai.base-url`、`spring.ai.openai.api-key`、`spring.ai.openai.organization-id` 属性。
 `spring.ai.openai.moderation.base-url`、`spring.ai.openai.moderation.api-key` 和 `spring.ai.openai.moderation.organization-id` 属性（如果设置）优先于通用属性。
-如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 所有以 `spring.ai.openai.moderation` 为前缀的属性都可以在运行时被覆盖。
 

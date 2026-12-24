@@ -1,5 +1,5 @@
 [[session-compaction]]
-= 压实
+= 压缩
 :page-aliases: api/session/compaction.adoc
 
 随着对话的增长，它会超出模型的上下文窗口。
@@ -29,7 +29,7 @@ result.tokensEstimatedSaved();  // an estimate, net of the summary
 sessionService.compact(sessionId, request -> true, strategy);
 ----
 
-对于 `ChatClient`，一旦调用返回，xref:memory/session/chat-client.adoc[ZT1ZZ] 就会调用 `compact`，因此应用程序很少调用它本身。
+对于 `ChatClient`，一旦调用返回，xref:memory/session/chat-client.adoc[`SessionTurnAdvisor`] 就会调用 `compact`，因此应用程序很少调用它本身。
 
 image::session/session-compaction-classes.svg[The compaction types, width=900, align="center"]
 
@@ -201,7 +201,7 @@ CompactionStrategy strategy = WindowCompactionStrategy.builder()
 
 失败的模型调用或 null 或空白回复会记录在 `WARN` 中，调用失败回调，并且视图不变。
 摘要器捕获失败的模型调用的异常，因此它不会传播。
-来自传递中其他地方的异常（例如来自您自己的策略或摘要器）会从 `SessionService.compact` 传播出去； `SessionTurnAdvisor` 捕获并记录它，因此用户的调用仍然成功。
+来自传递中其他地方的异常，例如来自您自己的策略或摘要器的异常，会从 `SessionService.compact` 传播出去； `SessionTurnAdvisor` 捕获并记录它，因此用户的调用仍然成功。
 
 `EventText.of(event)` 是 Token 估计和默认提示词使用的事件的单行渲染：`User: ...`、`Assistant: ...`、`Assistant [tool calls: name(args)]`、`Tool [responses: name -> data]`。
 因此，工具调用和工具结果会计算它们的完整渲染，而不是它们的 `getText()`，两者都是 `null`。

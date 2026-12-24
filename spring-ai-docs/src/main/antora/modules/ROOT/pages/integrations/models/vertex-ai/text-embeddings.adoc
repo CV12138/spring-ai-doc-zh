@@ -26,7 +26,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -84,11 +84,11 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.嵌入.text |启用 Vertex AI 嵌入 API 型号。 |顶点
+| spring.AI.model.嵌入.text |启用 Vertex AI 嵌入 API 模型。 |顶点
 | | spring.AI.vertex.AI.嵌入.text.model |这是要使用的 link:https://cloud.google.com/vertex-ai/generative-ai/docs/embeddings/get-text-embeddings#supported-models[Vertex Text 嵌入模型 ] |文字-嵌入-004
 | spring.AI.vertex.AI.嵌入.text.task-type | spring.AI.vertex.AI.嵌入.text.task-type预期的下游应用可帮助模型生产出质量更好的嵌入。可用的 link:https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/text-embeddings-api#request_body[ 任务类型] | `RETRIEVAL_DOCUMENT`
 | spring.AI.vertex.AI.嵌入.text.title |可选标题，仅在 task_type=RETRIEVAL_DOCUMENT 时有效。  | -
-| spring.AI.vertex.AI.嵌入.text.输出维度 |结果输出嵌入应具有的维度数。支持型号版本 004 及更高版本。您可以使用此参数来减小嵌入大小，例如，用于存储优化。  | -
+| spring.AI.vertex.AI.嵌入.text.输出维度 |结果输出嵌入应具有的维度数。支持模型版本 004 及更高版本。您可以使用此参数来减小嵌入大小，例如，用于存储优化。  | -
 |====
 
 == 样品控制器

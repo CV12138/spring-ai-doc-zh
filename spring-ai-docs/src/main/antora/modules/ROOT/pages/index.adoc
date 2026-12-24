@@ -14,7 +14,7 @@ Spring AI 位于您的应用程序和模型之间。
 
 == 您可以构建什么
 
-* *使用 xref:chatclient/index.adoc[ChatClient] 和 xref:memory/session/index.adoc[会话内存] 进行对话的助手和聊天应用程序*。
+* *使用 xref:chatclient/index.adoc[ChatClient] 和 xref:memory/session/index.adoc[会话记忆] 进行对话的助手和聊天应用程序*。
 * *对您自己的文档进行问答*，使用 xref:rag/index.adoc[检索增强生成] 和 xref:integrations/vector-stores/index.adoc[向量存储]。
 * *采取行动的 xref:agents/index.adoc[Agents]*，让模型以 xref:tools/index.adoc[tools] 的形式调用您的 Java 方法，或通过 xref:mcp/index.adoc[Model Context Protocol] 到达外部系统，并在重要的情况下由人员 xref:tools/confirmation.adoc[批准]。
 * *通过使用 xref:structured-output/index.adoc[结构化输出] 将模型输出映射到 Java 类型，返回数据而不是散文的应用程序。
@@ -57,7 +57,7 @@ image::spring-ai-project-map.svg[The building blocks of Spring AI,920,opts=inlin
 
 | xref:memory/index.adoc[内存]
 | 跨请求保持对话。
-xref:memory/session/index.adoc[会话内存]将其存储为事件日志，在其增长时对其进行压缩，并让模型对其进行搜索。
+xref:memory/session/index.adoc[会话记忆]将其存储为事件日志，在其增长时对其进行压缩，并让模型对其进行搜索。
 
 | xref:rag/index.adoc[检索增强生成]
 | 通过用于摄取的 xref:rag/etl/index.adoc[ETL pipeline] 和带有元数据过滤器的便携式 xref:rag/vector-store/index.adoc[vector 存储 API] 将数据引入模型。
@@ -65,8 +65,8 @@ xref:memory/session/index.adoc[会话内存]将其存储为事件日志，在其
 | xref:structured-output/index.adoc[结构化输出]
 | 将模型输出映射到 Java 类型。
 
-| xref:agents/index.adoc[代理商]
-| 将这些块组合到应用程序中，模型在其中使用 xref:agents/chat-client.adoc[ZT0ZZ] 或孵化 xref:agents/foundations.adoc[ZT1ZZ] API 来决定下一步做什么，并组合到多个模型调用的 xref:agents/patterns.adoc[workflows] 中。
+| xref:agents/index.adoc[Agent]
+| 将这些块组合到应用程序中，模型在其中使用 xref:agents/chat-client.adoc[`ChatClient`] 或孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API 来决定下一步做什么，并组合到多个模型调用的 xref:agents/patterns.adoc[workflows] 中。
 
 | xref:evaluation/index.adoc[评估与测试]
 | 用于评估生成的内容以及在测试中本地运行模型和存储的实用程序。
@@ -88,7 +88,7 @@ xref:get-started/project-setup.adoc[项目设置]列出了支持的Spring Boot�
 
 == 支持的提供商
 
-Spring AI 与主要的 xref:integrations/models/index.adoc[模型提供商] 集成，包括 Anthropic、OpenAI、Google、Amazon Bedrock、Mistral AI 和 Ollama，以及各种 xref:integrations/vector-stores/index.adoc[矢量商店]。
+Spring AI 与主要的 xref:integrations/models/index.adoc[模型提供商] 集成，包括 Anthropic、OpenAI、Google、Amazon Bedrock、Mistral AI 和 Ollama，以及各种 xref:integrations/vector-stores/index.adoc[向量存储]。
 每个集成都遵循相同的可移植 API，并且还会在您需要时公开特定于提供商的选项。
 
 社区维护的项目扩展了 Spring AI，例如使用现成的代理工具和 MCP 的安全性。

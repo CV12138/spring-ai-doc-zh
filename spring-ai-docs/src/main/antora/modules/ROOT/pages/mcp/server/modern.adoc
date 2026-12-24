@@ -11,7 +11,7 @@ MCP 服务器引导启动程序可以通过实现 link:https://modelcontextproto
 * *仅限 POST*。
   当处理程序在其结果之前推送进度通知时，请求将使用 JSON 文档进行应答，或者使用短暂的 `text/event-stream` 进行应答。
 * 服务器发起的输入（启发、采样、根）是*多往返请求* (MRTR)。
-  处理程序使用 `InputRequiredResult` 进行应答，客户端使用收集到的 `inputResponses` 和服务器密封的 `requestState` 重试相同的调用。
+  处理程序使用 `InputRequiredResult` 进行应答，并且客户端使用收集到的 `inputResponses` 和服务器密封的 `requestState` 重试相同的调用。
 * 列表更改和资源更新通知通过专用 `subscriptions/listen` 流传递。
 * Ping 和通话中的启发或采样不再存在。
 * 日志记录已被弃用，并且按请求记录：服务器只能在客户端请求的请求流上发送日志消息，请参阅 <<Migration Notes>>。
@@ -20,7 +20,7 @@ MCP 服务器引导启动程序可以通过实现 link:https://modelcontextproto
 您与其他协议一起使用的相同带注释的 bean 和 `ToolCallback` 保持不变。
 
 NOTE: 现代服务器需要 MCP Java SDK `2.2.0` 行或更高版本。
-两种 API 类型均受支持：`spring.ai.mcp.server.type=SYNC`（默认）提供阻塞处理程序方法，`type=ASYNC` 提供反应式处理程序方法，请参阅 <<The Asynchronous API Type>>。
+支持两种 API 类型：`spring.ai.mcp.server.type=SYNC`（默认）提供阻塞处理程序方法，`type=ASYNC` 提供反应式处理程序方法，请参阅 <<The Asynchronous API Type>>。
 
 == WebMVC服务器
 
@@ -217,7 +217,7 @@ public ReadResourceResult products(String uri) {
 
 工具、资源、提示词或完成方法可以声明 `McpModernRequestContext` 参数。
 它允许访问协议版本、客户端功能和信息、请求 `_meta`、进度 Token、传输上下文和多往返字段。
-其中没有任何阻塞，因此相同的类型提供同步和异步方法； `McpModernSyncRequestContext` 是它的别名，同步方法可以改为声明它。
+其中没有任何阻塞，因此同一类型提供同步和异步方法； `McpModernSyncRequestContext` 是它的别名，同步方法可以改为声明它。
 声明上下文不会改变响应的形式：该方法仍然以简单的 JSON 结果进行响应。
 
 === 进展和流式输出回应
@@ -301,7 +301,7 @@ public CallToolOutcome summarize(McpModernRequestContext ctx) {
 `spring.ai.mcp.server.type=ASYNC` 将带注释的方法、存储库和 `ToolCallback` 适配器切换到它们的反应双胞胎。
 方法可以返回同步模型接受的任何返回类型（现代或传统）的 `Mono`、`CompletableFuture` 或 `CompletionStage` 或 `Publisher`。
 
-MCP 请求有一个结果，这为流设置了规则。
+MCP 请求有一个结果，该结果为流设置规则。
 声明返回 `Flux` 的方法在启动时被拒绝；相反，返回结果的 `Mono`，例如 `Mono<List<String>>` 或 `Mono<CompleteResult>`。
 声明返回 `Publisher` 或 `Object` 的方法是根据它返回的值解析的，因此它们中的任何一个后面的 `Mono` 都是单个值，并且发出多个元素的发布者会失败调用而不是丢失元素。
 工具将失败报告为错误结果，资源提示词或完成答案 `-32603`。
@@ -359,7 +359,7 @@ WebFlux 传输在 `type=ASYNC` 上是端到端非阻塞的； WebMVC 传输在�
 |`InMemorySyncToolRepository`
 
 |`List<SyncResourceRegistration>`
-|`@McpResource` methods with a plain URI (bean `modernResources`)
+|具有普通 URI 的 `@McpResource` 方法（bean `modernResources`）
 |`InMemorySyncResourceRepository`
 
 |`List<SyncResourceTemplateRegistration>`
@@ -474,7 +474,7 @@ IMPORTANT: `supportsCompletion()` 和资源存储库上的 `findTemplate` 是 SD
 
 要使用您自己的存储（数据库、远程目录、工具网关）支持原语，请实现 SDK 存储库接口并将其定义为 bean。
 接口有两种方法，`list`和`find`；资源库添加了 `listTemplates` 和 `supportsSubscribe`，`find(ctx, uri)` 提供列出的资源和模板匹配。
-仅当 `supportsCompletion()` 返回 `true` 时，提示词和资源存储库才为 `completion/complete` 提供服务。
+仅当 `supportsCompletion()` 返回 `true` 时，提示词和资源存储库才服务 `completion/complete`。
 提示词的完成处理程序来自 `find` 返回的 `McpSyncPrompt`，资源模板的完成处理程序来自 `findTemplate(ctx, uriTemplate)` 返回的 `McpSyncResourceTemplate`。
 `supportsCompletion()` 和 `findTemplate` 是关闭完成的默认方法，因此完成其提示词的提示词存储库将覆盖 `supportsCompletion()`，而完成其模板的资源存储库将覆盖这两者。
 该原语的内存存储库将退出，并且不再为其收集原语列表，因此您的存储库是唯一的事实来源。

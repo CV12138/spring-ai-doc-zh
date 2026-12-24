@@ -6,7 +6,7 @@ Spring AI支持OpenAI的图像生成模型，例如GPT 图像模型。
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -101,7 +101,7 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 ==== 重试属性
 
 OpenAI 模块不使用 `spring.ai.retry` 属性。
-OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 型号设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此型号设置 `spring.ai.openai.image.max-retries`。
+OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 模型设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此模型设置 `spring.ai.openai.image.max-retries`。
 有关使用 Spring AI 重试的提供程序，请参阅 xref:resilience/retry.adoc[Retry]。
 
 ==== 配置属性
@@ -129,17 +129,17 @@ OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 型号设置 `
 | 弹簧.AI.OpenAI.image.n |要生成的图像数量。必须介于 1 和 10 之间。 -
 | 弹簧.AI.OpenAI.image.model |用于图像生成的模型。  | `gpt-image-2.6-flare`
 | 弹簧.AI.OpenAI.image.quality |将生成的图像质量：`auto`（API 的默认值）、GPT 图像模型的 `low`、`medium` 或 `high`。 | -
-| spring.AI.OpenAI.image.response_format | spring.AI.OpenAI.image.response_format |已退役 DALL-E 型号的旧参数：`url` 或 `b64_json`。 GPT 图像模型不支持它，并且始终返回 base64 编码的图像。 | -
-| `spring.ai.openai.image.size` |生成图像的大小，例如 `1024x1024`、`1536x1024`、`1024x1536` 或 `auto`。支持的尺寸取决于型号。 | -
+| spring.AI.OpenAI.image.response_format | spring.AI.OpenAI.image.response_format |已退役 DALL-E 模型的旧参数：`url` 或 `b64_json`。 GPT 图像模型不支持它，并且始终返回 base64 编码的图像。 | -
+| `spring.ai.openai.image.size` |生成图像的大小，例如 `1024x1024`、`1536x1024`、`1024x1536` 或 `auto`。支持的尺寸取决于模型。 | -
 | `spring.ai.openai.image.width` |生成图像的宽度。它与 `height` 一起设置 `size`。  | -
 | `spring.ai.openai.image.height`|生成图像的高度。它与 `width` 一起设置 `size`。 | -
-| `spring.ai.openai.image.style` |已退役 DALL-E 型号的旧参数：`vivid` 或 `natural`。 GPT 图像模型不支持：描述提示词中的样式。 | -
+| `spring.ai.openai.image.style` |已退役 DALL-E 模型的旧参数：`vivid` 或 `natural`。 GPT 图像模型不支持：描述提示词中的样式。 | -
 | `spring.ai.openai.image.user` |代表您的最终用户的唯一标识符，可以帮助 OpenAI 监控和检测滥用行为。 | -
 |====
 
 NOTE: 您可以覆盖常见的 `spring.ai.openai.base-url`、`spring.ai.openai.api-key`、`spring.ai.openai.organization-id` 属性。
 `spring.ai.openai.image.base-url`、`spring.ai.openai.image.api-key` 和 `spring.ai.openai.image.organization-id` 属性（如果设置）优先于通用属性。
-如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 所有以 `spring.ai.openai.image` 为前缀的属性都可以在运行时被覆盖。
 

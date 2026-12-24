@@ -114,7 +114,7 @@ SessionEvent progress = SessionEvent.builder()
 `EventType` 是开放的：类型就是它的名称。
 众所周知的类型是 `MESSAGE`（会话消息）和 `COMPACTION`（压缩边界，其有效负载为 `CompactionBoundary`）。
 应用程序用 `EventType.of("MY_APP.PROGRESS")` 定义自己的：大写字母、数字、下划线和点，最多 64 个字符。
-每个商店都会保存名称，并且按类型过滤器适用于其中任何一个商店；只有 `MESSAGE` 事件参与提示词组装和压缩。
+每个商店都会保留名称，并且按类型过滤器适用于其中任何一个商店；只有 `MESSAGE` 事件参与提示词组装和压缩。
 
 `EventType.canCarryMessage()` 表示该类型的事件是否包含消息。
 `SessionService.getMessages()` 和 `getActiveMessages()` 跳过不包含的事件。
@@ -123,7 +123,7 @@ SessionEvent progress = SessionEvent.builder()
 
 [cols="2,1,3,3"]
 |===
-| 留言 |合成 |意义|压实
+| 留言 |合成 |意义|压缩
 
 | `UserMessage`
 | 不
@@ -259,7 +259,7 @@ int removed = sessionService.deleteExpiredSessions(Instant.now());
 
 | `appendEvents(id, events, expectedVersion)`、`getEventVersion(id)`
 | 仅当日志的版本仍然是读取的版本时，一次附加多个事件； `false` 移动时。
-版本会在新事件的每次追加以及每个成功批次时前进一次。
+版本会在新事件的每次附加以及每个成功批次时前进一次。
 参见 <<optimistic-concurrency>>。
 
 | `getEvents(id, filter)`、`getEvents(id)`
@@ -305,4 +305,4 @@ int removed = sessionService.deleteExpiredSessions(Instant.now());
 === 订购
 
 事件按插入顺序返回，而不是按挂钟时间戳返回。
-The JDBC repository keeps a monotonic `seq` column for this, so the summary events a compaction writes, stamped with the compaction time, sit where the boundary places them.
+JDBC 存储库为此保留了一个单调的 `seq` 列，因此压缩写入的摘要事件（标有压缩时间）位于边界放置它们的位置。

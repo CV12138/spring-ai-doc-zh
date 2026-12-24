@@ -5,7 +5,7 @@ Spring AI 通过每种模型类型的一个模块集成 Google GenAI 模型。
 
 [cols="1,2,2", options="header"]
 |===
-| 型号类型|入门 |页
+| 模型类型|入门 |页
 
 | 聊天
 | `spring-ai-starter-model-google-genai`

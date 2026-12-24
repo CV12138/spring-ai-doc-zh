@@ -61,7 +61,7 @@ chatClient.prompt("Write a hello world script to hello.py")
 [[memory-and-the-tool-loop]]
 == 内存和工具循环
 
-NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话内存]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话内存]。
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
 默认情况下，会话记忆 Advisor 位于循环内部；请参阅 xref:memory/session/chat-client.adoc[ChatClient 集成]。
 
 `MessageChatMemoryAdvisor` 相对于 `ToolCallingAdvisor` 的放置位置（默认顺序 `HIGHEST_PRECEDENCE + 300`）决定了内存存储捕获的对话上下文量。

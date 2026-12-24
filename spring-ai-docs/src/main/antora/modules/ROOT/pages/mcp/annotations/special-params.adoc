@@ -49,7 +49,7 @@ public String myTool(@McpToolParam(description = "Input") String input) {
 ==== 概述
 
 * 用作方法参数时自动注入
-* 排除在参数计数限制和 JSON 架构生成之外
+* 排除在参数计数限制和 JSON 模式生成之外
 * 提供通过`get(String key)`方法方便地访问元数据
 * 如果请求中不存在元数据，则注入空的 `McpMeta` 对象
 

@@ -1,7 +1,7 @@
 [[chat-memory-migration]]
 = 迁移到会话记忆
 
-xref:memory/session/index.adoc[会话内存]取代了`ChatMemory` API。
+xref:memory/session/index.adoc[会话记忆]取代了`ChatMemory` API。
 会话将对话保留为仅附加的事件日志，并且提示词是从它的视图构建的，因此窗口或压缩永远不会丢失所说的内容，也永远不会分裂。
 
 [cols="1,2"]

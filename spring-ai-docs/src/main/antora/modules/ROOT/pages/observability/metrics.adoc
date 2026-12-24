@@ -83,7 +83,7 @@ Prometheus 将名称中的点替换为下划线，并添加单位和后缀。
 | `input` 用于提示词 Token、`output` 用于完成 Token、`total` 用于两者
 
 | `gen_ai_operation_name`、`gen_ai_system`、`gen_ai_request_model`、`gen_ai_response_model`
-| 模型调用的低基数键，如 `gen_ai_client_operation` 计时器上的
+| 模型调用的低基数键，如 `gen_ai_client_operation` 计时器上的键
 |===
 
 报告没有 Token 呼叫使用情况的提供商不会向计数器添加任何内容。
@@ -91,7 +91,7 @@ Prometheus 将名称中的点替换为下划线，并添加单位和后缀。
 
 == 查询示例
 
-Token 每分钟、每个型号和 Token 类型：
+Token 每分钟、每个模型和 Token 类型：
 
 [source,promql]
 ----

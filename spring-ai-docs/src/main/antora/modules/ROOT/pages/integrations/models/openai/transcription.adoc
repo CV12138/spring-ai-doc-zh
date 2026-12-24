@@ -5,7 +5,7 @@ Spring AI支持https://platform.openai.com/docs/api-reference/audio/createTransc
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -88,8 +88,8 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 | spring.AI.OpenAI.audio.transcription.base-url | spring.AI.OpenAI.audio.transcription.base-url |要连接的 URL |  https://api.openai.com
 | spring.AI.OpenAI.audio.transcription.API-key | API 钥匙 |  -
 | spring.AI.OpenAI.audio.transcription.organization-id | spring.AI.OpenAI.audio.transcription.organization-id |您可以选择指定用于 API 请求的组织。 |  -
-| spring.AI.OpenAI.audio.transcription.model | spring.AI.OpenAI.audio.transcription.model |用于转录的模型的 ID。可用型号：`gpt-4o-transcribe`（由 GPT-4o 支持的语音转文本）、`gpt-4o-mini-transcribe`（由 GPT-4o mini 支持的语音转文本）、`gpt-4o-transcribe-diarize`（说话人分类）或 `whisper-1`（通用语音识别模型，默认）。 |  耳语-1
-| spring.AI.OpenAI.audio.transcription.response-format | spring.AI.OpenAI.audio.transcription.response-format |转录输出的格式：`json`、`text`、`srt`、`verbose_json`、`vtt` 或 `diarized_json`（说话者标记的片段，需要 `gpt-4o-transcribe-diarize`）。 |  文本
+| spring.AI.OpenAI.audio.transcription.model | spring.AI.OpenAI.audio.transcription.model |用于转录的模型的 ID。可用模型：`gpt-4o-transcribe`（由 GPT-4o 支持的语音转文本）、`gpt-4o-mini-transcribe`（由 GPT-4o mini 支持的语音转文本）、`gpt-4o-transcribe-diarize`（说话人分类）或 `whisper-1`（通用语音识别模型，默认）。 |  耳语-1
+| spring.AI.OpenAI.audio.transcription.response-format | spring.AI.OpenAI.audio.transcription.response-format |转录输出的格式：`json`、`text`、`srt`、`verbose_json`、`vtt` 或 `diarized_json`（说话者标记的片段，需要 `gpt-4o-transcribe-diarize`）。 |  文字
 | spring.AI.OpenAI.audio.transcription.提示词 |用于指导模型风格或继续之前的音频片段的可选文本。 提示词应与音频语言匹配。 |
 | spring.AI.OpenAI.audio.transcription.语言 |输入音频的语言。以 ISO-639-1 格式提供输入语言将提高准确性和延迟。 |
 | spring.AI.OpenAI.audio.transcription.温度 |采样温度，介于 0 和 1 之间。较高的值（如 0.8）将使输出更加随机，而较低的值（如 0.2）将使其更加集中和确定性。如果设置为 0，模型将使用对数概率自动升高温度，直到达到特定阈值。 | 0
@@ -102,7 +102,7 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 
 NOTE: 您可以覆盖常见的 `spring.ai.openai.base-url`、`spring.ai.openai.api-key`、`spring.ai.openai.organization-id` 属性。
 `spring.ai.openai.audio.transcription.base-url`、`spring.ai.openai.audio.transcription.api-key` 和 `spring.ai.openai.audio.transcription.organization-id` 属性（如果设置）优先于通用属性。
-如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 所有以 `spring.ai.openai.audio.transcription` 为前缀的属性都可以在运行时被覆盖。
 

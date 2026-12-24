@@ -17,7 +17,7 @@ Spring AI 通过 xref:integrations/models/openai/chat.adoc[OpenAI 聊天模型 ]
 </dependency>
 ----
 
-在 https://build.nvidia.com/explore/discover[build.nvidia.com] 上创建帐户，选择型号并从其页面获取 API 密钥。
+在 https://build.nvidia.com/explore/discover[build.nvidia.com] 上创建帐户，选择模型并从其页面获取 API 密钥。
 然后设置基本 URL、密钥、模型和 Token 的最大数量：
 
 [source,properties]
@@ -36,8 +36,8 @@ OpenAI 模块将基本 URL 按原样传递给 OpenAI SDK，因此它必须包含
 
 == 与 OpenAI 的差异
 
-当所选型号支持时，工具调用即可工作。
-OpenAI 的其他功能是否有效取决于型号。
+当所选模型支持时，工具调用即可工作。
+OpenAI 的其他功能是否有效取决于模型。
 
 == 例子
 

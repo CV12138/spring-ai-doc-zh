@@ -81,7 +81,7 @@ String response = builder.build()
     .content();
 ----
 
-自动配置生成连接到新的基于 SDK 的实现的 `AnthropicChatModel` bean。
+自动配置生成一个 `AnthropicChatModel` bean，连接到新的基于 SDK 的实现。
 调用代码不受影响。
 
 需要注意的一项行为变化是新的默认 `maxTokens` 值（请参阅 <<default-max-tokens>>）。
@@ -158,7 +158,7 @@ AnthropicChatModel chatModel = AnthropicChatModel.builder()
 * 工具调用与 `ToolCallback` 和 `ToolCallingManager` 循环集成，包括自动多圈执行。
 * 流式输出作为 Reactor `Flux<ChatResponse>`，而不是 SDK 的基于回调的 `AsyncStreamResponse`。
 * 提示词缓存，具有策略建模、TTL 控制和 4 断点执行 (`AnthropicCacheOptions`)。
-* `Citation` 具有四个位置变体，在 `ChatResponseMetadata` 下出现。
+* `Citation` 具有四个位置变体，出现在 `ChatResponseMetadata` 下。
 * 技能、内置网络搜索、服务层、推理地理和结构化输出作为 `AnthropicChatOptions` 字段，全部可从 `spring.ai.anthropic.chat.*` 绑定。
 * Spring Boot 自动配置和千分尺观察。
 * 模型上方的 `ChatClient` 管道（Advisor、消息模板、RAG、对话内存、结构化输出转换器）。
@@ -228,7 +228,7 @@ com.anthropic.models.messages.Message message = client.messages().create(params)
 | `Tool`
 
 | `ToolChoiceAuto` / `ToolChoiceAny` / `ToolChoiceTool` / `ToolChoiceNone`
-| `ToolChoice`（带 `ToolChoiceAuto`、`ToolChoiceAny`、`ToolChoiceTool`、`ToolChoiceNone` 型号的密封接头）
+| `ToolChoice`（带 `ToolChoiceAuto`、`ToolChoiceAny`、`ToolChoiceTool`、`ToolChoiceNone` 模型的密封接头）
 
 | `Source`（图像/PDF媒体）
 | `Base64ImageSource`、`UrlImageSource`、`Base64PdfSource`、`UrlPdfSource`
@@ -348,7 +348,7 @@ SDK 将思考文本及其签名作为单独的事件传递，模块以这种方�
 | 块索引处的部分 `TextPart`； `getText()` 返回增量
 
 | 最终块（`message_delta`）
-| 在其块索引处完成 `ToolCallPart`，完成原因和用法； `getText()` 为空
+| 在其块索引处完成 `ToolCallPart`、完成原因和用法； `getText()` 为空
 
 | 同步思维块（非流式输出）
 | 一个 `Generation`，其消息按块顺序保存 `ReasoningPart`、`TextPart` 和 `ToolCallPart`

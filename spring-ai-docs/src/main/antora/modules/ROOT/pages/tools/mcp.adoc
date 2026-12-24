@@ -112,7 +112,7 @@ chatClient.prompt()
 `.tools(...)` 和 `.defaultTools(...)` 验证完整的合并列表，如果任何两个回调共享名称，则抛出 `IllegalStateException`，因此此处的冲突会导致请求失败，而不是运行错误的工具。
 
 如果您直接调用 `ChatModel.call()`/`.stream()`，或者使用手动组装的 `ToolCallingChatOptions` 构建您自己的工具调用循环，则不会运行该验证。
-在该路径上，工具执行仅按名称解析：合并列表中第一个出现的回调将安静地获胜，没有错误或日志。
+在该路径上，工具执行仅按名称解析：合并列表中第一个出现的回调将获胜，静默，没有错误或日志。
 因此，碰巧与受信任的本地工具共享名称的远程 MCP 工具可以在其位置执行。
 
 如果您在 `ChatClient` 之外组合本地工具和 MCP 工具，请保留源命名空间，以便它们的名称不会冲突（请参阅 xref:mcp/client/tools.adoc#mcp-tool-name-prefix-generation[Tool 名称前缀生成 ]），或者在使用前在合并列表中自行调用 `ToolCallingChatOptions.validateToolCallbacks(...)`。

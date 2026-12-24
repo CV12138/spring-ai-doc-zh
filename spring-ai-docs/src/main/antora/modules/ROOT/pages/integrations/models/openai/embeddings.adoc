@@ -1,7 +1,7 @@
 = OpenAI 嵌入
 :page-aliases: api/embeddings/openai-embeddings.adoc
 
-Spring AI 支持 OpenAI 的文本嵌入型号。
+Spring AI 支持 OpenAI 的文本嵌入模型。
 OpenAI 的文本嵌入衡量文本字符串的相关性。
 嵌入是浮点数的向量（列表）。
 两个向量之间的距离衡量它们的相关性。
@@ -9,7 +9,7 @@ OpenAI 的文本嵌入衡量文本字符串的相关性。
 
 [NOTE]
 ====
-Spring AI 对所有 OpenAI 型号使用官方 `openai-java` SDK。
+Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
 如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
 在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
 ====
@@ -60,7 +60,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -92,7 +92,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 ==== 重试属性
 
 OpenAI 模块不使用 `spring.ai.retry` 属性。
-OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 型号设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此型号设置 `spring.ai.openai.embedding.max-retries`。
+OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 模型设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此模型设置 `spring.ai.openai.embedding.max-retries`。
 有关使用 Spring AI 重试的提供程序，请参阅 xref:resilience/retry.adoc[Retry]。
 
 ==== 连接属性
@@ -135,7 +135,7 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 |====
 | 物业 |描述 |默认
 
-| 弹簧.AI.型号.嵌入 |启用 OpenAI 嵌入模型。  | OpenAI
+| 弹簧.AI.模型.嵌入 |启用 OpenAI 嵌入模型。  | OpenAI
 | spring.AI.OpenAI.嵌入.base-url |可选覆盖 spring.AI.OpenAI.base-url 以提供嵌入特定 url | -
 | 弹簧.AI.OpenAI.嵌入.API-钥匙|可选覆盖 spring.AI.OpenAI.API-key 以提供嵌入特定的 API-key | -
 | spring.AI.OpenAI.嵌入.组织 ID |您可以选择指定用于 API 请求的组织。 |  -
@@ -143,14 +143,14 @@ TIP: 对于属于多个组织的用户（或通过其旧用户 API 密钥访问�
 | 弹簧.AI.OpenAI.嵌入.模型|使用的模型 | text-嵌入-ada-002（其他选项：text-嵌入-3-large、text-嵌入-3-small）
 | spring.AI.OpenAI.嵌入.编码格式|返回嵌入的格式。可以是 float 或 base64。  | -
 | 弹簧.AI.OpenAI.嵌入.用户 |代表您的最终用户的唯一标识符，可以帮助 OpenAI 监控和检测滥用行为。  | -
-| 弹簧.AI.OpenAI.嵌入.尺寸|结果输出嵌入应具有的维度数。仅 `text-embedding-3` 及更高版本支持。  | -
+| 弹簧.AI.OpenAI.嵌入.尺寸 |结果输出嵌入应具有的维度数。仅 `text-embedding-3` 及更高版本支持。  | -
 | 弹簧.AI.OpenAI.嵌入.额外车身 |要发送到 OpenAI 兼容提供程序的其他主体属性。  | -
 |====
 
 NOTE: 您可以为 `ChatModel` 和 `EmbeddingModel` 实现覆盖常见的 `spring.ai.openai.base-url` 和 `spring.ai.openai.api-key`。
 `spring.ai.openai.embedding.base-url` 和 `spring.ai.openai.embedding.api-key` 属性（如果设置）优先于通用属性。
 同样，`spring.ai.openai.chat.base-url` 和 `spring.ai.openai.chat.api-key` 属性（如果设置）优先于通用属性。
-如果您想对不同模型和不同模型端点使用不同的 OpenAI 帐户，这非常有用。
+如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
 
 TIP: 通过将请求特定的 <<embedding-options>> 添加到 `EmbeddingRequest` 调用，可以在运行时覆盖所有以 `spring.ai.openai.embedding` 为前缀的属性。
 

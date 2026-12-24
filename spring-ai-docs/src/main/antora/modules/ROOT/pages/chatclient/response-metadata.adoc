@@ -221,7 +221,7 @@ if (cacheWriteTokens != null && cacheWriteTokens > 0) {
 |DeepSeek |否 |否
 |Mistral |否 |否
 |Ollama |否 |否
-|堂吉诃德 AI 金弗 |是 |否
+|堂吉诃德 AI Jinfer |是 |否
 |===
 
 NOTE: 对于详细的特定于提供程序的缓存指标（例如 Gemini 中的每种模式缓存细分），请使用 `getNativeUsage()` 访问提供程序的本机使用对象。

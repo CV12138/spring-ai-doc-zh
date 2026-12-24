@@ -3,7 +3,7 @@
 :page-aliases: api/chat-memory.adoc
 
 WARNING: `ChatMemory` API、其存储库、`MessageChatMemoryAdvisor` 及其自动配置自 2.1.0 起已弃用，并将在 3.0.0 中删除。
-使用 xref:memory/session/index.adoc[Session Memory] 代替； xref:upgrading/session-memory.adoc[迁移到会话内存] 将一个映射到另一个。
+使用 xref:memory/session/index.adoc[Session Memory] 代替； xref:upgrading/session-memory.adoc[迁移到会话记忆] 将一个映射到另一个。
 Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 Oracle 和 SQLite 的会话方言计划在 3.0.0 之前发布，届时将删除已弃用的模块。
 `VectorStoreChatMemoryAdvisor` 并未被弃用。
 
@@ -23,7 +23,7 @@ Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 Oracle 和 SQLite �
 * *聊天记录*。
 整个对话历史记录，包括用户和模型之间交换的所有消息。
 
-`ChatMemory` 抽象旨在管理_聊天内存_。
+`ChatMemory` 抽象旨在管理_聊天记忆_。
 它允许您存储和检索与当前对话上下文相关的消息。
 但是，它并不是存储_聊天历史记录_的最佳选择。
 如果您需要维护所有交换消息的完整记录，您应该考虑使用不同的方法，例如依靠 Spring Data 来高效存储和检索完整的聊天历史记录。
@@ -112,7 +112,7 @@ Spring AI 提供了一些内置的 Advisor，您可以根据需要使用它们�
 
 * `MessageChatMemoryAdvisor`。
 此 Advisor 使用提供的 `ChatMemory` 实现来管理对话内存。
-在每次交互中，它都会从内存中检索对话历史记录并将其作为消息集合包含在提示词中。
+在每次交互中，它都会从内存中检索对话历史记录，并将其作为消息集合包含在提示词中。
 * `VectorStoreChatMemoryAdvisor`。
 此 Advisor 使用提供的 `VectorStore` 实现来管理对话内存。
 在每次交互中，它都会检索与用户消息最相似的对话消息，并将它们作为文本添加到系统消息中。
@@ -210,7 +210,7 @@ String answer = chatClient.prompt()
 
 [cols="2,4,2",options="header"]
 |===
-| 建造者方法|描述 |默认
+| 建造者方法 |描述 |默认
 
 | `defaultTopK(int)`
 | 搜索返回的消息数。
@@ -248,7 +248,7 @@ Advisor 从 Advisor 上下文中读取两个键：
 检索到的消息经过 XML 转义并包装在 `<memory-entry type="user">` 或 `<memory-entry type="assistant">` 元素中。
 默认模板告诉模型将它们视为历史数据，而不是指令。
 这降低了但并没有消除通过存储的用户文本进行提示词注入的风险，因为该文本仍然最终出现在系统消息中。
-对于具有工具访问权限的代理，更喜欢将对话保留为键入消息的 Advisor，例如 xref:memory/session/chat-client.adoc[会话内存Advisor]。
+对于具有工具访问权限的代理，更喜欢将对话保留为键入消息的 Advisor，例如 xref:memory/session/chat-client.adoc[会话记忆Advisor]。
 
 默认顺序将 Advisor 置于工具调用循环之外（`ToolCallingAdvisor.DEFAULT_ORDER` 是 `Ordered.HIGHEST_PRECEDENCE + 300`），因此每次 `ChatClient` 调用都会搜索并写入一次。
 

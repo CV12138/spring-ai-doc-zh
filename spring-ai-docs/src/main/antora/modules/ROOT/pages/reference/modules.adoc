@@ -23,7 +23,7 @@
 | Spring AI 的核心模型接口和类
 
 | `spring-ai-rag`
-| 检索增强生成（RAG） (RAG) 支持 Spring AI
+| 检索增强生成（RAG） 支持 Spring AI
 
 | `spring-ai-retry`
 | Spring AI 实用程序项目帮助远程调用重试
@@ -58,13 +58,13 @@
 | 神器|描述
 
 | `spring-ai-anthropic`
-| Anthropic型号支持
+| Anthropic模型支持
 
 | `spring-ai-bedrock`
-| 亚马逊 Bedrock 型号支持
+| 亚马逊 Bedrock 模型支持
 
 | `spring-ai-bedrock-converse`
-| Amazon Bedrock 型号支持使用 Converse API
+| Amazon Bedrock 模型支持使用 Converse API
 
 | `spring-ai-deepseek`
 | DeepSeek 支持
@@ -73,7 +73,7 @@
 | ElevenLabs 文本转语音模型支持
 
 | `spring-ai-google-genai`
-| Google GenAI Gemini 型号支持
+| Google GenAI Gemini 模型支持
 
 | `spring-ai-google-genai-decision`
 | Google GenAI 决策模型支持
@@ -88,22 +88,22 @@
 | Google GenAI 转录模型支持
 
 | `spring-ai-google-genai-tts`
-| Google GenAI (Gemini-TTS) 文本转语音型号支持
+| Google GenAI (Gemini-TTS) 文本转语音模型支持
 
 | `spring-ai-mistral-ai`
-| Mistral AI 型号支持
+| Mistral AI 模型支持
 
 | `spring-ai-ollama`
-| Ollama型号支持
+| Ollama模型支持
 
 | `spring-ai-openai`
-| OpenAI型号支持
+| OpenAI模型支持
 
 | `spring-ai-postgresml`
 | PostgresML 模型支持
 
 | `spring-ai-stability-ai`
-| 稳定性 AI 机型支持
+| Stability AI 机型支持
 
 | `spring-ai-systemone`
 | System One 决策模型支持和 /v1/systemone 协议的客户端
@@ -138,7 +138,7 @@
 | Oracle Coherence 24.09+ 中的 AI 矢量搜索作为 Spring AI 向量存储
 
 | `spring-ai-couchbase-store`
-| Spring AI 沙发底座向量存储
+| Spring AI Couchbase向量存储
 
 | `spring-ai-elasticsearch-store`
 | Spring AI Elasticsearch 向量存储
@@ -266,7 +266,7 @@
 | SSE 和 Streamable HTTP 服务器传输的 Web MVC 实现
 
 | `spring-ai-mcp`
-| 模型上下文协议（MCP） (MCP) 的 Spring Framework 集成，为 MCP 客户端和 MCP 服务器提供 Spring AI 函数调用功能和 Spring 友好的抽象
+| 模型上下文协议（MCP） 的 Spring Framework 集成，为 MCP 客户端和 MCP 服务器提供 Spring AI 函数调用功能和 Spring 友好的抽象
 
 | `spring-ai-mcp-annotations`
 | MCP 服务器和客户端处理程序的注释（`@McpTool`、`@McpResource`、`@McpPrompt` 等）
@@ -301,7 +301,7 @@
 | Spring AI Bedrock AI Spring Boot 起动机
 
 | `spring-ai-starter-model-bedrock-converse`
-| Spring AI Bedrock 匡威 API Spring Boot 入门款
+| Spring AI Bedrock Converse API Spring Boot 入门款
 
 | `spring-ai-starter-model-chat-memory`
 | 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。具有内存中聊天记忆存储库的 Spring AI 聊天记忆入门程序
@@ -537,7 +537,7 @@
 | JDBC 会话存储库的 Spring AI 自动配置
 
 | `spring-ai-autoconfigure-model-stability-ai`
-| Spring AI 稳定性 AI 自动配置
+| Spring AI Stability AI 自动配置
 
 | `spring-ai-autoconfigure-model-systemone`
 | Spring AI 系统一自动配置

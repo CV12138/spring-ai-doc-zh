@@ -65,7 +65,7 @@ metadata.country: `BG`
 Typesense 的 `filter_by` 解析器没有针对嵌入式反引号的转义机制，因此此类值无法安全地表示，并且在此更改之前已经不可靠。
 * 既不是 `Number`、`Boolean` 也不是 `Date` 的值将使用 `String#valueOf` 进行转换并作为反引号文字发出。
 以前，这些值是 JSON 序列化的，用双引号将它们引用。
-例如，枚举过滤器值现在生成 ``metadata.day: `MONDAY` `ZT2ZZmetadata.day: "MONDAY"`。
+例如，枚举过滤器值现在生成 ``metadata.day: `MONDAY` `` instead of `metadata.day: "MONDAY"`。
 * `java.util.Date` 过滤器值现在以纪元毫秒的形式发出，与 Typesense 客户端在存储它们时使用的表示形式相匹配：
 
 [source]
@@ -95,7 +95,7 @@ metadata.activationDate: 2000
 
 === 文本转语音和转录模型的观察
 
-OpenAI 文本转语音和转录模型、ElevenLabs 文本转语音模型和稳定性 AI 图像模型现在在 `ObservationRegistry` 可用时报告观察结果（`gen_ai.client.operation` 且 `gen_ai.operation.name` 设置为 `text_to_speech`、`transcription` 或 `image`）。
+OpenAI 文本转语音和转录模型、ElevenLabs 文本转语音模型和Stability AI 图像模型现在在 `ObservationRegistry` 可用时报告观察结果（`gen_ai.client.operation` 且 `gen_ai.operation.name` 设置为 `text_to_speech`、`transcription` 或 `image`）。
 具有注册表的应用程序将看到这些调用的新指标系列和跨度。
 内容记录处理程序默认处于关闭状态；参见 xref:observability/index.adoc[可观测性 ]。
 
@@ -316,8 +316,8 @@ double jailbreakScore = categoryScores.getJailbreaking();
 
 === Mistral AI 聊天模型枚举已更新
 
-`MistralAiApi.ChatModel` 已更新为跟踪 Mistral AI 的 https://docs.mistral.ai/models/overview#legacy-models[当前型号阵容]。
-有几个常量指向 Mistral AI 已退役的型号。
+`MistralAiApi.ChatModel` 已更新为跟踪 Mistral AI 的 https://docs.mistral.ai/models/overview#legacy-models[当前模型阵容]。
+有几个常量指向 Mistral AI 已退役的模型。
 
 ==== 影响
 
@@ -529,7 +529,7 @@ else if (data instanceof String s) {
 
 === 默认情况下禁用工具分辨率回退
 
-默认情况下，解析和执行注册为 bean 但未附加到请求的工具的后备已被禁用。
+默认情况下，已禁用解析和执行注册为 bean 但未附加到请求的工具的后备。
 以前，当模型返回未附加到请求的工具的工具调用时，`DefaultToolCallingManager` 会回退到应用程序范围的 `ToolCallbackResolver`（由应用程序上下文中的每个 `ToolCallback` bean 支持）并执行已解析的工具。
 从 2.0.1 开始，附加到请求的工具（通过 `.tools(...)`、`.defaultTools(...)` 或 `ToolCallingChatOptions.toolCallbacks(...)`）是唯一可以针对该请求执行的工具。
 
@@ -611,7 +611,7 @@ var chatMemoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory)
 ----
 
 TIP: 从 2.1.0 开始，xref:memory/session/index.adoc[session memory] 取代了 `ChatMemory`：它保留工具调用消息，默认在工具循环内运行，并从对话的回合感知视图构建每个提示词。
-请参阅xref:upgrading/session-memory.adoc[迁移到会话内存]。
+请参阅xref:upgrading/session-memory.adoc[迁移到会话记忆]。
 
 [[tool-calling-1x-to-2x]]
 === 工具调用
@@ -1348,7 +1348,7 @@ chatClient.prompt("What's the weather?")
 
 添加了 `MemoryAdvisor` 标记接口。
 `BaseChatMemoryAdvisor` 现在扩展了它。
-`DefaultChatClient` 使用此标记来检测下游存储器 Advisor 并在存在 `ToolCallingAdvisor` 的内部对话历史记录时禁用该历史记录。
+`DefaultChatClient` 使用此标记来检测下游内存 Advisor 并在存在 `ToolCallingAdvisor` 的内部对话历史记录时禁用该历史记录。
 
 不扩展 `BaseChatMemoryAdvisor` 但应与工具调用自动注册逻辑集成的自定义内存 Advisor 应实现 `MemoryAdvisor`。
 
@@ -1402,7 +1402,7 @@ chatClient.prompt()
 
 ===== 影响
 
-必须更新从 `MethodToolCallbackProvider`（直接或通过 `ToolCallbacks.from()`）捕获 `IllegalStateException` 的代码。
+必须更新从 `MethodToolCallbackProvider` 捕获 `IllegalStateException`（直接或通过 `ToolCallbacks.from()`）的代码。
 
 [source,java]
 ----
@@ -1476,7 +1476,7 @@ chatClient.prompt("What's the weather like in Copenhagen?")
 
 ==== 迁移
 
-要自定义 JSON 架构生成，请改写 `BeanOutputConverter.generateSchema()`。
+要自定义 JSON 架构生成，请重写 `BeanOutputConverter.generateSchema()`。
 子类可以通过委托给 `super.generateSchema()` 来后处理默认模式。
 
 [source,java]
@@ -1566,7 +1566,7 @@ CreateMessageRequest.builder(messages, 500)
 |`CallToolRequest.builder()` |`CallToolRequest.builder(name)`
 |===
 
-=== 可观测性
+=== 可观察性
 
 ==== 工具调用
 
@@ -1910,7 +1910,7 @@ Maven 工件、`spring.ai.anthropic.*` 配置和 `AnthropicChatModel` / `Anthrop
 
 ==== 迁移
 
-更新已移动的缓存和引用类的导入：
+更新已移动的缓存和引文类的导入：
 
 [cols="1,1", options="header"]
 |===
@@ -1940,7 +1940,7 @@ AnthropicChatModel chatModel = AnthropicChatModel.builder()
     .build();
 ----
 
-如果您依赖 `500`-Token 默认值来限制成本，请显式设置：
+如果您依赖 `500`-Token 默认值来限制成本，请明确设置：
 
 [source,java]
 ----
@@ -1959,7 +1959,7 @@ xref:upgrading/anthropic-sdk.adoc[将 Anthropic 模块迁移到官方 Java SDK] 
 
 [cols="1,3", options="header"]
 |===
-| 选项|它添加了什么
+| 选项 |它添加了什么
 
 | 思维展示
 | `Display.SUMMARIZED` 和 `Display.OMITTED` 在 `thinkingEnabled` / `thinkingAdaptive` 构建器上，因此 Claude 可以使用思考预算，而无需呈现完整的推理。
@@ -2026,7 +2026,7 @@ import org.springframework.ai.mcp.annotation.provider.prompt.AsyncMcpPromptProvi
 
 您可以使用提供的 OpenRewrite 配方自动执行所有导入和依赖项更改。
 
-从命令行应用 https://github.com/spring-projects/spring-ai/blob/main/src/rewrite/migrate-to-2-0-0-M3.yaml[ZT0ZZ] 配方：
+从命令行应用 https://github.com/spring-projects/spring-ai/blob/main/src/rewrite/migrate-to-2-0-0-M3.yaml[`migrate-to-2-0-0-M3.yaml`] 配方：
 
 [source,shell]
 ----
@@ -2397,10 +2397,10 @@ Flux<ChatResponse> responseFlux = model.stream(prompt);
 
 === OpenSearch 依赖项已升级
 
-OpenSearch 向量存储依赖项已升级到较新版本：
+OpenSearch 向量存储依赖项已升级到更新版本：
 
 * **OpenSearch Java 客户端**：`2.23.0` → `3.6.0`
-* **打开搜索 Testcontainers**：`2.0.1` → `4.1.0`
+* **OpenSearch Testcontainers**：`2.0.1` → `4.1.0`
 
 ==== 背景
 

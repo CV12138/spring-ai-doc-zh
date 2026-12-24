@@ -50,7 +50,7 @@ Spring AI 工件发布在 Spring Milestone 和 Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 
@@ -148,7 +148,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 
 NOTE: 您可以为 `ChatModel` 实现覆盖常见的 `spring.ai.deepseek.base-url` 和 `spring.ai.deepseek.api-key`。
 `spring.ai.deepseek.chat.base-url` 和 `spring.ai.deepseek.chat.api-key` 属性（如果设置）优先于通用属性。
-如果您想对不同模型和不同模型端点使用不同的 DeepSeek 帐户，这非常有用。
+如果您想对不同的模型和不同的模型端点使用不同的 DeepSeek 帐户，这非常有用。
 
 TIP: 通过将请求特定的 <<chat-options>> 添加到 `Prompt` 调用，可以在运行时覆盖所有以 `spring.ai.deepseek.chat` 为前缀的属性。
 
@@ -159,7 +159,7 @@ link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-dee
 启动时，可以使用 `DeepSeekChatModel.builder().options(...)` 构建器方法或 `spring.ai.deepseek.chat.*` 属性配置默认选项。
 
 在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
-例如，要覆盖特定请求的默认型号和温度：
+例如，要覆盖特定请求的默认模型和温度：
 
 [source,java]
 ----
@@ -282,7 +282,7 @@ public void deepSeekReasoningExample() {
 === 思维模式
 
 DeepSeek模型支持思维模式和非思维模式之间的切换。
-思维模式可以通过`Thinking`选项来控制，它接受`Thinking.ENABLED`（思维模式）或`Thinking.DISABLED`（非思维模式）。
+思维模式可以通过`Thinking`选项进行控制，它接受`Thinking.ENABLED`（思维模式）或`Thinking.DISABLED`（非思维模式）。
 当思维被禁用时，模型不会产生任何推理内容。
 
 [source,java]
@@ -420,7 +420,7 @@ Flux<ChatResponse> streamResponse = chatModel.stream(
 ----
 
 `DeepSeekChatOptions` 提供聊天请求的配置信息。
-`DeepSeekChatOptions.Builder` 是一个流畅的选项生成器。
+`DeepSeekChatOptions.Builder` 是一个流畅的选项构建器。
 
 === 低级 DeepSeekApi 客户端 [[低级-API]]
 

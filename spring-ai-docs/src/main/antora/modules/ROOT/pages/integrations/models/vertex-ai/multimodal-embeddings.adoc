@@ -14,7 +14,7 @@ Vertex AI 支持两种类型的嵌入模型：文本模型和多模型模型。
 图像嵌入向量和文本嵌入向量处于相同的语义空间，具有相同的维度。 
 因此，这些向量可以互换用于按文本搜索图像或按图像搜索视频等用例。
 
-NOTE: VertexAI Multimodal API 施加以下限制 link:https://cloud.google.com/vertex-ai/generative-ai/docs/embeddings/get-multimodal-embeddings#api-limits[ZT1ZZ。
+NOTE: VertexAI Multimodal API 施加以下限制 link:https://cloud.google.com/vertex-ai/generative-ai/docs/embeddings/get-multimodal-embeddings#api-limits[]。
 
 TIP: 对于纯文本嵌入用例，我们建议改用 xref:integrations/models/vertex-ai/text-embeddings.adoc[Vertex AI 文本嵌入模型 ]。
 
@@ -36,7 +36,7 @@ Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
 
 为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
-请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖管理] 部分，将 Spring AI BOM 添加到您的构建系统。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
 
 
 == 自动配置
@@ -94,7 +94,7 @@ TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Depende
 |====
 | 物业 |描述 |默认
 
-| spring.AI.model.嵌入.multimodal=vertexai | spring.AI.model.嵌入.multimodal=vertexai |启用 Vertex AI 嵌入 API 型号。 |顶点
+| spring.AI.model.嵌入.multimodal=vertexai | spring.AI.model.嵌入.multimodal=vertexai |启用 Vertex AI 嵌入 API 模型。 |顶点
 | | spring.AI.vertex.AI.嵌入.multimodal.model |您可以使用以下模型获得多式联运嵌入： |多模态嵌入@001
 | spring.AI.vertex.AI.嵌入.multimodal.输出维度 |指定较低维度嵌入。默认情况下，嵌入请求返回数据类型的 1408 浮点向量。您还可以为文本和图像数据指定较低维度的嵌入（128、256 或 512 浮点向量）。  | 1408
 |====

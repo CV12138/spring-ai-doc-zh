@@ -40,7 +40,7 @@ NOTE: 系统消息不携带任何媒体。
 
 image::multimodal.test.png[Multimodal Test Image, 200, 200, align="left"]
 
-对于大多数多式联运大语言模型，Spring AI 代码如下所示：
+对于大多数多模式大语言模型，Spring AI 代码如下所示：
 
 [tabs]
 ======
@@ -120,9 +120,9 @@ String response = ChatClient.create(chatModel).prompt()
 Spring AI 为以下聊天模型提供多模式支持：
 
 * xref:integrations/models/anthropic/chat.adoc#_multi_modal_support[人类克劳德]
-* xref:integrations/models/bedrock/converse.adoc#_multimodal[AWS Bedrock 匡威]
-* xref:integrations/models/mistral-ai/chat.adoc#_multimodal[Mistral AI（例如 Mistral Pixtral 型号）]
-* xref:integrations/models/ollama/chat.adoc#_multimodal[Ollama（例如 LLaVA、BakLLaVA、Llama 型号）]
+* xref:integrations/models/bedrock/converse.adoc#_multimodal[AWS Bedrock Converse]
+* xref:integrations/models/mistral-ai/chat.adoc#_multimodal[Mistral AI（例如 Mistral Pixtral 模型）]
+* xref:integrations/models/ollama/chat.adoc#_multimodal[Ollama（例如 LLaVA、BakLLaVA、Llama 模型）]
 * xref:integrations/models/openai/chat.adoc#_multimodal[OpenAI（例如 GPT 模型）]
 * xref:integrations/models/google-genai/chat.adoc#_multimodal[谷歌双子座]
-* xref:integrations/models/jinfer/chat.adoc#_multimodal[Quixotic AI Jinfer（例如 Gemma 4、LFM2.5-VL、LFM3-Omni、Qwen 3.5 型号）]
+* xref:integrations/models/jinfer/chat.adoc#_multimodal[Quixotic AI Jinfer（例如 Gemma 4、LFM2.5-VL、LFM3-Omni、Qwen 3.5 模型）]

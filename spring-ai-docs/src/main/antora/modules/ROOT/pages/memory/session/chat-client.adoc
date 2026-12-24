@@ -92,10 +92,10 @@ ChatClient chatClient = ChatClient.builder(chatModel)
     .build();
 ----
 
-The compaction trigger and strategy are set together: setting only one makes `build()` throw.
+压缩触发器和策略设置在一起：仅设置一个会使 `build()` 抛出。
 对于 `asyncCompaction(true)`，压缩在返回回复后在 Advisor 的 `Scheduler` 上运行，因此汇总策略不会增加回复延迟的模型调用；调用者的上下文（例如安全上下文）也随之而来：阻塞调用者的线程局部变量，或者响应式调用者在 Reactor 上下文中携带的内容。
-One compaction per session runs at a time from one Advisor;新转弯写入的压缩将其保持在视图中并以相同的摘要着陆，并且只有另一个压缩的边界或不断超越它的转弯才会使其停止，直到下一个转弯。
-Compaction is best-effort: a failure is logged and the reply returned.
+每个会话一次从一个 Advisor 运行一次压缩；新转弯写入的压缩将其保持在视图中并以相同的摘要着陆，并且只有另一个压缩的边界或不断超越它的转弯才会使其停止，直到下一个转弯。
+压缩是尽力而为的：记录失败并返回回复。
 
 通过 `sessionIdInToolContext(true)`，轮次 Advisor 将会话 id 放入每个调用的工具上下文中，以便 xref:memory/session/recall.adoc#session-recall-tool[会话调用工具] 在调用中没有 `toolContext(..)` 的情况下找到它。
 默认情况下它是关闭的：调用的每个工具都会看到会话 ID，并且 MCP 服务器将其作为请求元数据接收。
@@ -116,7 +116,7 @@ NOTE: 内存 Advisor 的默认顺序将其放入 `ToolCallingAdvisor` 的循环�
 
 | `SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY`
 | `"chat_memory_conversation_id"`，等于`MemoryAdvisor.CONVERSATION_ID`
-| The session a call runs on.
+| 呼叫运行的会话。
 `SessionAdvisors.session(id)` 设置它。
 省略它会抛出 `IllegalStateException`：共享的默认会话会默默地合并不同用户的历史记录。
 
@@ -168,21 +168,21 @@ String answer = chatClient.prompt()
 |===
 | | `EventFilter`（读取面）| `MessageFilter`（写入面）
 
-| Applies when
+| 适用于以下时间
 | 在模型调用之前加载历史记录
 | 附加请求的消息和回复
 
-| Operates on
-| Stored `SessionEvent`s
+| 运行于
+| 存储的 `SessionEvent`
 | `Message` 即将被存储
 
 | 被拒绝的物品
-| Stay in the log, hidden from the 提示词
+| 留在日志中，对提示词隐藏
 | 没写过
 
 | 工具消息
 | 没有对应项的工具调用或结果将从提示词中删除
-| Always stored, whatever the filter says
+| 无论过滤器说什么，始终存储
 |===
 
 [source,java]
@@ -205,10 +205,10 @@ SessionMemoryAdvisor.builder(sessionService)
 某些模型拒绝将空的助理消息作为历史记录重播。
 
 | `MessageFilter.byMessageType(types...)`
-| Stores only the listed message types.
+| 仅存储列出的消息类型。
 
 | `MessageFilter.containsText(keyword)`
-| Stores only the messages whose text contains the keyword, case-insensitively.
+| 仅存储文本中包含关键字的消息，不区分大小写。
 |===
 
 `MessageFilter`是一个功能接口，滤波器由`and()`、`or()`和`negate()`组成。
@@ -228,21 +228,21 @@ SessionMemoryAdvisor.builder(sessionService)
 == 工具调用完整性
 
 每个提供商都会拒绝提示词，其中带有工具调用的辅助消息后面没有响应它的工具消息。
-Advisor 可以防止两端发生这种情况，而无需触及日志：
+Advisor 可以在不接触日志的情况下防止两端发生这种情况：
 
 * *窗户保持完整。*
 `lastN` 窗口由存储库扩展至其所在回合的开始处，因此在没有结果的情况下永远不会读取工具调用。
 * *阅读守卫。*
-After loading the history, an assistant tool call whose calls are not all answered by the tool messages that directly follow it is dropped from the 提示词, and so is a tool message that answers no preceding call.
-Advisor 记录一个 `WARN`，命名可能的原因：隐藏 `TOOL` 事件的 `messageTypes` 过滤器，或中途失败的循环。
+加载历史记录后，如果辅助工具调用的调用没有全部被紧随其后的工具消息应答，则该辅助工具调用将从提示词中删除，而没有应答先前调用的工具消息也会从提示词中删除。
+Advisor 记录 `WARN` 并指出可能的原因：隐藏 `TOOL` 事件的 `messageTypes` 过滤器，或中途失败的循环。
 * *写入面。*
 工具调用和工具结果始终被存储。
 在调用后结束但没有模型轮次的循环不存储其自己的结果：`returnDirect` 工具或超出的工具调用限制。
-The `SessionTurnAdvisor` stores them then: the results that came back directly, or, for a breach, the results of the calls that ran, the breach for the call that broke the limit, and a note for the calls after it.
+然后，`SessionTurnAdvisor` 存储它们：直接返回的结果，或者，对于违规，运行的调用的结果、超出限制的调用的违规以及之后调用的注释。
 * *呼叫较早的左转开放。*
-A turn can end with a stored tool call and no results: the loop paused on a xref:tools/confirmation.adoc[tool call that needs confirmation] and the user sent a new message instead of a decision, or the loop failed after the reply was stored.
-When the next turn starts, the `SessionTurnAdvisor` answers each such call in the log with `SessionTurnAdvisor.UNANSWERED_TOOL_RESULT`, "No result was recorded for this tool call.", so the model sees the call, and the read guard has nothing to drop.
-文本说明了日志所知道的内容，仅此而已：在循环失败后，工具可能已经运行。
+回合可能以存储的工具调用结束，但没有结果：循环在需要确认 ] 的 xref:tools/confirmation.adoc[tool 调用上暂停，并且用户发送了新消息而不是决策，或者存储回复后循环失败。
+当下一回合开始时，`SessionTurnAdvisor` 用 `SessionTurnAdvisor.UNANSWERED_TOOL_RESULT` 应答日志中的每个此类调用，“此工具调用没有记录任何结果。”，因此模型会看到该调用，并且读防护没有任何内容可丢弃。
+文本说明了日志所知道的内容，仅此而已：在循环失败后，该工具可能已经运行。
 为这些调用带来结果的请求（这就是恢复确认的方式）将被保留。
 写入是经过版本检查的：如果另一个写入器首先存储结果，则不会添加任何内容。
 
@@ -270,7 +270,7 @@ link:{session-extensions-docs}/[Spring AI 会话扩展] 是一个社区维护的
 
 == 流式输出和螺纹
 
-对于 `stream()`，默认情况下，两个 Advisor 在 `Scheduler`、`BaseAdvisor.DEFAULT_SCHEDULER` 上运行会话读取和写入操作。
+对于 `stream()`，默认情况下，两个 Advisor 都在 `Scheduler`、`BaseAdvisor.DEFAULT_SCHEDULER` 上运行会话读取和写入操作。
 `call()` 在调用线程上运行它们；只有带有 `asyncCompaction(true)` 的异步压缩在调度程序上运行。
 在流中，回复的聚合和压缩会发布回调度程序，因此模型的流式输出线程上不会运行任何内容。
 流式块不携带 `RESPONSE_EVENT_IDS_CONTEXT_KEY`。

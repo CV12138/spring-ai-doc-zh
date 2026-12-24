@@ -45,7 +45,7 @@ public class EvaluationRequest {
 .社区：Spring AI 决策扩展
 [TIP]
 ====
-link:{decision-extensions-docs}/judge/DecisionEvaluator/[ZT0ZZ] 使用 xref:models/decision.adoc[决策模型] 实现 `Evaluator`。
+link:{decision-extensions-docs}/judge/DecisionEvaluator/[`DecisionEvaluator`] 使用 xref:models/decision.adoc[决策模型] 实现 `Evaluator`。
 它会询问有关答案的键入问题，而不是提示词聊天模型并解析其结论。
 请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
 ====
@@ -145,7 +145,7 @@ FactCheckingEvaluator 是 Evaluator 接口的另一个实现，旨在根据提�
 该评估器通过验证给定的陈述（声明）是否得到所提供的上下文（文档）的逻辑支持，帮助检测和减少 AI 输出中的幻觉。
 
 将“声明”和“文档”提交给 AI 模型进行评估。
-可以使用专门用于此目的的更小、更高效的 AI 型号，例如 Bespoke 的 Minicheck，与 GPT-4 等旗舰型号相比，它有助于降低执行这些检查的成本。
+可以使用专门用于此目的的更小、更高效的 AI 模型，例如 Bespoke 的 Minicheck，与 GPT-4 等旗舰模型相比，它有助于降低执行这些检查的成本。
 Minicheck 也可通过 Ollama 使用。
 
 

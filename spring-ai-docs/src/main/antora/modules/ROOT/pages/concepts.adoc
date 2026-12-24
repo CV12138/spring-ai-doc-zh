@@ -6,7 +6,7 @@
 您不需要机器学习背景就可以理解它。
 
 [[_models]]
-== 型号
+== 模型
 
 AI 模型是一种从大量数据中学习模式的程序，并使用它们为新输入生成输出。
 Spring AI 使用的模型是预先训练的：提供商已经训练了它们，您可以通过 API 使用它们，而无需自己训练任何内容。
@@ -16,7 +16,7 @@ Spring AI 使用的模型是预先训练的：提供商已经训练了它们，�
 image::spring-ai-model-types.svg["The model types of Spring AI, with their input and output",860,opts=inline]
 
 聊天模型，也称为大语言模型（大语言模型），是最通用的，大多数 Spring AI 都是围绕它们构建的。
-其他类型各做一项工作，并且通常更快、更便宜。
+其他类型各完成一项工作，并且通常更快、更便宜。
 
 *在 Spring AI 中：*每种模型类型都有一个便携式 API，例如 `ChatModel` 或 `EmbeddingModel`，为许多提供商实施。
 请参阅 xref:models/index.adoc[Model API] 和 xref:integrations/models/index.adoc[Model Providers]。
@@ -60,7 +60,7 @@ Tell me a {adjective} joke about {topic}.
 
 == Token 和上下文窗口
 
-模型不读取单词，而是 Token：单词片段。
+模型不读取单词，而是Token：单词片段。
 在英语中，一个 Token 平均约为一个单词的四分之三，因此 100 个单词大约为 130 个 Token。
 
 image::spring-ai-tokens.svg[A sentence split into tokens,860,opts=inline]
@@ -69,7 +69,7 @@ Token 之所以重要有两个原因：
 
 * *成本。* 托管模型按输入和输出的 Token 数量收费。
 * *上下文窗口。* 模型在一次请求中只能获取有限数量的 Token。
-该限制取决于型号，范围从几千到一百万 Token 或更多。
+该限制取决于模型，范围从几千到一百万 Token 或更多。
 
 长对话、大文档或许多工具可以填满上下文窗口。
 然后，应用程序必须选择要发送的内容：文档的相关部分、对话的最近部分或任务所需的工具。
@@ -100,7 +100,7 @@ image::spring-ai-embeddings.svg["Texts, their embeddings, and their distance in 
 您无需知道如何计算数字即可使用嵌入。
 知道向量的接近意味着含义的相似性就足够了。
 
-*在 Spring AI 中：* xref:models/embeddings.adoc[ZT0ZZ] 计算嵌入，xref:rag/vector-store/index.adoc[ZT1ZZ] 存储它们并查找最接近查询的那些。
+*在 Spring AI 中：* xref:models/embeddings.adoc[`EmbeddingModel`] 计算嵌入，xref:rag/vector-store/index.adoc[`VectorStore`] 存储它们并查找最接近查询的那些。
 
 == 结构化输出
 
@@ -113,7 +113,7 @@ image::spring-ai-embeddings.svg["Texts, their embeddings, and their distance in 
 这适用于任何模型，但模型仍然可以以另一种格式回答。
 * *本机结构化输出。* 许多提供商可以自行将答案限制为 JSON 模式。
 
-在这两种情况下，应用程序都可以根据架构验证答案，并要求模型纠正无效答案。
+在这两种情况下，应用程序都可以根据模式验证答案，并要求模型纠正无效答案。
 
 image::spring-ai-structured-output.svg[Structured output with format instructions,860,opts=inline]
 
@@ -125,7 +125,7 @@ image::spring-ai-structured-output.svg[Structured output with format instruction
 
 模型只知道其训练数据中的内容。
 它的知识是有截止日期的，它从来没有见过不公开的数据，比如你们公司的文档和数据库。
-它也不能自行行动：它不能查找某些内容或更改任何内容。
+它也无法自行行动：它无法查找某些内容或更改任何内容。
 
 有三种方法可以改变这种情况：
 
@@ -138,7 +138,7 @@ image::spring-ai-structured-output.svg[Structured output with format instruction
 [[concept-rag]]
 === 检索增强生成（RAG）
 
-检索增强生成（RAG） (RAG) 将文档中与问题相关的部分添加到提示词。
+检索增强生成（RAG） 将文档中与问题相关的部分添加到提示词。
 它有两个阶段：
 
 . *摄入*，提前完成。
@@ -172,7 +172,7 @@ image::spring-ai-tool-calling.svg[The tool calling loop,800,opts=inline]
 [[concept-mcp]]
 === 模型上下文协议（MCP）
 
-模型上下文协议（MCP） (MCP) 是一个开放标准，用于提供工具、资源和提示词到 AI 应用程序。
+模型上下文协议（MCP） 是一个开放标准，用于提供工具、资源和提示词到 AI 应用程序。
 提供它们的程序是 MCP 服务器，AI 应用程序通过 MCP 客户端使用它们。
 使用 MCP，工具只需编写一次，即可由任何使用该协议的应用程序使用。
 
@@ -196,10 +196,10 @@ Advisor 是链式的，很像 servlet 过滤器，因此每个过滤器都添加
 会话保存一次对话，作为其中发生的消息和事件的日志。
 当对话对于上下文窗口来说太长时，应用程序会对其进行压缩，例如仅保留最近的对话或总结较旧的对话。
 
-*在Spring AI中：* xref:memory/session/index.adoc[会话内存]存储对话，压缩它们，并让模型搜索它们。
+*在Spring AI中：* xref:memory/session/index.adoc[会话记忆]存储对话，压缩它们，并让模型搜索它们。
 请参阅 xref:memory/index.adoc[Memory] 和 xref:tutorials/sessions.adoc[A 会话应用程序与会话 ] 教程。
 
-== 代理商
+== Agent
 
 代理是一个由模型决定下一步做什么的应用程序。
 它调用一个工具，读取结果，并决定下一步，在一个循环中，当任务完成时结束。
@@ -211,7 +211,7 @@ Advisor 是链式的，很像 servlet 过滤器，因此每个过滤器都添加
 
 *在 Spring AI 中：* 代理是根据此页面上的块构建的。
 对于基于 `ChatClient` 构建的代理，其线束的骨干是客户端的 Advisor 链。
-通过孵化 xref:agents/foundations.adoc[ZT0ZZ] API，`ModelGraphAgent` 将线束构建为类型安全图，`GraphAgent` 在工作流程中编排代理。
+通过孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API，`ModelGraphAgent` 将线束构建为类型安全图，`GraphAgent` 在工作流程中编排代理。
 请参阅xref:agents/index.adoc#agent-harness[代理线束]、xref:agents/graph.adoc[代理作为图形]、xref:agents/patterns.adoc[工作流模式示例]和xref:tools/confirmation.adoc[工具调用确认]。
 
 [[concept-evaluating-ai-responses]]
@@ -228,7 +228,7 @@ Advisor 是链式的，很像 servlet 过滤器，因此每个过滤器都添加
 *在 Spring AI 中：* `Evaluator` API、`RelevancyEvaluator` 和 `FactCheckingEvaluator`，请参阅 xref:evaluation/index.adoc[E 评估和测试]。
 对于护栏，请参见 xref:resilience/guardrails.adoc[Guardrails]。
 
-== 可观测性
+== 可观察性
 
 AI 应用程序比大多数应用程序更难理解：答案各不相同，呼叫速度慢且需要花钱，而且代理可以采取许多步骤。
 可观察性通过每次调用的持续时间和 Token 使用情况等指标，以及通过模型、Advisor、工具和向量存储跟踪请求的跟踪，使这一点变得可见。

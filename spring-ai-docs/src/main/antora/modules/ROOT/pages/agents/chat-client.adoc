@@ -1,9 +1,9 @@
 [[agent-chat-client]]
 = 代理为ChatClient
 
-xref:chatclient/index.adoc[ZT0ZZ] 是 Spring AI 的稳定流式 API，并且本身就是一个代理：它的 xref:tools/loop.adoc[tool 调用循环 ] 让模型调用工具直到任务完成，它的 Advisor 形成代理的 xref:agents/index.adoc#agent-harness[harness]。
+xref:chatclient/index.adoc[`ChatClient`] 是 Spring AI 的稳定流式 API，并且本身就是一个代理：它的 xref:tools/loop.adoc[tool 调用循环 ] 让模型调用工具直到任务完成，它的 Advisor 形成代理的 xref:agents/index.adoc#agent-harness[harness]。
 
-对于构建在 `ChatClient` 上的代理，线束的主干是客户端的 xref:advisors/index.adoc[Advisor链]。
+对于构建在 `ChatClient` 上的代理，该工具的主干是客户端的 xref:advisors/index.adoc[Advisor链]。
 每个调用都贯穿整个链，只有最后一个 Advisor 调用模型：所有其他 Advisor 都是线束的一部分。
 该链还将工具连接到其外部，例如工具、MCP 服务器、会话存储和向量存储。
 
@@ -24,7 +24,7 @@ image::spring-ai-agent-harness.svg["Agent = Model + Harness: the advisor chain o
 当代理拥有许多工具时，xref:tools/tool-search.adoc[工具搜索]使提示词保持较小。
 
 | 情境和记忆
-| xref:memory/session/index.adoc[会话内存]保留会话，包括跨请求的工具调用，xref:memory/session/compaction.adoc[在其增长时压缩]它，并让模型xref:memory/session/recall.adoc[搜索]它。
+| xref:memory/session/index.adoc[会话记忆]保留会话，包括跨请求的工具调用，xref:memory/session/compaction.adoc[在其增长时压缩]它，并让模型xref:memory/session/recall.adoc[搜索]它。
 
 | 挂钩
 | xref:advisors/custom.adoc[您自己的Advisor]，它们围绕每次调用或每轮循环运行，具体取决于它们的顺序。

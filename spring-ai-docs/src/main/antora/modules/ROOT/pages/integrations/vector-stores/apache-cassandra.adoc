@@ -1,4 +1,4 @@
-= 阿帕奇卡桑德拉向量存储
+= Apache Cassandra向量存储
 :page-aliases: api/vectordbs/apache-cassandra.adoc
 
 本部分将引导您完成设置 `CassandraVectorStore` 以存储文档嵌入并执行相似性搜索。
@@ -92,7 +92,7 @@ TIP: 对于依赖项管理，我们建议使用 Spring AI BOM，如 xref:get-sta
 </dependency>
 ----
 
-启动器不包括嵌入模型。
+The starter does not include an 嵌入模型.
 添加 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 实现之一，例如用于本地 ONNX all-MiniLM-L6-v2 模型的 `spring-ai-starter-model-transformers`。
 
 == 配置属性

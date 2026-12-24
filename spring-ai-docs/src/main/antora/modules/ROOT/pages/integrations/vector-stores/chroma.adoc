@@ -126,7 +126,7 @@ List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder
 |===
 |物业|描述 |默认值
 
-|`spring.ai.vectorstore.chroma.client.host`|服务器连接主机| http://localhost[ZT3ZZ
+|`spring.ai.vectorstore.chroma.client.host`|服务器连接主机| http://localhost[http://localhost]
 |`spring.ai.vectorstore.chroma.client.port`|服务器连接端口| `8000`
 |`spring.ai.vectorstore.chroma.client.key-token`|访问 Token（如果配置）| -
 |`spring.ai.vectorstore.chroma.client.username`|访问用户名（如果配置）| -

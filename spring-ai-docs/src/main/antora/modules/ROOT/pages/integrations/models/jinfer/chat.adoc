@@ -54,7 +54,7 @@ jinfer 加载 GGUF 检查点。
 支持的量化包括 `Q4_0`、`Q4_1`、`Q5_0`、`Q5_1`、`Q4_K`、`Q5_K`、`Q6_K`、`Q8_0`、`MXFP4`、`NVFP4`、`Q1_0`、`Q2_0`、`PQ2_0`、`PTQ1_0`、`TQ1_0` 和`TQ2_0`，加上密集的 `F32`、`F16` 和 `BF16` 格式。
 jinfer推荐`Q8_0`作为质量和速度之间的平衡。
 
-=== 型号参考
+=== 模型参考
 
 模型配置为本地 `.gguf` 路径或模型参考：
 
@@ -85,7 +85,7 @@ Hugging Face 中的模型存储在共享 Hugging Face 缓存（`$HF_HUB_CACHE`�
 == 自动配置
 
 jinfer Spring Boot 启动器为聊天提供自动配置、嵌入、重新排名、决策、文本转语音和转录模型。
-导入 Spring AI 和 jinfer BOM，然后添加启动器和至少一个型号系列：
+导入 Spring AI 和 jinfer BOM，然后添加启动器和至少一个模型系列：
 
 [tabs]
 ======
@@ -138,7 +138,7 @@ dependencies {
 ----
 ======
 
-启动器还为 `ChatClient.Builder`、工具调用和 xref:memory/session/index.adoc[会话内存] 引入了 `spring-ai-client-chat`、`spring-ai-rag` 和自动配置。
+启动器还为 `ChatClient.Builder`、工具调用和 xref:memory/session/index.adoc[会话记忆] 引入了 `spring-ai-client-chat`、`spring-ai-rag` 和自动配置。
 `SessionService` 使用内存中的 `SessionRepository`，除非应用程序定义了另一种，例如 JDBC 存储库。
 
 TIP: 对于从 https://start.spring.io[start.spring.io] 生成的 Spring Boot 项目，选择 Java 25 和 Spring Boot 4.2，并且不要添加 Spring AI 模型启动器。
@@ -171,7 +171,7 @@ jinfer 未在那里列出，因此您需要手动添加上面的依赖项。
 === JVM 选项
 
 将 jinfer JVM 标志传递给 `spring-boot:run`。
-同时禁用优化启动，这会限制 JIT 编译器并显着减慢推理速度：
+还要禁用优化启动，这会限制 JIT 编译器并显着减慢推理速度：
 
 [source,xml]
 ----
@@ -208,21 +208,21 @@ jinfer 未在那里列出，因此您需要手动添加上面的依赖项。
 | spring.AI.model.chat |选择聊天提供商。将其设置为 `jinfer`。 | -
 | spring.AI.jinfer.chat.model | spring.AI.jinfer.chat.model | *必需。* 本地 GGUF 路径或模型引用，例如 `LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q8_0`。 URL 被拒绝：先下载文件并配置其本地路径。 | -
 | spring.AI.jinfer.chat.companions.<capability> |功能的辅助文件，以路径或模型参考的形式给出。将 `media` 用于多模式投影仪 (ZZT1​​ZZ)，将 `speculation` 用于绘图头。 | -
-| spring.AI.jinfer.chat.context-capacity | spring.AI.jinfer.chat.context-capacity |对话上下文的上限，以 Token 为单位。 `0` 选择默认值，`-1` 选择模型的最大上下文长度。高于模型最大值的值在启动时会失败。 | `0`（4096，或较小时的型号最大值）
+| spring.AI.jinfer.chat.context-capacity | spring.AI.jinfer.chat.context-capacity |对话上下文的上限，以 Token 为单位。 `0` 选择默认值，`-1` 选择模型的最大上下文长度。高于模型最大值的值在启动时会失败。 | `0`（4096，或较小时的模型最大值）
 | spring.AI.jinfer.chat.retained-sessions | spring.AI.jinfer.chat.retained-sessions | spring.AI.jinfer.chat.retained-sessions内存中保存的已完成对话状态的数量。扩展其中之一的后续请求会重用其状态，而不是再次处理整个历史记录。 `0` 没有保留。 | `1`
 | spring.AI.jinfer.chat.提示词-缓存 |启动时以只读方式加载的缓存提示词文件 (`.jkv`) 的路径。参见 <<prompt-caching>>。 | -
-| spring.AI.jinfer.chat.温度|采样温度。 `0` 给出贪婪解码。 |型号推荐，否则`0.8`
-| spring.AI.jinfer.chat.top-p | spring.AI.jinfer.chat.top-p |核采样概率质量，单位为 `(0, 1]`。 |型号推荐，否则`0.95`
-| spring.AI.jinfer.chat.top-k | spring.AI.jinfer.chat.top-k | top-k 截止值。 `0` 禁用它。 |型号推荐，否则`40`
-| spring.AI.jinfer.chat.min-p | spring.AI.jinfer.chat.min-p | spring.AI.jinfer.chat.min-p `[0, 1]` 中相对于最可能的 Token 的最小 Token 概率。 |型号推荐，否则`0.05`
+| spring.AI.jinfer.chat.温度|采样温度。 `0` 给出贪婪解码。 |模型推荐，否则`0.8`
+| spring.AI.jinfer.chat.top-p | spring.AI.jinfer.chat.top-p |核采样概率质量，单位为 `(0, 1]`。 |模型推荐，否则`0.95`
+| spring.AI.jinfer.chat.top-k | spring.AI.jinfer.chat.top-k | top-k 截止值。 `0` 禁用它。 |模型推荐，否则`40`
+| spring.AI.jinfer.chat.min-p | spring.AI.jinfer.chat.min-p | spring.AI.jinfer.chat.min-p `[0, 1]` 中相对于最可能的 Token 的最小 Token 概率。 |模型推荐，否则`0.05`
 | spring.AI.jinfer.chat.max-Token | spring.AI.jinfer.chat.max-Token |最大完成数量Token。未设置时，只有上下文限制回复。 | -
 | spring.AI.jinfer.chat.seed |采样种子。设置它以使采样可重复。 |每个请求一个新的随机种子
 | spring.AI.jinfer.chat.thinking | spring.AI.jinfer.chat.thinking |打开或关闭模型的推理。没有推理的模板会忽略它。总是推理拒绝 `false` 的模型。 | `true`
 | spring.AI.jinfer.chat.max-reasoning-Token | spring.AI.jinfer.chat.max-reasoning-Token |推理所花费的Token的最大数量。 `-1` 删除限制。 |模范家庭政策
-| spring.AI.jinfer.chat.reasoning-cutoff-message | spring.AI.jinfer.chat.reasoning-cutoff-message | spring.AI.jinfer.chat.reasoning-cutoff-message |当达到推理限制时插入的文本，用模型自己的话来表述。 |段落中断
+| spring.AI.jinfer.chat.reasoning-cutoff-message | spring.AI.jinfer.chat.reasoning-cutoff-message | spring.AI.jinfer.chat.reasoning-cutoff-message |当达到推理限制时插入的文本，用模型自己的话来表达。 |段落中断
 | spring.AI.jinfer.chat.timeout | spring.AI.jinfer.chat.timeout | spring.AI.jinfer.chat.timeout一代的挂钟时间限制，例如 `30s`。 | -
 | spring.AI.jinfer.chat.output-modalities | spring.AI.jinfer.chat.output-modalities回复是由什么组成的。 `text,audio` 制作了一个带有语音应答的模型，并带有其转录本，而 `audio` 则使其在没有转录本的情况下说话。允许 `audio` 会关闭推理。参见 <<spoken-replies>>。 |仅文本
-| spring.AI.jinfer.chat.推测深度|用于推测性解码的每个验证步骤的草案 Token 的数量，从 `0` 到 `8`。 `0` 禁用它。它仅对带有拔模头的型号有效：带有 `speculation` 配套的 Gemma 4，或嵌入 MTP 头的 Qwen 3.5 GGUF。 | `0`
+| spring.AI.jinfer.chat.推测深度|用于推测性解码的每个验证步骤的草案 Token 的数量，从 `0` 到 `8`。 `0` 禁用它。它仅对带有拔模头的模型有效：带有 `speculation` 配套的 Gemma 4，或嵌入 MTP 头的 Qwen 3.5 GGUF。 | `0`
 |====
 
 TIP: 所有以 `spring.ai.jinfer.chat` 为前缀的生成属性（例如采样属性、`max-tokens`、`thinking`、`timeout` 和 `output-modalities`）都可以在运行时通过将请求特定的 <<chat-options>> 添加到 `Prompt` 调用来覆盖。
@@ -252,7 +252,7 @@ Spring 创建 `JinferChatModel` bean 并在应用程序关闭时将其关闭，�
 
 [cols="2,5", stripes=even]
 |====
-| 选项|描述
+| 选项 |描述
 | `temperature`、`topP`、`topK`、`maxTokens`、`stopSequences` |标准型Spring AI `ChatOptions`。
 | `toolCallbacks`、`toolContext` |标准 Spring AI 工具调用选项。
 | `seed` |采样种子。
@@ -552,7 +552,7 @@ jinferChatModel.saveCachedPrompts(Path.of("personas.jkv"));
 
 == 推测性解码
 
-配备草稿头的型号，例如 Gemma 4 和 Qwen 3.5，可以使用它进行推测解码。
+配备草稿头的模型，例如 Gemma 4 和 Qwen 3.5，可以使用它进行推测解码。
 默认情况下推测是关闭的：设置 `spring.ai.jinfer.chat.speculation-depth` 将其打开。
 对于 Gemma 4，还将绘图头配置为 `speculation` 伴侣：
 
@@ -584,9 +584,9 @@ jinfer 在 16 核 CPU 上测量 Gemma 4 E2B，列表速度约为 2.0 倍，代�
 * `prompt-eval-duration` 和 `eval-duration` 元数据条目。
 * 完成原因为 `stop`、`length`、`tool_calls` 或 `other`。
 
-== 可观测性
+== 可观察性
 
-`JinferChatModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准聊天模型观测值。
+`JinferChatModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准聊天模型观测结果。
 自动配置使用应用程序的 `ObservationRegistry` 和可选的 `ChatModelObservationConvention` bean。
 请参阅 xref:observability/index.adoc#_chat_model[Chat 模型可观测性 ]。
 
@@ -688,5 +688,5 @@ try (var chatModel = JinferChatModel.builder()
 * xref:integrations/models/jinfer/speech.adoc[Quixotic AI 文本转语音]
 * xref:integrations/models/jinfer/transcription.adoc[Quixotic AI 转录]
 * xref:models/chat.adoc[聊天模型 API]
-* https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-example-local-rag[示例：单个 JVM 中的本地 RAGZT1ZZ
+* https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-example-local-rag[示例：单个 JVM 中的本地 RAG]
 * https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-example-judge-advisor[示例：自我优化Advisor中的本地语法约束判断]

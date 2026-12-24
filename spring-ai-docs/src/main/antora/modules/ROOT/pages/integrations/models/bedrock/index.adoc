@@ -6,7 +6,7 @@
 根据 Bedrock 建议，Spring AI 转换为使用 Amazon Bedrock 的 Converse API 来实现 Spring AI 中的所有聊天对话。
 xref:integrations/models/bedrock/converse.adoc[Bedrock Converse API] 具有以下主要优点：
 
-- 统一接口：编写一次代码即可与任何支持的 Amazon Bedrock 型号一起使用
+- 统一接口：编写一次代码即可与任何支持的 Amazon Bedrock 模型一起使用
 - 模型灵活性：不同会话模型之间无缝切换，无需更改代码
 - 扩展功能：通过专用结构支持特定于模型的参数
 - 工具支持：与函数调用原生集成和工具使用功能
@@ -19,7 +19,7 @@ Converse API 不支持嵌入操作，因此这些操作将保留在当前的 API
 
 link:https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html[Amazon Bedrock] 是一项托管服务，提供来自各个 AI 提供商的基础模型，可通过统一的 API 获取。
 
-Spring AI 通过实现 Spring `EmbeddingModel` 接口，支持通过 Amazon Bedrock 提供的 https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids-arns.html[、嵌入 AI 型号 ]。
+Spring AI 通过实现 Spring `EmbeddingModel` 接口，支持通过 Amazon Bedrock 提供的 https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids-arns.html[、嵌入 AI 模型 ]。
 
 此外，Spring AI 为所有客户端提供 Spring 自动配置和引导启动器，从而可以轻松引导和配置 Bedrock 模型。
 
@@ -93,7 +93,7 @@ AWS 区域是 `spring.ai.bedrock.aws.region` 属性，默认为 `us-east-1`。
 NOTE: 例如，同时使用 Spring AI 和 https://spring.io/projects/spring-cloud-aws[Spring Cloud for Amazon Web Services]。
 Spring AI 与 Spring Cloud for Amazon Web Services 凭证配置兼容。
 
-=== 启用选定的 Bedrock 型号
+=== 启用选定的 Bedrock 模型
 
 NOTE: 默认情况下，Bedrock 嵌入模型均已启用。
 要仅使用其中之一，请设置 `spring.ai.model.embedding=<model-name>` 属性。
@@ -102,7 +102,7 @@ NOTE: 默认情况下，Bedrock 嵌入模型均已启用。
 
 [cols="|,|,|,|"]
 |====
-| 型号
+| 模型
 | Bedrock-一致
 | Bedrock-titan（暂不支持批量）
 |====
@@ -111,7 +111,7 @@ NOTE: 默认情况下，Bedrock 嵌入模型均已启用。
 
 接下来，您可以使用 `spring.ai.bedrock.<model>.embedding.*` 属性来配置所提供的每个模型。
 
-有关更多信息，请参阅以下每个受支持型号的文档。
+有关更多信息，请参阅以下每个受支持模型的文档。
 
 * xref:integrations/models/bedrock/cohere-embeddings.adoc[Spring AI Bedrock Cohere 嵌入]：`spring.ai.model.embedding=bedrock-cohere`
-* xref:integrations/models/bedrock/titan-embeddings.adoc[弹簧 AI Bedrock Titan 嵌入]：`spring.ai.model.embedding=bedrock-titan`
+* xref:integrations/models/bedrock/titan-embeddings.adoc[Spring AI Bedrock Titan 嵌入]：`spring.ai.model.embedding=bedrock-titan`

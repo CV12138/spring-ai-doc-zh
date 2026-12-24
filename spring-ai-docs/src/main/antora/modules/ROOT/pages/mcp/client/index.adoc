@@ -153,7 +153,7 @@ Starter 支持两种类型的客户端：
 ====
 
 这是否重要取决于您连接到的 MCP 服务器。
-共享客户端可以很好地对抗无状态服务器，也可以对抗有状态服务器，该服务器授权来自所提供的 Token 的每个请求，并且在会话中不保留对用户有意义的状态。
+共享客户端可以很好地对抗无状态服务器，也可以对抗有状态服务器，后者授权来自所提供的 Token 的每个请求，并且在会话中不保留对用户有意义的状态。
 在以下情况下，请考虑为每个用户或每个租户建立单独的会话：
 
 * 服务器按身份过滤 `tools/list`、资源或提示词，因为发现运行一次，然后每个用户都会看到第一个调用者的视图。
@@ -179,7 +179,7 @@ Starter 支持两种类型的客户端：
 * *请求配置* - 设置自定义请求超时
 * link:https://modelcontextprotocol.io/specification/2025-06-18/client/sampling[*自定义采样处理程序*] - 服务器通过客户端从大语言模型请求大语言模型采样（`completions` 或 `generations`）的标准化方式。
 此流程允许客户端保持对模型访问、选择和权限的控制，同时使服务器能够利用 AI 功能 - 无需服务器 API 密钥。
-* link:https://modelcontextprotocol.io/specification/2025-06-18/client/roots[*文件系统（根）访问*] - 客户端向服务器公开文件系统 `roots` 的标准化方法。
+* link:https://modelcontextprotocol.io/specification/2025-06-18/client/roots[*文件系统（根）访问*] - 客户端向服务器公开文件系统 `roots` 的标准化方式。
 根定义了服务器在文件系统中可以操作的边界，使它们能够了解它们可以访问哪些目录和文件。
 服务器可以从支持客户端请求根列表，并在该列表发生更改时接收通知。
 * link:https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation[*Elicitation Handlers*] - 服务器在交互过程中通过客户端向用户请求附加信息的标准化方式。
@@ -187,7 +187,7 @@ Starter 支持两种类型的客户端：
   - 工具更改通知 - 当可用服务器工具列表发生更改时
   - 资源更改通知 - 当可用服务器资源列表发生更改时。
   - 提示词更改通知 - 当可用服务器提示词列表更改时。
-  - link:https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/logging[*日志处理程序*] - 服务器向客户端发送结构化日志消息的标准化方法。
+  - link:https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/logging[*日志处理程序*] - 服务器向客户端发送结构化日志消息的标准化方式。
   - link:https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/progress[*进度处理程序*] - 服务器向客户端发送结构化进度消息的标准化方式。
 
 客户端可以通过设置最小日志级别来控制日志记录的详细程度

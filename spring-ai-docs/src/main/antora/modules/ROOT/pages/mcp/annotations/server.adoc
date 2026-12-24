@@ -472,7 +472,7 @@ public GetPromptResult personalizedMessage(
 
 使用 `prompt` 或 `uri` 属性 — 不能同时使用：
 
-* `prompt` — 完成命名提示词的参数
+* `prompt` — 完成指定提示词的参数
 * `uri` — 完成命名资源 URI 的 URI 模板表达式
 
 NOTE: 在现代服务器（`spring.ai.mcp.server.protocol=MODERN`）上，完成属于其提示词或模板。

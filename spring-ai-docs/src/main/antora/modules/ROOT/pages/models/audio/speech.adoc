@@ -8,7 +8,7 @@ Spring AI通过`TextToSpeechModel`和`StreamingTextToSpeechModel`接口为文本
 == 支持的提供商
 
 - xref:integrations/models/openai/speech.adoc[OpenAI 的语音 API]
-- xref:integrations/models/elevenlabs.adoc[十一实验室文本转语音 API]
+- xref:integrations/models/elevenlabs.adoc[ElevenLabs文本转语音 API]
 - xref:integrations/models/google-genai/speech.adoc[Google GenAI 文本转语音 API]
 - xref:integrations/models/jinfer/speech.adoc[Quixotic AI 文本转语音（本地，JVM 内）]
 
@@ -238,7 +238,7 @@ public class TextToSpeechController {
 这种效果是真实的，但是是粗粒度的：一旦整个 HTTP/2 流量控制窗口的未读数据积累（通常是数十千字节），它就会起作用，而不是在单个未读块之后。
 它还只能保证传输停止发送；一旦发送缓冲区填满，给定提供程序的后端是否实际上会减慢生成音频的速度，而不是继续缓冲服务器端，这是特定于提供程序的，而不是客户端桥可以控制或验证的。
 
-TIP: `spring-ai-openai` 模块的测试源中的 `OpenAiAudioSpeechModelIT` 提供了完整的、经过测试的参考实现 `FluxInputStream`。
+TIP: `spring-ai-openai` 模块测试源中的 `OpenAiAudioSpeechModelIT` 提供了完整的、经过测试的参考实现 `FluxInputStream`。
 
 === 基于配置的提供商选择
 

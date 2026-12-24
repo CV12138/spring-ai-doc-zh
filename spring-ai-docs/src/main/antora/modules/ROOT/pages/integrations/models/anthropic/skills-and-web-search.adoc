@@ -7,9 +7,9 @@ Anthropic 的 https://platform.claude.com/docs/en/agents-and-tools/agent-skills/
 
 [NOTE]
 ====
-*支持的型号*
+*支持的模型*
 
-每个 Claude 型号均提供技能。
+每个 Claude 模型均提供技能。
 
 *要求*
 
@@ -216,7 +216,7 @@ public class DocumentGenerationService {
 === 最佳实践
 
 1. **使用适当的模型**：技能最适合 Claude Sonnet 4 及更高版本的模型。
-确保您使用的是受支持的型号。
+确保您使用的是受支持的模型。
 
 2. **设置足够的最大值 Token**：文档生成可能需要大量的 Token。
 对于复杂文档，请使用 `maxTokens(4096)` 或更高版本。
@@ -293,7 +293,7 @@ String answer = response.getResult().getOutput().getText();
 
 [cols="3,5,1", stripes=even]
 |====
-| 选项|描述 |默认
+| 选项 |描述 |默认
 
 | 最大使用次数 |每个请求可以执行的最大 Web 搜索数量 Claude | -
 | 允许的域名 |将搜索结果仅限于这些域 | -

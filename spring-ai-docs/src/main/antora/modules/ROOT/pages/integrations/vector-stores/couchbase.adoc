@@ -1,4 +1,4 @@
-= 沙发底座
+= Couchbase
 :page-aliases: api/vectordbs/couchbase.adoc
 
 本节将引导您完成设置 `CouchbaseSearchVectorStore` 来存储文档嵌入并使用 Couchbase 执行相似性搜索。
@@ -11,11 +11,11 @@ link:https://docs.couchbase.com/server/current/vector-search/vector-search.html[
 
 正在运行的 Couchbase 实例。
 可以使用以下选项：
-沙发底座
+Couchbase
 * link:https://hub.docker.com/_/couchbase/[Docker]
 * link:https://cloud.couchbase.com/[Capella - Couchbase 即服务]
 * link:https://www.couchbase.com/downloads/?family=couchbase-server[本地安装 Couchbase]
-* link:https://www.couchbase.com/downloads/?family=open-source-kubernetes[沙发底座 Kubernetes 操作员]
+* link:https://www.couchbase.com/downloads/?family=open-source-kubernetes[Couchbase Kubernetes 操作员]
 
 == 自动配置
 
@@ -138,7 +138,7 @@ Couchbase 集群的 Spring Boot 的自动配置功能将创建一个由 `Couchba
 |===
 |物业 |描述 |默认值
 
-| `spring.couchbase.connection-string` |沙发底座连接字符串 | `couchbase://localhost`
+| `spring.couchbase.connection-string` |Couchbase连接字符串 | `couchbase://localhost`
 | `spring.couchbase.password` |用于 Couchbase 身份验证的密码。 | -
 | `spring.couchbase.username` |用于 Couchbase 身份验证的用户名。| -
 | `spring.couchbase.env.io.minEndpoints` |每个节点的最小套接字数。| 1
