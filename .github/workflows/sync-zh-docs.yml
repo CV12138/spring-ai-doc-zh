@@ -1,13 +1,9 @@
 name: Sync Chinese Spring AI Docs
 
-# Runs once when this workflow or the translation script is pushed, and can be
-# triggered manually at any time to pull the latest upstream English docs and
-# regenerate the Chinese Antora documentation with identical structure and UI.
+# Only run when triggered manually. Existing curated Chinese translations are
+# never overwritten; only upstream structural changes (added/removed pages,
+# images, config) are synchronized.
 on:
-  push:
-    paths:
-      - '.github/workflows/sync-zh-docs.yml'
-      - 'scripts/translate_docs.py'
   workflow_dispatch:
 
 permissions:
@@ -24,10 +20,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: spring-projects/spring-ai
-          path: official
+          path: .upstream
           fetch-depth: 1
           sparse-checkout: |
             spring-ai-docs/src/main/antora
+
+      - name: Remove nested git metadata
+        run: rm -rf .upstream/.git
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -37,18 +36,11 @@ jobs:
       - name: Install dependencies
         run: pip install --quiet requests
 
-      - name: Translate and assemble Antora docs
+      - name: Synchronize structure without overwriting curated translations
         env:
-          DOCS_SRC: ${{ github.workspace }}/official/spring-ai-docs/src/main/antora
+          DOCS_SRC: ${{ github.workspace }}/.upstream/spring-ai-docs/src/main/antora
           DOCS_DST: ${{ github.workspace }}/spring-ai-docs/src/main/antora
-          DOCS_CACHE: ${{ runner.temp }}/translation_cache.jsonl
-        run: |
-          python scripts/translate_docs.py --workers 10
-          cp "$DOCS_SRC/antora-playbook.yml" "$DOCS_DST/antora-playbook.yml"
-          cp "$DOCS_SRC/antora.yml" "$DOCS_DST/antora.yml"
-          cp -r "$DOCS_SRC/modules/ROOT/images" "$DOCS_DST/modules/ROOT/"
-          sed -i 's/^  title: Spring AI Reference$/  title: Spring AI 参考文档（中文）/' "$DOCS_DST/antora-playbook.yml"
-          sed -i 's|^  url: https://docs.spring.io/spring-ai/reference$|  url: https://cv12138.github.io/spring-ai-doc-zh|' "$DOCS_DST/antora-playbook.yml"
+        run: python scripts/sync_structure.py --src "$DOCS_SRC" --dst "$DOCS_DST"
 
       - name: Commit and push
         run: |
@@ -56,5 +48,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then echo "No changes to commit."; exit 0; fi
-          git commit -m "docs: sync translated Spring AI reference [skip ci]"
+          git commit -m "docs: 同步上游文档结构（保留已有精校译文） [skip ci]"
           git push origin HEAD:main
