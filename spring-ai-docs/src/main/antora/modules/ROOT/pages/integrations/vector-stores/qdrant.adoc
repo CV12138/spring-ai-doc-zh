@@ -1,0 +1,262 @@
+= Qdrant
+:page-aliases: api/vectordbs/qdrant.adoc
+
+本节将引导您完成设置 Qdrant `VectorStore` 来存储文档嵌入并执行相似性搜索。
+
+link:https://www.qdrant.tech/[Qdrant] 是一个开源、高性能的矢量搜索引擎/数据库。
+它使用 HNSW（分层可导航小世界）算法进行高效的 k-NN 搜索操作，并为基于元数据的查询提供高级过滤功能。
+
+== 先决条件
+
+* Qdrant 实例：按照 Qdrant 文档中的 link:https://qdrant.tech/documentation/guides/installation/[安装说明] 设置 Qdrant 实例。
+* 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `QdrantVectorStore` 存储的嵌入。
+
+NOTE: 建议Qdrant系列提前link:https://qdrant.tech/documentation/concepts/collections/#create-a-collection[创建]，并具有适当的尺寸和配置。
+如果集合不存在且 `initialize-schema` 为 `true`，则 `QdrantVectorStore` 使用 `Cosine` 相似度和配置的 `dimensions` 或配置的 `EmbeddingModel` 的维度（如果未设置）创建一个集合。
+当 `initialize-schema` 留在 `false` 时，商店不会创建该系列。
+
+== 自动配置
+
+Spring AI 为 Qdrant 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-qdrant</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-qdrant'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+请查看向量存储的 xref:#qdrant-vectorstore-properties[配置参数] 列表，了解默认值和配置选项。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在构建器中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `QdrantVectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List<Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Qdrant
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[qdrant-vectorstore-properties]]
+=== 配置属性
+
+要连接到 Qdrant 并使用 `QdrantVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置：
+
+[source,yaml]
+----
+spring:
+  ai:
+    vectorstore:
+      qdrant:
+        host: <qdrant host>
+        port: <qdrant grpc port>
+        api-key: <qdrant api key>
+        collection-name: <collection name>
+        content-field-name: <content field name>
+        use-tls: false
+        initialize-schema: true
+----
+
+以 `spring.ai.vectorstore.qdrant.*` 开头的属性用于配置 `QdrantVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.qdrant.host`| Qdrant服务器的主机| `localhost`
+|`spring.ai.vectorstore.qdrant.port`| Qdrant服务器的gRPC端口 | `6334`
+|`spring.ai.vectorstore.qdrant.api-key`|用于身份验证的 API 密钥 | -
+|`spring.ai.vectorstore.qdrant.collection-name`|要使用的集合的名称 | `vector_store`
+|`spring.ai.vectorstore.qdrant.content-field-name`| Qdrant 有效负载中存储文档内容的字段的名称。与使用不同字段名称（例如“page_content”、“text”、“content”）的现有集合集成时非常有用。 | `doc_content`
+|`spring.ai.vectorstore.qdrant.use-tls`|是否使用TLS(HTTPS) | `false`
+|`spring.ai.vectorstore.qdrant.initialize-schema`|是否初始化schema | `false`
+|`spring.ai.vectorstore.qdrant.dimensions`|集合的向量大小。确定 `initialize-schema` 创建的集合的大小，并且是 `upsert` 检查向量的大小。如果未设置，则从现有集合中读取，或从 `EmbeddingModel` 中获取。 | -
+|===
+
+== 更新插入支持
+
+`QdrantVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换现有行，因此使用稳定的 id 重新运行不会创建重复项。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 手动配置
+
+您可以手动配置 Qdrant 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-qdrant-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-qdrant-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-qdrant-store'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+创建 Qdrant 客户端 bean：
+
+[source,java]
+----
+@Bean
+public QdrantClient qdrantClient() {
+    QdrantGrpcClient.Builder grpcClientBuilder =
+        QdrantGrpcClient.newBuilder(
+            "<QDRANT_HOSTNAME>",
+            <QDRANT_GRPC_PORT>,
+            <IS_TLS>);
+    grpcClientBuilder.withApiKey("<QDRANT_API_KEY>");
+
+    return new QdrantClient(grpcClientBuilder.build());
+}
+----
+
+然后使用构建器模式创建 `QdrantVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(QdrantClient qdrantClient, EmbeddingModel embeddingModel) {
+    return QdrantVectorStore.builder(qdrantClient, embeddingModel)
+        .collectionName("custom-collection")     // Optional: defaults to "vector_store"
+        .contentFieldName("page_content")        // Optional: defaults to "doc_content"
+        .initializeSchema(true)                  // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+== 使用现有集合
+
+将 Spring AI 与预先存在的 Qdrant 集合集成时，您可能需要配置内容字段名称以匹配已在使用的架构。
+
+默认情况下，`QdrantVectorStore` 将文档内容存储在名为 `doc_content` 的字段中。
+但是，现有集合可能使用不同的命名约定，例如 `page_content`、`text`、`content` 或其他自定义名称。
+
+=== 使用自定义内容字段名称
+
+您可以配置内容字段名称以匹配您现有的集合架构：
+
+**通过属性：**
+[source,yaml]
+----
+spring:
+  ai:
+    vectorstore:
+      qdrant:
+        collection-name: my_existing_collection
+        content-field-name: page_content  # Match existing schema
+----
+
+**以编程方式：**
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(QdrantClient qdrantClient, EmbeddingModel embeddingModel) {
+    return QdrantVectorStore.builder(qdrantClient, embeddingModel)
+        .collectionName("my_existing_collection")
+        .contentFieldName("text")  // Use existing field name
+        .initializeSchema(false)   // Don't recreate existing schema
+        .build();
+}
+----
+
+== 元数据过滤
+
+您还可以利用通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 和 Qdrant 存储。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("author in ['john', 'jill'] && article_type == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("author", "john", "jill"),
+        b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为专有的 Qdrant link:https://qdrant.tech/documentation/concepts/filtering/[ 过滤器表达式]。
+
+== 访问本机客户端
+
+Qdrant 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Qdrant 客户端 (`QdrantClient`) 的访问：
+
+[source,java]
+----
+QdrantVectorStore vectorStore = context.getBean(QdrantVectorStore.class);
+Optional<QdrantClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    QdrantClient client = nativeClient.get();
+    // Use the native client for Qdrant-specific operations
+}
+----
+
+本机客户端使您可以访问 Qdrant 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

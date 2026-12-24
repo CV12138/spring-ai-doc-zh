@@ -1,0 +1,325 @@
+[[rag]]
+= 检索增强生成（RAG）
+:page-aliases: api/retrieval-augmented-generation.adoc
+
+检索增强生成（RAG） 是一种有助于克服大型语言模型限制的技术
+与长篇内容、事实准确性和情境意识作斗争。
+
+Spring AI 通过提供模块化架构来支持 RAG，该架构允许您自己构建自定义 RAG 流
+或使用 `Advisor` API 开箱即用的 RAG 流程。
+
+NOTE: 在 xref:concepts.adoc#concept-rag[concepts] 部分了解有关检索增强生成（RAG） 的更多信息。
+
+== Advisor
+
+Spring AI 使用 `Advisor` API 为常见的 RAG 流提供开箱即用的支持。
+
+要使用 `QuestionAnswerAdvisor` 或 `VectorStoreChatMemoryAdvisor`，您需要将 `spring-ai-vector-store-advisor` 依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-vector-store-advisor</artifactId>
+</dependency>
+----
+
+=== 问题解答Advisor
+
+矢量数据库存储 AI 模型不知道的数据。
+当用户问题发送到 AI 模型时，`QuestionAnswerAdvisor` 会在向量数据库中查询与用户问题相关的文档。
+
+来自矢量数据库的响应被附加到用户文本中，为 AI 模型生成响应提供上下文。
+
+假设您已将数据加载到 `VectorStore` 中，则可以通过向 `ChatClient` 提供 `QuestionAnswerAdvisor` 的实例来执行检索增强生成（RAG）。
+
+[source,java]
+----
+ChatResponse response = ChatClient.builder(chatModel)
+        .build().prompt()
+        .advisors(QuestionAnswerAdvisor.builder(vectorStore).build())
+        .user(userText)
+        .call()
+        .chatResponse();
+----
+
+在此示例中，`QuestionAnswerAdvisor` 将对矢量数据库中的所有文档执行相似性搜索。
+为了限制搜索的文档类型，`SearchRequest` 采用类似 SQL 的过滤器表达式，该表达式可在所有 `VectorStores` 之间移植。
+
+此过滤器表达式可以在创建 `QuestionAnswerAdvisor` 时配置，因此将始终适用于所有 `ChatClient` 请求，或者可以在每个请求的运行时提供。
+
+以下是如何创建 `QuestionAnswerAdvisor` 实例（其中阈值是 `0.8`）并返回顶部 `6` 结果。
+
+[source,java]
+----
+var qaAdvisor = QuestionAnswerAdvisor.builder(vectorStore)
+        .searchRequest(SearchRequest.builder().similarityThreshold(0.8d).topK(6).build())
+        .build();
+----
+
+==== 动态过滤表达式
+
+使用 `FILTER_EXPRESSION` Advisor 上下文参数在运行时更新 `SearchRequest` 过滤器表达式：
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(QuestionAnswerAdvisor.builder(vectorStore)
+        .searchRequest(SearchRequest.builder().build())
+        .build())
+    .build();
+
+// Update filter expression at runtime
+String content = this.chatClient.prompt()
+    .user("Please answer my question XYZ")
+    .advisors(a -> a.param(QuestionAnswerAdvisor.FILTER_EXPRESSION, "type == 'Spring'"))
+    .call()
+    .content();
+----
+
+`FILTER_EXPRESSION` 参数允许您根据提供的表达式动态过滤搜索结果。
+
+==== 自定义模板
+
+`QuestionAnswerAdvisor` 使用默认模板通过检索到的文档来补充用户问题。
+您可以通过 `.promptTemplate()` 构建器方法提供自己的 `PromptTemplate` 对象来自定义此行为。
+
+NOTE: 此处提供的 `PromptTemplate` 自定义 Advisor 如何将检索到的上下文与用户查询合并。
+这与在 `ChatClient` 本身上配置 `TemplateRenderer`（使用 `.templateRenderer()`）不同，后者会影响 Advisor 运行*之前*初始用户/系统提示词内容的呈现。
+有关客户端级模板渲染的更多详细信息，请参阅 xref:chatclient/basics.adoc#_prompt_templates[ChatClient 提示词 Templates]。
+
+自定义 `PromptTemplate` 可以使用任何 `TemplateRenderer` 实现。
+默认情况下，它使用 `StTemplateRenderer`，它基于 https://www.stringtemplate.org/[StringTemplate] 引擎。
+模板必须包含以下两个占位符：
+
+* 用于接收用户问题的 `query` 占位符。
+* 用于接收检索到的上下文的 `question_answer_context` 占位符。
+
+[source,java]
+----
+PromptTemplate customPromptTemplate = PromptTemplate.builder()
+    .renderer(StTemplateRenderer.builder().startDelimiterToken('<').endDelimiterToken('>').build())
+    .template("""
+            <query>
+
+            Context information is below.
+
+			---------------------
+			<question_answer_context>
+			---------------------
+
+			Given the context information and no prior knowledge, answer the query.
+
+			Follow these rules:
+
+			1. If the answer is not in the context, just say that you don't know.
+			2. Avoid statements like "Based on the context..." or "The provided information...".
+            """)
+    .build();
+
+    String question = "Where does the adventure of Anacletus and Birba take place?";
+
+    QuestionAnswerAdvisor qaAdvisor = QuestionAnswerAdvisor.builder(vectorStore)
+        .promptTemplate(customPromptTemplate)
+        .build();
+
+    String response = ChatClient.builder(chatModel).build()
+        .prompt(question)
+        .advisors(qaAdvisor)
+        .call()
+        .content();
+----
+
+NOTE: `QuestionAnswerAdvisor.Builder.userTextAdvise()` 方法已被删除。
+请改用 `.promptTemplate()`。
+
+=== 检索增强Advisor
+
+Spring AI 包含 RAG 模块 ] 的 xref:rag/modules.adoc[ 库，您可以使用它来构建自己的 RAG 流。
+`RetrievalAugmentationAdvisor` 是一个 `Advisor`，为最常见的 RAG 流程提供开箱即用的实现，
+基于模块化架构。
+
+要使用 `RetrievalAugmentationAdvisor`，您需要将 `spring-ai-rag` 依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-rag</artifactId>
+</dependency>
+----
+
+==== 顺序 RAG 流
+
+===== 天真的RAG
+
+[source,java]
+----
+Advisor retrievalAugmentationAdvisor = RetrievalAugmentationAdvisor.builder()
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .similarityThreshold(0.50)
+                .vectorStore(vectorStore)
+                .build())
+        .build();
+
+String answer = chatClient.prompt()
+        .advisors(retrievalAugmentationAdvisor)
+        .user(question)
+        .call()
+        .content();
+----
+
+默认情况下，`RetrievalAugmentationAdvisor` 不允许检索到的上下文为空。
+当这种情况发生时，
+它指示模型不回答用户查询。
+您可以允许空上下文，如下所示。
+
+[source,java]
+----
+Advisor retrievalAugmentationAdvisor = RetrievalAugmentationAdvisor.builder()
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .similarityThreshold(0.50)
+                .vectorStore(vectorStore)
+                .build())
+        .queryAugmenter(ContextualQueryAugmenter.builder()
+                .allowEmptyContext(true)
+                .build())
+        .build();
+
+String answer = chatClient.prompt()
+        .advisors(retrievalAugmentationAdvisor)
+        .user(question)
+        .call()
+        .content();
+----
+
+`VectorStoreDocumentRetriever` 接受 `Filter.Expression` 以根据元数据过滤搜索结果。
+您可以在实例化 `VectorStoreDocumentRetriever` 时或在每个请求运行时提供一个，
+使用 `FILTER_EXPRESSION` Advisor 上下文参数。
+
+[source,java]
+----
+Advisor retrievalAugmentationAdvisor = RetrievalAugmentationAdvisor.builder()
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .similarityThreshold(0.50)
+                .vectorStore(vectorStore)
+                .build())
+        .build();
+
+String answer = chatClient.prompt()
+        .advisors(retrievalAugmentationAdvisor)
+        .advisors(a -> a.param(VectorStoreDocumentRetriever.FILTER_EXPRESSION, "type == 'Spring'"))
+        .user(question)
+        .call()
+        .content();
+----
+
+有关详细信息，请参阅 xref:rag/modules.adoc#_vectorstoredocumentretriever[VectorStoreDocumentRetriever]。
+
+===== 高级RAG
+
+[source,java]
+----
+Advisor retrievalAugmentationAdvisor = RetrievalAugmentationAdvisor.builder()
+        .queryTransformers(RewriteQueryTransformer.builder()
+                .chatClientBuilder(chatClientBuilder.build().mutate())
+                .build())
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .similarityThreshold(0.50)
+                .vectorStore(vectorStore)
+                .build())
+        .build();
+
+String answer = chatClient.prompt()
+        .advisors(retrievalAugmentationAdvisor)
+        .user(question)
+        .call()
+        .content();
+----
+
+`QueryExpander` 将查询转换为多个查询。
+Advisor 在其 `TaskExecutor` 上并行检索每个文档，而 `DocumentJoiner` 将结果合并到单个列表中：
+
+[source,java]
+----
+Advisor retrievalAugmentationAdvisor = RetrievalAugmentationAdvisor.builder()
+        .queryExpander(MultiQueryExpander.builder()
+                .chatClientBuilder(chatClientBuilder.build().mutate())
+                .numberOfQueries(3)
+                .build())
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+                .similarityThreshold(0.50)
+                .vectorStore(vectorStore)
+                .build())
+        .documentJoiner(new ConcatenationDocumentJoiner())
+        .taskExecutor(taskExecutor)
+        .build();
+----
+
+如果没有查询扩展器，Advisor 将运行单个查询。
+默认连接器是 `ConcatenationDocumentJoiner`，它会删除重复项并按分数对文档进行排序。
+默认任务执行器是具有 4 到 16 个线程的 `ThreadPoolTaskExecutor`，它将调用线程的线程本地上下文（例如当前观察）传播到检索任务。
+有关可用模块，请参阅 xref:rag/modules.adoc#_query_expansion[Query Expansion] 和 xref:rag/modules.adoc#_document_join[Document Join]。
+
+您还可以使用 `DocumentPostProcessor` API 在将检索到的文档传递给模型之前对其进行后处理。
+例如，您可以使用这样的接口根据检索到的文档与查询的相关性对它们进行重新排序，删除不相关或冗余的文档，或者压缩每个文档的内容以减少噪音和冗余。
+
+[[rag-advisor-order]]
+=== Advisor 顺序和工具调用循环
+
+`QuestionAnswerAdvisor` 和 `RetrievalAugmentationAdvisor` 的默认顺序都是 `0`。
+`ToolCallingAdvisor` 的顺序为 `Ordered.HIGHEST_PRECEDENCE + 300` (`ToolCallingAdvisor.DEFAULT_ORDER`)，因此默认情况下，RAG Advisor 都在调用 Loop] 的 xref:tools/loop.adoc#the-tool-calling-loop[tool 内运行。
+当模型调用工具时，循环会在每轮工具调用后沿着 Advisor 链发送新请求。
+然后，RAG Advisor 再次搜索并扩充每个请求的用户消息。
+如果没有工具调用，循环将进行一轮并且 Advisor 运行一次。
+
+要每次 `ChatClient` 调用检索一次，请使用任一构建器的 `order()` 方法设置低于 `ToolCallingAdvisor.DEFAULT_ORDER` 的顺序，这会将 Advisor 置于循环之外：
+
+[source,java]
+----
+var qaAdvisor = QuestionAnswerAdvisor.builder(vectorStore)
+        .order(ToolCallingAdvisor.DEFAULT_ORDER - 50)
+        .build();
+----
+
+Advisor具有更高的阶数，例如会话记忆 Advisor（`Ordered.HIGHEST_PRECEDENCE + 1000`），则接收增强的用户消息。
+请参阅 xref:tools/loop.adoc#memory-and-the-tool-loop[Memory 和 Tool Loop] 了解顺序如何影响内存。
+
+[[rag-retrieved-documents]]
+=== 响应中检索到的文档
+
+两个Advisor都将它们使用的文档添加到`ChatResponse`的元数据中：
+
+[cols="2,3,4",options="header"]
+|===
+|Advisor |元数据键 |值
+
+|`QuestionAnswerAdvisor`
+|`QuestionAnswerAdvisor.RETRIEVED_DOCUMENTS` (`"qa_retrieved_documents"`)
+|向量存储搜索返回的 `List<Document>`。
+
+|`RetrievalAugmentationAdvisor`
+|`RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT` (`"rag_document_context"`)
+|连接和后处理后的 `List<Document>` 传递给查询增强器。
+|===
+
+[source,java]
+----
+ChatResponse response = chatClient.prompt()
+        .advisors(qaAdvisor)
+        .user(question)
+        .call()
+        .chatResponse();
+
+List<Document> documents = response.getMetadata().get(QuestionAnswerAdvisor.RETRIEVED_DOCUMENTS);
+----
+
+`ChatClientResponse` (ZZT1​​ZZ) 的 Advisor 上下文在相同的键下保存相同的列表。
+当流式输出时，只有携带结束原因的响应才有元数据。
+
+== 在这个部分
+
+* xref:rag/modules.adoc[模块化 RAG]
+* xref:rag/etl/index.adoc[ETL管道]
+* xref:rag/vector-store/index.adoc[Vector 商店 API]
+* xref:rag/semantic-cache.adoc[语义缓存]

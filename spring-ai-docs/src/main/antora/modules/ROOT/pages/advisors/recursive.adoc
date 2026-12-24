@@ -1,0 +1,162 @@
+[[Advisors-Recursive]]
+= 递归 Advisor
+:page-aliases: api/advisors-recursive.adoc
+
+递归 Advisor 在单个 `ChatClient` 调用中多次调用 Advisor 链的其余部分。
+这是围绕模型的任何循环的模式：
+
+* 运行工具直到模型不再需要它们；
+* 验证结构化输出，无效时再次询问；
+* 评估答案并寻求更好的答案；
+* 使用更改后的请求重试。
+
+image::spring-ai-advisor-recursive.svg[A recursive advisor,560,opts=inline]
+
+== 它是如何运作的
+
+`CallAdvisorChain.copy(CallAdvisor after)` 返回一条由当前链中 `after` 后面的 Advisor 组成的新链。
+递归 Advisor 每轮调用一次用 `copy(this)` 制作的副本：
+
+* 递归 Advisor 之前的 Advisor 每次调用都会运行一次。
+* 它后面的Advisor以及模型，每一轮都运行，并且可以观察和改变每一轮。
+* 递归 Advisor 嵌套：其中两个在每一轮都运行后形成一个 Advisor。
+* 每轮从递归Advisor传递给副本的请求开始。
+后续 Advisor 对前一轮请求所做的更改不包含在其中。
+* 每一轮的观察就像链中的任何其他调用一样。
+
+递归 Advisor 之后的 Advisor 必须是可重复的，请参阅 xref:advisors/index.adoc#advisors-repeatable[Advisors Run More Than Once]。
+
+为每一轮制作一个新副本。
+一条链在运行时就会被耗尽：每个 Advisor 都会从中获取下一个链，因此已经运行的链无法再次运行。
+
+对于流式输出、`StreamAdvisorChain.copy(StreamAdvisor after)` 执行相同操作。
+
+因为顺序决定了哪个Advisor重复，所以要仔细选择，参见xref:advisors/index.adoc#_order[Order]。
+例如，`ToolCallingAdvisor` 在 `HIGHEST_PRECEDENCE + 300` 上运行，因此内存放置在它看到每个工具轮次之后。
+
+== 编写递归 Advisor
+
+以下 Advisor 在返回空答案时再次询问模型，最多指定次数：
+
+[source,java]
+----
+public class RetryOnEmptyAnswerAdvisor implements CallAdvisor {
+
+	private final int maxRetries;
+
+	public RetryOnEmptyAnswerAdvisor(int maxRetries) {
+		this.maxRetries = maxRetries;
+	}
+
+	@Override
+	public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+		UsageAccumulator usage = new UsageAccumulator();
+		ChatClientResponse response = chain.copy(this).nextCall(request);
+		usage.addRoundResponse(response.chatResponse());
+
+		for (int retry = 0; retry < this.maxRetries && isEmpty(response); retry++) {
+			response = chain.copy(this).nextCall(request);
+			usage.addRoundResponse(response.chatResponse());
+		}
+		return usage.applyAccumulatedUsage(response);
+	}
+
+	private boolean isEmpty(ChatClientResponse response) {
+		ChatResponse chatResponse = response.chatResponse();
+		return chatResponse == null || chatResponse.getResult() == null
+				|| !StringUtils.hasText(chatResponse.getResult().getOutput().getText());
+	}
+
+	@Override
+	public String getName() {
+		return "RetryOnEmptyAnswerAdvisor";
+	}
+
+	@Override
+	public int getOrder() {
+		return Ordered.LOWEST_PRECEDENCE - 1000;
+	}
+}
+----
+
+=== 累积 Token 使用情况
+
+递归 Advisor 多次调用模型，但它返回的响应来自上一轮。
+要报告所有回合的使用情况，请使用 `UsageAccumulator` 收集它，如示例所示：
+
+* 为`adviseCall(...)`的每次调用创建一个`UsageAccumulator`。
+对于流式输出，在`Flux.defer(...)`内部创建它，这样每个订阅都有自己的。
+* 用 `addRoundResponse(...)` 添加每轮的响应。
+* 从 `applyAccumulatedUsage(...)` 返回最后一个响应以及应用的总使用量。
+
+`UsageAccumulator` 使用 `org.springframework.ai.support` 封装中的 `UsageCalculator`（`accumulateResponseUsage` 和 `withUsage`）。
+请参阅 xref:chatclient/response-metadata.adoc#_cumulative_usage_across_multi_step_flows[多步骤流的累积使用量]。
+
+== 内置递归 Advisor
+
+[[toolcallingadvisor]]
+=== `ToolCallingAdvisor`
+
+`ToolCallingAdvisor` 运行工具调用循环。
+`ChatClient` 在每次调用时都会注册它，除非它被禁用或链已经有一个 `ToolAdvisor`。
+
+* 它调用链的其余部分，执行模型请求的工具，并使用结果再次调用链的其余部分，直到 `ToolExecutionEligibilityChecker` 发现不再有工具调用。
+* 当工具被标记为直接返回其结果时，它会结束循环并返回工具结果，而不将其发送到模型。
+* 它支持 `call()` 和 `stream()`。
+* 它累计所有回合的 Token 使用情况。
+* 它实现了 `ToolAdvisor` 标记接口，因此您注册的子类将替换默认的子类。
+
+要自行配置，请注册您自己的实例：
+
+[source,java]
+----
+var toolCallingAdvisor = ToolCallingAdvisor.builder()
+	.toolCallingManager(toolCallingManager)
+	.build();
+
+var chatClient = ChatClient.builder(chatModel)
+	.defaultAdvisors(toolCallingAdvisor)
+	.build();
+----
+
+有关其选项和扩展点，请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]；有关概念，请参阅 xref:tools/loop.adoc[工具调用 Loop]；有关子类，请参阅 xref:tools/tool-search.adoc[Tool Search]。
+
+[[structured-output-validation-advisor]]
+=== `StructuredOutputValidationAdvisor`
+
+`StructuredOutputValidationAdvisor` 根据 JSON 模式验证答案，并在不匹配时再次询问。
+
+* 它从类型（使用 `outputType(...)`）派生模式，或者采用模式（使用 `outputJsonSchema(...)`）。
+这两个选项相互排斥。
+* 当答案不匹配时，它将验证错误添加到用户消息中，并再次调用链的其余部分。
+* `maxRepeatAttempts(...)` 设置第一次调用后再次询问的次数，默认为 3，因此模型最多被调用四次。
+* 它不会验证模型请求工具的回合，而是将其返回给工具调用 Advisor。
+* 当答案是 xref:resilience/guardrails.adoc#_refusals[guardrail refusal] 时，或者当提供商的安全过滤器停止答案时，它会停止而不再次询问。
+* 它累积所有尝试的 Token 使用情况。
+* 它仅支持 `call()`：对于 `stream()`，它会因 `UnsupportedOperationException` 而失败。
+
+其默认顺序 `LOWEST_PRECEDENCE - 2000` 将其放置在模型调用旁边，以便重试仅重复模型调用。
+
+[source,java]
+----
+var validationAdvisor = StructuredOutputValidationAdvisor.builder()
+	.outputType(ActorFilms.class)
+	.maxRepeatAttempts(3)
+	.build();
+
+var chatClient = ChatClient.builder(chatModel)
+	.defaultAdvisors(validationAdvisor)
+	.build();
+----
+
+大多数应用程序本身不会注册它，而是通过一次 `entity(...)` 调用将其打开：
+
+[source,java]
+----
+ActorFilms actorFilms = chatClient.prompt()
+	.user("Generate the filmography for a random actor.")
+	.call()
+	.entity(ActorFilms.class, spec -> spec.validateSchema());
+----
+
+请参阅 xref:structured-output/validation.adoc[架构验证和自我更正]。

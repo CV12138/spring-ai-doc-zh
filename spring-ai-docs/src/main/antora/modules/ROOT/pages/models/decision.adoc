@@ -1,0 +1,393 @@
+[[decision-models]]
+= 决策模型
+:page-aliases: api/decision.adoc
+
+应用程序中的许多决策都有一小部分已知的可能结果：是或否、几个类别之一或等级。
+您可以询问聊天模型，但它会以自由文本回答，您必须自己将该文本转换为可靠的“是”或“否”。
+针对这些决策制定决策模型。
+您描述可能的结果，模型会选择一个结果并告诉您每个结果的可能性有多大。
+
+这使得决策模型非常适合分类，例如按主题对客户消息进行排序并将每条消息发送给正确的团队。
+它们还可以很好地充当护栏，例如，在提示词注入到达聊天模型之前阻止它，或者找到检索到的文档不支持的聊天答案。
+它们还帮助处理日常业务逻辑，例如了解客户是否报告了损坏的产品，或者客户的满意度如何。
+
+决策模型通常比您提出同样问题的聊天模型更快、更便宜。
+它报告每个结果的可能性，因此您的应用程序决定模型在对答案采取行动之前必须有多确定。
+
+决策模型仍然是机器学习模型，而不是规则引擎：它的答案不是确定性的，而且可能是错误的。
+对于每个决定，请考虑当答案错误时会发生什么。
+当错误代价高昂时，请让人检查答案或使用安全的默认值。
+
+== 快速入门
+
+选择 <<available-implementations, 可用实现 >> 之一并添加其 Spring Boot 启动器。
+尝试决策模型的最快方法是 Ollama。
+它在您的计算机上运行，​​不需要 API 密钥。
+安装 Ollama 0.40.4 或更高版本，启动它，并将 Spring AI Ollama 启动器添加到您的项目中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+然后拉取`d1-omni:600m`，Ollama集成的默认决策模型：
+
+[source,shellscript]
+----
+ollama pull d1-omni:600m
+----
+
+Spring AI 还可以在启动时为您拉取模型，使用 `spring.ai.ollama.init.pull-model-strategy=when_missing`。
+详情参见xref:integrations/models/ollama/decision.adoc#auto-pulling-models[自拉式]。
+
+启动程序创建一个 `DecisionModel` bean。
+注入它，然后问它问题：
+
+[source,java]
+----
+@Service
+class SupportTriage {
+
+    private final DecisionModel decisionModel;
+
+    SupportTriage(DecisionModel decisionModel) {
+        this.decisionModel = decisionModel;
+    }
+
+    void triage() {
+        DecisionResponse response = decisionModel.call(DecisionPrompt.builder()
+include::partial$decision/example-questions.adoc[indent=12]
+            .build());
+
+include::partial$decision/example-answers.adoc[indent=8]
+    }
+
+}
+----
+
+提示词询问三个有关客户消息的指定问题，每种问题一个。
+回复对每个问题都有一个答案。
+本页面的其余部分解释了每个部分，并且提供程序页面使用相同的示例。
+
+下图显示了整个示例：提示词及其输入和三个问题、模型报告每个可能结果的概率的答案以及代码从每个答案中读取的内容。
+概率以及代码对结果所做的操作都是示例。
+
+image::decision/decision-triage-example.svg["The support triage example: one input, three questions, one call of the decision model, three answers with their probabilities, and what the code reads from them",780,opts=inline]
+
+== 提问
+
+`DecisionPrompt` 保存输入、要询问的问题以及（可选）呼叫设置。
+
+image::decision/decision-request-classes.svg[The prompt, its input kinds and its question kinds, width=800, align="center"]
+
+当您只有一篇文本和一两个问题时，`call(String, Map)` 会更短，因为您不需要构建提示词：
+
+[source,java]
+----
+include::partial$decision/example-short-call.adoc[]
+----
+
+=== 问题
+
+问题分为三种，每个提供商都支持这三种问题。
+
+[cols="2,4,3"]
+|====
+| 问题 |它问什么 |回答
+
+| `YesNoQuestion`
+| 某件事是否属实。
+可选的 `whenYes` 和 `whenNo` 标准说明什么算作“是”，什么算作“否”。
+| `YesNoAnswer`，有可能。
+
+| `ChoiceQuestion`
+| 所提供的选项中的哪一个适合输入。
+每个选项都有一个名称和可选的描述。
+| `ChoiceAnswer`，具有选定的选项，以及当提供商报告它们时每个选项的概率。
+
+| `ScoreQuestion`
+| 有序尺度的哪个级别适合输入，例如 `unhappy`、`neutral`、`happy`。
+每个级别都有一个标签和可选的描述。
+| `ScoreAnswer`，具有预期级别，以及当提供商报告它们时每个级别的概率。
+|====
+
+`DecisionQuestion`和`DecisionAnswer`是密封接口。
+问题或答案上的 `switch` 可以涵盖所有类型，并且编译器会检查是否缺少任何类型。
+
+这些提示词可帮助您获得更可靠的答案：
+
+* 从您的代码接下来执行的操作中选择问题类型。
+当代码采用两条路径之一时，使用 `YesNoQuestion`；当代码采用多条路径之一时，使用 `ChoiceQuestion`；当代码需要级别（例如优先级）时，使用 `ScoreQuestion`。
+* 当一个名字可以通过多种方式阅读时添加描述。
+在示例中，`product` 选项本身可能意味着有关产品的任何问题，因此其描述表明它与客户收到的商品有关。
+`whenYes` 和 `whenNo` 标准对于是/否问题的作用相同。
+* 提出几个狭隘的问题，而不是一个宽泛的问题。
+提供者根据相同的输入回答呼叫的每个问题，因此第三个问题的成本远低于第三个呼叫的成本，并且每个答案都有自己的阈值。
+* 仅发送决策所需的内容。
+一条短消息或几个相关字段比整个客户记录或长对话给出更清晰的答案。
+* 在依赖真实的输入之前尝试你的问题，包括难以决定的输入。
+如果概率保持接近 `0.5`，或者分布在多个选项中，请更改措辞并重试。
+
+答案的返回顺序与问题的顺序相同。
+`Map.of(...)` 没有顺序，因此当顺序对您很重要时，请将问题一一添加到生成器，或使用 `LinkedHashMap`。
+
+=== 输入
+
+输入的内容就是问题的内容。
+`DecisionInput` 提供三种输入，`DecisionPrompt` 构建器针对每种输入都有一个方法。
+
+[cols="2,5"]
+|====
+| 输入 |用它来
+
+| `text(String)`
+| 纯文本，例如客户消息。
+对于带有图像的文本，请使用 `+content(MessagePart...)+`。
+它采用与聊天消息相同的内容部分，例如 `TextPart` 后跟 `MediaPart`。
+
+| `fields(Map)`
+| 由命名字段组成的输入，例如客户消息以及有关客户订单的数字。
+模型获取每个值及其名称，因此它知道每个值的含义。
+值可以是字符串、数字、布尔值、空值、映射和列表。
+顶级字段还可以保存内容部分，例如图像。
+使用 `LinkedHashMap` 保持字段有序。
+
+| `conversation(List<Message>)`
+| 对话，由与 `ChatModel` 相同的 `Message` 类型组成。
+用它来检查交流，例如，最后的助理答案是否正确。
+|====
+
+对于任何类型的输入，`call(DecisionInput, Map)` 的工作方式与 `call(String, Map)` 类似：
+
+[source,java]
+----
+Map<String, Object> customer = new LinkedHashMap<>();
+customer.put("message", "This is the third time my order arrives late.");
+customer.put("orders", 12);
+customer.put("late_deliveries", 3);
+
+DecisionResponse repeated = decisionModel.call(DecisionInput.fields(customer),
+        Map.of("repeated", YesNoQuestion.of("Does the customer say that the problem happened before?")));
+
+// expected: no, because the assistant talks about the delivery date, not about returns
+DecisionResponse answered = decisionModel.call(
+        DecisionInput.conversation(List.of(
+            new UserMessage("Can I return the headphones?"),
+            new AssistantMessage("Your order will arrive on Friday."))),
+        Map.of("answered", YesNoQuestion.of("Does the last assistant message answer the user's question?")));
+----
+
+并非每个提供商都支持每种输入或内容部分，例如图像。
+有关详细信息，请参阅提供商页面。
+
+=== 选项
+
+`DecisionOptions` 保存呼叫的设置，例如要使用的模型。
+在提示词上进行设置可更改一次通话的模型默认设置。
+例如，对于 Ollama，您可以在一次调用中使用更大的模型：
+
+[source,java]
+----
+DecisionPrompt prompt = DecisionPrompt.builder()
+    .text("Where is my order? I ordered it two weeks ago.")
+    .question("topic", ChoiceQuestion.of("What is the message about?",
+            "delivery", "product", "account", "other"))
+    .options(DecisionOptions.builder().model("d1-omni:2b").build())
+    .build();
+----
+
+选项是不可变的。
+`mutate()` 返回一个从其值开始的构建器，而 `combineWith(...)` 在一个构建器上设置另一个构建器设置的值。
+这就是模型将其默认设置与提示词的设置相结合的方式：提示词的设置仅更改其设置的内容，模型的默认设置适用于其余部分。
+每个提供程序都有自己的选项类，其中包含更多设置，如其页面上所述。
+
+== 阅读答案
+
+`DecisionResponse` 保存每个问题的一个答案，以及呼叫的元数据。
+
+image::decision/decision-response-classes.svg[The response, its metadata and its answer kinds, width=700, align="center"]
+
+通过问题名称及其类型的方法获取问题的答案：`getYesNo(name)`、`getChoice(name)` 或 `getScore(name)`。
+`getAnswer(name, Class)` 对于任何类型的答案都执行相同的操作。
+`hasAnswer(name)` 表明响应是否有问题的答案，包括拒绝。
+
+=== 是/否答案
+
+`YesNoAnswer` 的概率为“是”，就像 `getProbability()` 一样。
+当概率至少为 `0.5` 时，`isYes()` 回答“是”。
+使用 `isYes(double)`，您可以选择阈值：
+
+[source,java]
+----
+// open a repair ticket automatically only when the model is very sure
+boolean defect = response.getYesNo("defect").isYes(0.9);
+----
+
+=== 选择答案
+
+`ChoiceAnswer` 具有选定的选项，如 `getValue()`。
+当提供者报告它们时，它还具有每个选项的概率：
+
+* `getProbability()` 为所选选项；
+* `getProbability(option)` 为任何选项；
+* `getRankedOptions()` 代表所有选项，从可能性最大到可能性最小。
+
+如果所选选项的可能性仅比第二个选项大一点点，则消息不明确。
+在这种情况下，一个人可能会处理得更好。
+
+`ChoiceAnswer` 总是命名一个选项，即使它们都不适合。
+当“这些都不是”是真正的结果时，请在选项旁边以 `YesNoQuestion` 形式询问。
+
+=== 分数答案
+
+`ScoreAnswer` 有三种读取结果的方法：
+
+* `getNearestLevel()`：最可能水平的位置，从`0`开始。
+使用这一点来采取行动。
+如果两个水平的可能性相同，则返回更接近预期水平的水平。
+* `getValue()`：期望水平，即概率加权的平均水平。
+它是 `0` 和级别数减一之间的十进制数。
+例如，`1.5` 表示模型分为第二层和第三层。
+* `getRoundedLevel()`：预期水平，四舍五入到最接近的水平。
+
+当提供者报告它们时，`getProbabilities()` 也有每个级别的概率。
+如果没有它们，或者当它们都不大于零时，`getNearestLevel()` 返回与 `getRoundedLevel()` 相同的级别。
+
+预期水平可以是模型认为不太可能的水平：
+
+[source,java]
+----
+// probabilities 0.5, 0, 0.5 over the levels unhappy, neutral, happy
+ScoreAnswer satisfaction = response.getScore("satisfaction");
+satisfaction.getNearestLevel();  // 0, unhappy: as likely as happy and as close to 1.0, so the first one wins
+satisfaction.getValue();         // 1.0, the average level weighted by the probabilities
+satisfaction.getRoundedLevel();  // 1, neutral, which has no probability at all
+----
+
+=== 概率和置信度
+
+概率是模型为每个可能结果给出的值。
+他们不保证答案是正确的。
+您也无法跨模型或具有不同措辞的问题进行比较。
+通过在应用程序中的真实示例上测试模型来选择阈值，并在更改模型时再次测试它们。
+
+`ChoiceAnswer`和`ScoreAnswer`还有`getConfidence()`。
+这是提供者自己的估计，介于 `0` 和 `1` 之间，对整个答案的确定性有多大。
+当提供商未报告时为 `null`。
+
+=== 拒绝
+
+提供者可以拒绝回答一个问题，但仍然回答其他问题。
+该问题得到 `RefusalAnswer`，而 `response.isRefused(name)` 则返回 `true`。
+每种类型的方法（例如 `getYesNo(name)`）都会针对被拒绝的问题抛出 `IllegalStateException`。
+拒绝不会导致通话失败。
+
+=== 元数据
+
+`response.getMetadata()` 具有调用的 Token 用法。
+当提供商报告它们时，它还会有响应 ID 和回答的模型。
+
+== 可用实现 [[可用实现]]
+
+* xref:integrations/models/google-genai/decision.adoc[Google GenAI 决策模型]
+* xref:integrations/models/ollama/decision.adoc[Ollama 决策模型]
+* xref:integrations/models/openai/decision.adoc[OpenAI 决策模型]
+* xref:integrations/models/jinfer/decision.adoc[Quixotic AI 决策模型]，用于本地、JVM 内推理
+* xref:integrations/models/systemone.adoc[System One 决策模型]，适用于 TypeSafe、Laya、llmman 和 Ollama
+
+== 可观察性
+
+Spring AI 以与其他模型的调用相同的方式观察决策模型调用。
+它使用 `gen_ai.client.operation` 观测值和 `decision` 操作名称。
+请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
+
+== Spring AI 中的用法
+
+其他 Spring AI 功能也使用决策模型。
+
+* 在 xref:rag/index.adoc[RAG pipelines] 中，xref:rag/modules.adoc#_decisiondocumentreranker[`DecisionDocumentReranker`] 通过询问每个文档是否回答查询来对检索到的文档进行排序。
+xref:rag/modules.adoc#_decisiondocumentfilter[`DecisionDocumentFilter`] 在到达提示词之前检查它们是否有提示词注入、矛盾和相关性。
+* 在 xref:tools/tool-search.adoc[tool search] 中，xref:tools/tool-search.adoc#decision-tool-index[`DecisionToolIndex`] 选择可以处理请求的工具，或者报告没有工具可以处理请求。
+
+[[decision-extensions]]
+== 建立在决策模型的基础上
+
+.社区：Spring AI 决策扩展
+[TIP]
+====
+link:{decision-extensions-docs}/[Spring AI Decision Extensions] 是社区维护的基于 `DecisionModel` API 的构建块库。
+它仅依赖于 API，因此它可以与任何可用的实现一起使用。
+====
+
+[cols="2,5", options="header"]
+|===
+| 构建块|它的作用
+
+| link:{decision-extensions-docs}/judge/DecisionJudge/[`DecisionJudge`]
+| 一名模特兼评委由狭窄的标准组成，每个标准都有自己的门槛，所有这些都可以在一个电话中得到回答。
+link:{decision-extensions-docs}/judge/DecisionEvaluator/[`DecisionEvaluator`] 将其置于 xref:evaluation/evaluators.adoc[`Evaluator`] 接口后面。
+
+| link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[`DecisionSelfRefineAdvisor`]
+| Advisor 会判断每个聊天响应，如果达不到要求，则会再次调用模型并将缺陷作为反馈。
+
+| link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[`DecisionGuardrailAdvisor`]
+| Advisor 筛选用户消息和针对一组危险的回复，每个文本都有一个决策调用。
+
+| link:{decision-extensions-docs}/patterns/DecisionConfidenceGate/[`DecisionConfidenceGate`]、link:{decision-extensions-docs}/patterns/DecisionConsistency/[`DecisionConsistency`]、link:{decision-extensions-docs}/patterns/DecisionCompositeScore/[`DecisionCompositeScore`]
+| 根据答案采取行动的模式：是否采取行动、确认或升级、呼叫之间的答案差异有多大，以及几个分数的权衡。
+
+| link:{decision-extensions-docs}/chat/DecisionChatModel/[`DecisionChatModel`]
+| `ChatModel` 接口背后的决策模型，以便 `ChatClient.entity(...)` 返回类型化分类。
+该项目将其标记为实验性的。
+
+| link:{decision-extensions-docs}/testing/StubDecisionModel/[`StubDecisionModel`]
+| 脚本化决策模型，无需提供者即可测试法官和护栏。
+|===
+
+下面的 `ChatClient` 筛选用户消息，根据两个标准判断每个答案，当答案不合格时再次调用模型，并筛选回复：
+
+[source,java]
+----
+DecisionJudge judge = DecisionJudge.builder(decisionModel)
+    .score("helpfulness", ScoreQuestion.builder()
+            .text("How well does `assistant_answer` address `user_question`?")
+            .level("Terrible: irrelevant or off-topic")
+            .level("Mostly unhelpful: misses the main point")
+            .level("Mostly helpful: minor gaps")
+            .level("Excellent: fully and correctly addressed")
+            .build(), 2.0)
+    .yesNo("is_plausible", YesNoQuestion.builder()
+            .text("Are the values in `assistant_answer` physically plausible?")
+            .whenNo("Contains an impossible or absurd value")
+            .build(), 0.7)
+    .build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(
+            DecisionGuardrailAdvisor.input(decisionModel),
+            DecisionSelfRefineAdvisor.builder().judge(judge).maxRepeatAttempts(3).build(),
+            DecisionGuardrailAdvisor.output(decisionModel))
+    .build();
+----
+
+当至少一半的概率处于第三级别 (ZZT1​​ZZ) 或以上时，`helpfulness` 标准通过；当“是”的概率至少为 `0.7` 时，`is_plausible` 标准通过。
+有关设置和配置，请参阅 link:{decision-extensions-docs}/[项目文档]。

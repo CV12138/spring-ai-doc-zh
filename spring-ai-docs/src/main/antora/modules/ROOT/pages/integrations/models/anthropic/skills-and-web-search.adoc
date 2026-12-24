@@ -1,0 +1,379 @@
+= Anthropic 技能和网络搜索
+
+== 技能
+
+Anthropic 的 https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview[Skills API] 通过专门的、预打包的文档生成功能扩展了 Claude 的功能。
+技能使 Claude 能够创建实际的可下载文件——Excel 电子表格、PowerPoint 演示文稿、Word 文档和 PDF——而不仅仅是描述这些文档可能包含的内容。
+
+[NOTE]
+====
+*支持的模型*
+
+每个 Claude 模型均提供技能。
+
+*要求*
+
+* 技能需要代码执行能力（配置技能时由Spring AI自动启用）
+* 每个请求最多 8 个技能
+* 生成的文件可通过文件 API 下载 24 小时
+====
+
+=== 预建 Anthropic 技能
+
+Spring AI 通过 `AnthropicSkill` 枚举提供对 Anthropic 预构建技能的类型安全访问：
+
+[cols="2,3,4", stripes=even]
+|====
+| 技能|描述 |生成的文件类型
+
+| `XLSX`
+| Excel 电子表格的生成和操作
+| `.xlsx`（微软Excel）
+
+| `PPTX`
+| PowerPoint 演示文稿创建
+| `.pptx`（微软PowerPoint）
+
+| `DOCX`
+| Word文档生成
+| `.docx`（微软Word）
+
+| `PDF`
+| PDF文档创建
+| `.pdf`（便携式文档格式）
+|====
+
+=== 基本用法
+
+通过将技能添加到您的 `AnthropicChatOptions` 来启用技能：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Create an Excel spreadsheet with Q1 2025 sales data. " +
+        "Include columns for Month, Revenue, and Expenses with 3 rows of sample data.",
+        AnthropicChatOptions.builder()
+            .model(Model.CLAUDE_SONNET_4_6)
+            .maxTokens(4096)
+            .skill(AnthropicSkill.XLSX)
+            .build()
+    )
+);
+
+// Claude will generate an actual Excel file
+String responseText = response.getResult().getOutput().getText();
+System.out.println(responseText);
+// Output: "I've created an Excel spreadsheet with your Q1 2025 sales data..."
+----
+
+=== 多种技能
+
+您可以在单个请求中启用多项技能（最多 8 个）：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Create a sales report with both an Excel file containing the raw data " +
+        "and a PowerPoint presentation summarizing the key findings.",
+        AnthropicChatOptions.builder()
+            .model(Model.CLAUDE_SONNET_4_6)
+            .maxTokens(8192)
+            .skill(AnthropicSkill.XLSX)
+            .skill(AnthropicSkill.PPTX)
+            .build()
+    )
+);
+----
+
+=== 使用 AnthropicSkillContainer 进行高级配置
+
+为了更好地控制技能类型和版本，可以直接使用 `AnthropicSkillContainer`：
+
+[source,java]
+----
+AnthropicSkillContainer container = AnthropicSkillContainer.builder()
+    .skill(AnthropicSkill.XLSX)
+    .skill(AnthropicSkill.PPTX, "20251013") // Specific version
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate the quarterly report",
+        AnthropicChatOptions.builder()
+            .model(Model.CLAUDE_SONNET_4_6)
+            .maxTokens(4096)
+            .skillContainer(container)
+            .build()
+    )
+);
+----
+
+=== 下载生成的文件
+
+当 Claude 使用技能生成文件时，响应包含可用于通过文件 API 下载实际文件的文件 ID。
+Spring AI 提供 `AnthropicSkillsResponseHelper` 实用程序类，用于提取文件 ID 和下载文件。
+
+==== 提取文件 ID
+
+[source,java]
+----
+import org.springframework.ai.anthropic.AnthropicSkillsResponseHelper;
+
+ChatResponse response = chatModel.call(prompt);
+
+// Extract all file IDs from the response
+List<String> fileIds = AnthropicSkillsResponseHelper.extractFileIds(response);
+
+for (String fileId : fileIds) {
+    System.out.println("Generated file ID: " + fileId);
+}
+----
+
+==== 下载所有文件
+
+`AnthropicSkillsResponseHelper` 提供了一种便捷的方法来一次下载所有生成的文件。
+它需要聊天模型的 `AnthropicClient`，`AnthropicChatModel.getAnthropicClient()` 返回：
+
+[source,java]
+----
+import com.anthropic.client.AnthropicClient;
+
+AnthropicClient anthropicClient = chatModel.getAnthropicClient(); // chatModel is the AnthropicChatModel
+
+// Download all files to a target directory
+Path targetDir = Path.of("generated-files");
+Files.createDirectories(targetDir);
+
+List<Path> savedFiles = AnthropicSkillsResponseHelper.downloadAllFiles(
+        response, anthropicClient, targetDir);
+
+for (Path file : savedFiles) {
+    System.out.println("Downloaded: " + file.getFileName() +
+                       " (" + Files.size(file) + " bytes)");
+}
+----
+
+==== 提取容器ID
+
+对于与 Skills 的多轮对话，您可以提取容器 ID 以供重用：
+
+[source,java]
+----
+String containerId = AnthropicSkillsResponseHelper.extractContainerId(response);
+
+if (containerId != null) {
+    System.out.println("Container ID for reuse: " + containerId);
+}
+----
+
+=== 完整示例
+
+下面是一个完整的示例，显示了文件下载中的技能用法：
+
+[source,java]
+----
+@Service
+public class DocumentGenerationService {
+
+    private final AnthropicChatModel chatModel;
+
+    public DocumentGenerationService(AnthropicChatModel chatModel) {
+        this.chatModel = chatModel;
+    }
+
+    public Path generateSalesReport(String quarter, Path outputDir) throws IOException {
+        // Generate Excel report using Skills
+        ChatResponse response = chatModel.call(
+            new Prompt(
+                "Create an Excel spreadsheet with " + quarter + " sales data. " +
+                "Include Month, Revenue, Expenses, and Profit columns.",
+                AnthropicChatOptions.builder()
+                    .model(Model.CLAUDE_SONNET_4_6)
+                    .maxTokens(4096)
+                    .skill(AnthropicSkill.XLSX)
+                    .build()
+            )
+        );
+
+        // Extract file IDs from the response
+        List<String> fileIds = AnthropicSkillsResponseHelper.extractFileIds(response);
+
+        if (fileIds.isEmpty()) {
+            throw new RuntimeException("No file was generated");
+        }
+
+        // Download all generated files
+        List<Path> savedFiles = AnthropicSkillsResponseHelper.downloadAllFiles(
+                response, chatModel.getAnthropicClient(), outputDir);
+
+        return savedFiles.get(0);
+    }
+}
+----
+
+=== 最佳实践
+
+1. **使用适当的模型**：技能最适合 Claude Sonnet 4 及更高版本的模型。
+确保您使用的是受支持的模型。
+
+2. **设置足够的最大值 Token**：文档生成可能需要大量的 Token。
+对于复杂文档，请使用 `maxTokens(4096)` 或更高版本。
+
+3. **在提示词中具体化**：提供有关文档结构、内容和格式的清晰、详细的说明。
+
+4. **及时处理文件下载**：生成的文件将在 24 小时后过期。
+生成后立即下载文件。
+
+5. **检查文件 ID**：在尝试下载之前始终验证文件 ID 是否已返回。
+某些提示词可能会导致文本响应而不生成文件。
+
+6. **使用防御性错误处理**：将文件操作包装在 try-catch 块中，以优雅地处理网络问题或过期文件。
+
+[source,java]
+----
+List<String> fileIds = AnthropicSkillsResponseHelper.extractFileIds(response);
+
+if (fileIds.isEmpty()) {
+    // Claude may have responded with text instead of generating a file
+    String text = response.getResult().getOutput().getText();
+    log.warn("No files generated. Response: {}", text);
+    return;
+}
+
+try {
+    List<Path> files = AnthropicSkillsResponseHelper.downloadAllFiles(
+            response, chatModel.getAnthropicClient(), targetDir);
+    // Process files...
+} catch (IOException e) {
+    log.error("Failed to download file: {}", e.getMessage());
+}
+----
+
+=== 适合任何模特的技能
+
+此页面上的技能在 Anthropic 的环境中运行，并且仅适用于 Anthropic 模型。
+
+.社区：Spring AI 代理实用程序
+[TIP]
+====
+xref:agents/agent-utils.adoc#_agent_skills[Spring AI Agent Utils] 在您的应用程序中运行代理技能：技能是包含 `SKILL.md` 文件的目录，它适用于支持工具调用的任何模型。
+====
+
+== 网页搜索
+
+Anthropic 的 https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/web-search[Web Search] 工具允许 Claude 在对话期间搜索网络，并使用结果生成引用的响应。
+
+[NOTE]
+====
+* 网络搜索是内置的服务器端工具 - 不需要外部工具回调
+* 网络搜索结果自动包含带有 URL 的引用
+* 您可以在同一请求中将网络搜索与其他工具（函数调用、代码执行、技能）结合起来
+====
+
+=== 基本用法
+
+通过将 `AnthropicWebSearchTool` 添加到您的聊天选项来启用网络搜索：
+
+[source,java]
+----
+var webSearch = AnthropicWebSearchTool.builder().build();
+
+ChatResponse response = chatModel.call(
+    new Prompt("What is the latest released version of Spring AI?",
+        AnthropicChatOptions.builder()
+            .webSearchTool(webSearch)
+            .build()));
+
+String answer = response.getResult().getOutput().getText();
+----
+
+=== 配置选项
+
+[cols="3,5,1", stripes=even]
+|====
+| 选项 |描述 |默认
+
+| 最大使用次数 |每个请求可以执行的最大 Web 搜索数量 Claude | -
+| 允许的域名 |将搜索结果仅限于这些域 | -
+| 封锁域名 |从搜索结果中排除这些域 | -
+| 用户位置 |用于本地化结果的大致用户位置（城市、国家、地区、时区）| -
+|====
+
+=== 域名过滤
+
+从搜索结果中限制或排除特定域：
+
+[source,java]
+----
+var webSearch = AnthropicWebSearchTool.builder()
+    .allowedDomains(List.of("docs.spring.io", "github.com"))
+    .blockedDomains(List.of("example.com"))
+    .maxUses(5)
+    .build();
+----
+
+=== 用户位置
+
+提供大致位置以本地化搜索结果：
+
+[source,java]
+----
+var webSearch = AnthropicWebSearchTool.builder()
+    .userLocation("San Francisco", "US", "California", "America/Los_Angeles")
+    .build();
+----
+
+=== 访问网络搜索结果
+
+网络搜索结果和引文可在回复元数据中找到：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt("What happened in tech news today?",
+        AnthropicChatOptions.builder()
+            .webSearchTool(AnthropicWebSearchTool.builder().build())
+            .build()));
+
+// Get web search results
+@SuppressWarnings("unchecked")
+List<AnthropicWebSearchResult> results =
+    (List<AnthropicWebSearchResult>) response.getMetadata().get("web-search-results");
+
+if (results != null) {
+    for (AnthropicWebSearchResult result : results) {
+        System.out.println("Title: " + result.title());
+        System.out.println("URL: " + result.url());
+        System.out.println("Page age: " + result.pageAge());
+    }
+}
+
+// Get web search citations
+@SuppressWarnings("unchecked")
+List<Citation> citations =
+    (List<Citation>) response.getMetadata().get("citations");
+
+if (citations != null) {
+    for (Citation citation : citations) {
+        if (citation.getType() == Citation.LocationType.WEB_SEARCH_RESULT_LOCATION) {
+            System.out.println("Source: " + citation.getUrl());
+            System.out.println("Title: " + citation.getDocumentTitle());
+            System.out.println("Cited text: " + citation.getCitedText());
+        }
+    }
+}
+----
+
+=== Spring Boot 配置
+
+通过 `application.properties` 或 `application.yml` 配置网络搜索：
+
+[source,properties]
+----
+spring.ai.anthropic.chat.web-search-tool.max-uses=5
+spring.ai.anthropic.chat.web-search-tool.allowed-domains=docs.spring.io,github.com
+spring.ai.anthropic.chat.web-search-tool.user-location.city=San Francisco
+spring.ai.anthropic.chat.web-search-tool.user-location.country=US
+----

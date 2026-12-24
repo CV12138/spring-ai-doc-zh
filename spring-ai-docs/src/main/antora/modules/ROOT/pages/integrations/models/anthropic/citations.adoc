@@ -1,0 +1,327 @@
+= Anthropic 引文
+
+Anthropic 的 https://docs.anthropic.com/en/docs/build-with-claude/citations[Citations API] 允许 Claude 在生成响应时引用所提供文档的特定部分。
+当提示词中包含引文文档时，Claude 可以引用源材料，并且引文元数据（字符范围、页码或内容块）将在响应元数据中返回。
+
+引用有助于改进：
+
+* **准确性验证**：用户可以根据源材料验证 Claude 的响应
+* **透明度**：准确查看文件的哪些部分告知了响应
+* **合规性**：满足受监管行业的来源归属要求
+* **信任**：通过显示信息的来源来建立信心
+
+[NOTE]
+====
+*支持的模型*
+
+所有活跃的 Claude 模型都支持引用。
+
+*文件类型*
+
+支持三种类型的引文文档：
+
+* **纯文本**：带有字符级引用的文本内容
+* **PDF**：带有页面级引用的 PDF 文档
+* **自定义内容**：具有块级引用的用户定义的内容块
+====
+
+== 创建引文文档
+
+使用 `AnthropicCitationDocument` 构建器创建可引用的文档：
+
+=== 纯文本文档
+
+[source,java]
+----
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .plainText("The Eiffel Tower was completed in 1889 in Paris, France. " +
+               "It stands 330 meters tall and was designed by Gustave Eiffel.")
+    .title("Eiffel Tower Facts")
+    .citationsEnabled(true)
+    .build();
+----
+
+=== PDF文档
+
+[source,java]
+----
+// From file path
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .pdfFile("path/to/document.pdf")
+    .title("Technical Specification")
+    .citationsEnabled(true)
+    .build();
+
+// From byte array
+byte[] pdfBytes = loadPdfBytes();
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .pdf(pdfBytes)
+    .title("Product Manual")
+    .citationsEnabled(true)
+    .build();
+----
+
+=== 自定义内容块
+
+对于细粒度的引文控制，请使用自定义内容块：
+
+[source,java]
+----
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .customContent(
+        "The Great Wall of China is approximately 21,196 kilometers long.",
+        "It was built over many centuries, starting in the 7th century BC.",
+        "The wall was constructed to protect Chinese states from invasions."
+    )
+    .title("Great Wall Facts")
+    .citationsEnabled(true)
+    .build();
+----
+
+== 在请求中使用引用
+
+在您的聊天选项中包含引用文档：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "When was the Eiffel Tower built and how tall is it?",
+        AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .maxTokens(1024)
+            .citationDocuments(document)
+            .build()
+    )
+);
+----
+
+=== 多个文档
+
+您可以提供多个文档供Claude参考：
+
+[source,java]
+----
+AnthropicCitationDocument parisDoc = AnthropicCitationDocument.builder()
+    .plainText("Paris is the capital city of France with a population of 2.1 million.")
+    .title("Paris Information")
+    .citationsEnabled(true)
+    .build();
+
+AnthropicCitationDocument eiffelDoc = AnthropicCitationDocument.builder()
+    .plainText("The Eiffel Tower was designed by Gustave Eiffel for the 1889 World's Fair.")
+    .title("Eiffel Tower History")
+    .citationsEnabled(true)
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "What is the capital of France and who designed the Eiffel Tower?",
+        AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .citationDocuments(parisDoc, eiffelDoc)
+            .build()
+    )
+);
+----
+
+== 缓存引文文档
+
+引文文档作为第一条用户消息的一部分发送，并且通常很大且在请求之间相同，这使得它们自然适合 xref:integrations/models/anthropic/prompt-caching.adoc[提示词缓存]。
+当 `NONE` 或 `TOOLS_ONLY` 以外的缓存策略处于活动状态时，缓存断点将放置在最后一个引文文档块上。
+断点覆盖请求中的所有文档，Anthropic 在发送相同文档的后续请求中从缓存中读取它们。
+
+[source,java]
+----
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .pdf(pdfBytes)
+    .title("Annual Report")
+    .citationsEnabled(true)
+    .build();
+
+AnthropicChatOptions options = AnthropicChatOptions.builder()
+    .citationDocuments(document)
+    .cacheOptions(AnthropicCacheOptions.builder()
+        .strategy(AnthropicCacheStrategy.SYSTEM_ONLY)
+        .build())
+    .build();
+----
+
+文档断点使用 `MessageType.SYSTEM` TTL 并消耗每个请求允许的四个缓存断点之一。
+`TOOLS_ONLY` 不缓存文档，因为文档块上的断点也会缓存其之前的系统提示词。
+
+在多轮对话中，文档仅附加到第一条用户消息，因此随着对话的增长，缓存的前缀保持稳定。
+
+== 访问引文
+
+引用在响应元数据中返回：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(prompt);
+
+// Get citations from metadata
+@SuppressWarnings("unchecked")
+List<Citation> citations = (List<Citation>) response.getMetadata().get("citations");
+
+// Optional: Get citation count directly from metadata
+Integer citationCount = (Integer) response.getMetadata().get("citationCount");
+System.out.println("Total citations: " + citationCount);
+
+// Process each citation
+for (Citation citation : citations) {
+    System.out.println("Document: " + citation.getDocumentTitle());
+    System.out.println("Location: " + citation.getLocationDescription());
+    System.out.println("Cited text: " + citation.getCitedText());
+    System.out.println("Document index: " + citation.getDocumentIndex());
+    System.out.println();
+}
+----
+
+== 引文类型
+
+根据文档类型，引文包含不同的位置信息：
+
+=== 字符位置（纯文本）
+
+对于纯文本文档，引文包括字符索引：
+
+[source,java]
+----
+Citation citation = citations.get(0);
+if (citation.getType() == Citation.LocationType.CHAR_LOCATION) {
+    int start = citation.getStartCharIndex();
+    int end = citation.getEndCharIndex();
+    String text = citation.getCitedText();
+    System.out.println("Characters " + start + "-" + end + ": " + text);
+}
+----
+
+=== 页面位置 (PDF)
+
+对于 PDF 文档，引文包括页码：
+
+[source,java]
+----
+Citation citation = citations.get(0);
+if (citation.getType() == Citation.LocationType.PAGE_LOCATION) {
+    int startPage = citation.getStartPageNumber();
+    int endPage = citation.getEndPageNumber();
+    System.out.println("Pages " + startPage + "-" + endPage);
+}
+----
+
+=== 内容块位置（自定义内容）
+
+对于自定义内容，引用引用特定内容块：
+
+[source,java]
+----
+Citation citation = citations.get(0);
+if (citation.getType() == Citation.LocationType.CONTENT_BLOCK_LOCATION) {
+    int startBlock = citation.getStartBlockIndex();
+    int endBlock = citation.getEndBlockIndex();
+    System.out.println("Content blocks " + startBlock + "-" + endBlock);
+}
+----
+
+== 完整示例
+
+这是演示引用用法的完整示例：
+
+[source,java]
+----
+// Create a citation document
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .plainText("Spring AI is an application framework for AI engineering. " +
+               "It provides a Spring-friendly API for developing AI applications. " +
+               "The framework includes abstractions for chat models, embedding models, " +
+               "and vector databases.")
+    .title("Spring AI Overview")
+    .citationsEnabled(true)
+    .build();
+
+// Call the model with the document
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "What is Spring AI?",
+        AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .maxTokens(1024)
+            .citationDocuments(document)
+            .build()
+    )
+);
+
+// Display the response
+System.out.println("Response: " + response.getResult().getOutput().getText());
+System.out.println("\nCitations:");
+
+// Process citations
+List<Citation> citations = (List<Citation>) response.getMetadata().get("citations");
+
+if (citations != null && !citations.isEmpty()) {
+    for (int i = 0; i < citations.size(); i++) {
+        Citation citation = citations.get(i);
+        System.out.println("\n[" + (i + 1) + "] " + citation.getDocumentTitle());
+        System.out.println("    Location: " + citation.getLocationDescription());
+        System.out.println("    Text: " + citation.getCitedText());
+    }
+} else {
+    System.out.println("No citations were provided in the response.");
+}
+----
+
+== 最佳实践
+
+1. **使用描述性标题**：为引文文档提供有意义的标题，以帮助用户识别引文中的来源。
+2. **检查空引用**：并非所有回复都会包含引用，因此在访问引用元数据之前始终验证引用是否存在。
+3. **考虑文档大小**：较大的文档提供更多上下文，但消耗更多输入 Token，并可能影响响应时间。
+4. **利用多个文档**：回答跨越多个来源的问题时，在单个请求中提供所有相关文档，而不是进行多次调用。
+5. **使用适当的文档类型**：为简单内容选择纯文本，为现有文档选择 PDF，在需要对引文粒度进行细粒度控制时选择自定义内容块。
+
+== 引文文档选项
+
+=== 上下文字段
+
+可以选择提供有关不会被引用但可以指导 Claude 理解的文档的上下文：
+
+[source,java]
+----
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .plainText("...")
+    .title("Legal Contract")
+    .context("This is a merger agreement dated January 2024 between Company A and Company B")
+    .build();
+----
+
+=== 控制引用
+
+默认情况下，所有文档的引用均被禁用（选择加入行为）。
+要启用引用，请显式设置 `citationsEnabled(true)`：
+
+[source,java]
+----
+AnthropicCitationDocument document = AnthropicCitationDocument.builder()
+    .plainText("The Eiffel Tower was completed in 1889...")
+    .title("Historical Facts")
+    .citationsEnabled(true)  // Explicitly enable citations for this document
+    .build();
+----
+
+您还可以提供不带引用的文档作为背景上下文：
+
+[source,java]
+----
+AnthropicCitationDocument backgroundDoc = AnthropicCitationDocument.builder()
+    .plainText("Background information about the industry...")
+    .title("Context Document")
+    // citationsEnabled defaults to false - Claude will use this but not cite it
+    .build();
+----
+
+[NOTE]
+====
+Anthropic 要求请求中所有文档的引文设置保持一致。
+您不能在同一请求中混合启用引用的文档和禁用引用的文档。
+====

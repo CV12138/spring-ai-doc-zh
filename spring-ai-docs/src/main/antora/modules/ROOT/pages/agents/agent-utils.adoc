@@ -1,0 +1,252 @@
+[[agent-utils]]
+= Spring AI 代理实用程序
+:community-project: Spring AI Agent Utils
+:community-docs: {agent-utils-docs}/
+:community-issues: https://github.com/spring-ai-community/spring-ai-agent-utils/issues
+
+include::partial$community-note.adoc[]
+
+link:{agent-utils-docs}/[Spring AI Agent Utils] 是一个现成工具库，Advisor 则用于使用 Spring AI 构建代理。
+它将 Claude Code 等编码代理的功能引入到 Java 应用程序中：
+
+* 文件、代码搜索、shell 和 Web 工具以及让模型计划和跟踪其工作的任务列表。
+* <<_agent_skills,代理技能>>：模型仅在任务需要时加载的指令、脚本和参考文件。
+* <<_questions_to_the_user,向用户提出的问题>>，模型在工作时提出的问题。
+* <<_long_term_memory,长期记忆>>，保留对话中的事实并在后台巩固它们。
+* 沙盒执行和循环控制：停止正在运行的代理并观察每个工具调用。
+
+<<_a_minimal_coding_agent,A 最小编码代理>> 将它们放在几行中。
+
+Spring AI 提供代理的构建块，如 xref:agents/index.adoc[Agents] 中所述。
+Agent Utils 建立在它们之上：它的工具是普通的 Spring AI 工具，它的 Advisor 是普通的 `ChatClient` Advisor。
+Agent Utils 是使用 `ChatClient` 构建和测试的。
+
+== 添加依赖项
+
+导入物料清单，然后添加您需要的模块。
+将 `spring-ai-agent-utils.version` 设置为支持您的 Spring AI 版本的 Agent Utils 版本，如其 link:{agent-utils-docs}/[文档] 中所列：
+
+[source,xml]
+----
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-agent-utils-bom</artifactId>
+            <version>${spring-ai-agent-utils.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>org.springaicommunity</groupId>
+        <artifactId>spring-ai-agent-utils</artifactId>
+    </dependency>
+</dependencies>
+----
+
+[cols="2,3", options="header"]
+|===
+| 模块|内容
+
+| `spring-ai-agent-utils`
+| 工具、Advisor、代理技能和长期记忆。
+
+| `spring-ai-agent-utils-docker-cli`
+| 在 Docker 容器内运行 shell 命令的执行后端。
+|===
+
+每个 Agent Utils 版本都是针对特定的 Spring AI 版本构建的。
+
+== 它提供什么
+
+[cols="2,3,3", options="header"]
+|===
+| 能力|课程 |用它来
+
+| 文件和代码搜索
+| link:{agent-utils-docs}/tools/FileSystemTools/[`FileSystemTools`]、link:{agent-utils-docs}/tools/GrepTool/[`GrepTool`]、link:{agent-utils-docs}/tools/GlobTool/[`GlobTool`]
+| 让模型读取、写入和编辑文件，并查找文件和文本。
+
+| 壳牌
+| link:{agent-utils-docs}/tools/ShellTools/[`ShellTools`]
+| 让模型也在后台运行命令。
+
+| 网络
+| link:{agent-utils-docs}/tools/SmartWebFetchTool/[`SmartWebFetchTool`]、link:{agent-utils-docs}/tools/BraveWebSearchTool/[`BraveWebSearchTool`]
+| 获取并总结网页，并使用 Brave Search API 搜索网络。
+
+| 环境背景
+| link:{agent-utils-docs}/tools/AgentEnvironment/[`AgentEnvironment`]
+| 将项目的环境和Git状态信息添加到系统提示词中。
+
+| 向用户提问
+| link:{agent-utils-docs}/tools/AskUserQuestionTool/[`AskUserQuestionTool`]
+| 让模型在运行时向用户询问多项选择题。
+
+| 任务清单
+| link:{agent-utils-docs}/tools/TodoWriteTool/[`TodoWriteTool`]
+| 让模型将任务计划为步骤列表并跟踪其进度。
+
+| 代理技巧
+| link:{agent-utils-docs}/tools/SkillsTool/[`SkillsTool`]
+| 提供模型指令、脚本和参考文件，仅在任务需要时才加载它们。
+
+| 长期记忆
+| link:{agent-utils-docs}/tools/AutoMemoryTools/[`AutoMemoryTools`]、link:{agent-utils-docs}/tools/AutoMemoryToolsAdvisor/[`AutoMemoryToolsAdvisor`]、link:{agent-utils-docs}/tools/AutoDreamService/[`AutoDreamService`]、link:{agent-utils-docs}/tools/AutoDreamAdvisor/[`AutoDreamAdvisor`]
+| 在对话中保留事实，并在后台巩固它们。
+
+| 沙盒执行
+| link:{agent-utils-docs}/tools/WorkspaceAndExecSPI/[`Workspace`、`ExecBackend`]、link:{agent-utils-docs}/tools/DockerCliExecBackend/[`DockerCliExecBackend`]
+| 将文件工具限制在一个目录中，并在容器中运行 shell 命令。
+
+| 循环控制
+| link:{agent-utils-docs}/tools/InterruptAdvisor/[`InterruptAdvisor`]、link:{agent-utils-docs}/tools/ToolCallListener/[`ToolCallListener`]
+| 停止正在运行的代理，并观察每个工具调用。
+|===
+
+== 最小编码剂
+
+以下代理可以搜索、读取和更改一个项目的文件、运行命令并保留任务列表。
+它是用 `ChatClient` 或 xref:agents/graph.adoc#model-graph-agent[`ModelGraphAgent`] 构建的，使用相同的工具：
+
+[tabs]
+======
+ChatClient::
++
+[source,java]
+----
+@Bean
+ChatClient codingAgent(ChatClient.Builder chatClientBuilder) {
+    Path project = Path.of("/workspace/project");
+    Workspace workspace = Workspace.local(project);
+
+    return chatClientBuilder
+        .defaultSystem("You are a coding assistant for the project in " + project + ".")
+        .defaultTools(
+            FileSystemTools.builder().workspace(workspace).build(),
+            GrepTool.builder().workspace(workspace).build(),
+            GlobTool.builder().workspace(workspace).build(),
+            ShellTools.builder().workingDirectory(project).build(),
+            TodoWriteTool.builder().build())
+        .build();
+}
+----
+
+模型图代理::
++
+[source,java]
+----
+@Bean
+Agent<String, String> codingAgent(ChatModel chatModel) {
+    Path project = Path.of("/workspace/project");
+    Workspace workspace = Workspace.local(project);
+
+    return ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
+        .instructions("You are a coding assistant for the project in " + project + ".")
+        .tools(
+            FileSystemTools.builder().workspace(workspace).build(),
+            GrepTool.builder().workspace(workspace).build(),
+            GlobTool.builder().workspace(workspace).build(),
+            ShellTools.builder().workingDirectory(project).build(),
+            TodoWriteTool.builder().build())
+        .build();
+}
+----
+======
+
+`Workspace` 将文件和搜索工具限制在项目目录中。
+`ShellTools` 的工作目录仅设置命令开始的位置，并且不会阻止命令到达其他文件。
+
+WARNING: Shell 和文件工具让模型在运行应用程序的机器上运行。
+在具有 link:{agent-utils-docs}/tools/DockerCliExecBackend/[`DockerCliExecBackend`] 的容器中运行命令，并考虑使用 xref:tools/confirmation.adoc[Tool 调用确认 ] 作为人们应该批准其效果的工具。
+`ModelGraphAgent` 尚不接受工具调用确认：它会在不询问的情况下运行标记为 `requiresConfirmation` 的工具。
+
+要跨请求保持对话，请将 xref:memory/session/index.adoc[会话记忆] 添加到 `ChatClient`，或将 xref:agents/foundations.adoc#built-in-features[`SessionFeature`] 添加到代理。
+link:https://github.com/spring-ai-community/spring-ai-agent-utils/tree/main/examples/code-agent-demo[code 代理 demo] 是一个包含所有工具的完整编码助手。
+
+== 代理技巧
+
+https://agentskills.io[Agent 技能] 是一种开放格式，用于打包指令、脚本和参考文件，代理在需要时加载这些文件。
+技能是一个包含 `SKILL.md` 文件的目录：YAML 前面的内容中包含名称和描述，后面是说明。
+It can also contain scripts and reference files.
+该模型只能看到名称和描述，并在任务与其匹配时加载技能。
+在 Agent Utils 中，代理技能适用于任何模型，这与 Anthropic API] 的 xref:integrations/models/anthropic/skills-and-web-search.adoc[ 技能不同。
+
+[source,java]
+----
+ChatClient chatClient = chatClientBuilder
+    .defaultTools(SkillsTool.builder()
+        .addSkillsDirectory("skills")
+        .build())
+    .build();
+----
+
+`SkillsTool` 构建 `ToolCallback`：使用 `ModelGraphAgent`，将其传递给 `toolCallbacks(..)`。
+
+代理技能也可以从类路径和 JAR 依赖项加载，请参阅 link:{agent-utils-docs}/tools/SkillsTool/[SkillsTool]。
+
+== 长期记忆
+
+xref:memory/session/index.adoc[会话记忆]保留一个会话。
+`AutoMemoryTools` 将对话中的事实（例如用户的偏好或有关项目的决策）保存为目录中的文件。
+模型通过使用工具来创建、编辑和删除内存文件来决定要记住什么。
+
+`AutoMemoryToolsAdvisor` 将内存工具以及使用它们的说明添加到每个请求中：
+
+[source,java]
+----
+ChatClient chatClient = chatClientBuilder
+    .defaultAdvisors(AutoMemoryToolsAdvisor.builder()
+        .memoriesRootDirectory("/home/user/.agent/memories")
+        .build())
+    .build();
+----
+
+返回响应后，`AutoDreamService` 和 `AutoDreamAdvisor` 会在后台巩固内存。
+
+== 向用户提出的问题
+
+`AskUserQuestionTool` 让模型在工作时向用户询问多项选择问题，例如在进一步操作之前在两种方法之间进行选择。
+该应用程序显示问题并返回带有 `QuestionHandler` 的答案：
+
+[source,java]
+----
+AskUserQuestionTool askUserQuestionTool = AskUserQuestionTool.builder()
+    .questionHandler(questions -> askTheUser(questions))  // the answers, keyed by question
+    .build();
+
+ChatClient chatClient = chatClientBuilder
+    .defaultTools(askUserQuestionTool)
+    .build();
+----
+
+每个问题都有一个标题和选项，并且可以接受其中的几个。
+`CommandLineQuestionHandler` 在控制台上提出问题。
+请参阅 link:{agent-utils-docs}/tools/AskUserQuestionTool/[AskUserQuestionTool]。
+
+== 停止并观察循环
+
+xref:tools/loop.adoc[ 工具调用 `ChatClient` 的 Loop] 运行，直到模型产生最终答案。
+`InterruptAdvisor` 在循环中的每个模型请求之前检查信号，以便停止按钮、截止日期或预算可以结束它：
+
+[source,java]
+----
+AtomicBoolean interrupted = new AtomicBoolean();
+
+ChatClient chatClient = chatClientBuilder
+    .defaultAdvisors(InterruptAdvisor.builder().interruptSignal(interrupted::get).build())
+    .build();
+----
+
+设置信号后，呼叫以 `TurnInterruptedException` 结束。
+
+`ToolCallListener` 观察每个工具调用，例如写入审核日志或将进度流式传输到用户界面。
+它还决定是否向模型报告或重新抛出失败的工具调用。
+
+== 示例
+
+该项目的 link:https://github.com/spring-ai-community/spring-ai-agent-utils/tree/main/examples[examples] 包括编码代理、代理技能、长期记忆、任务列表和向用户提出的问题。

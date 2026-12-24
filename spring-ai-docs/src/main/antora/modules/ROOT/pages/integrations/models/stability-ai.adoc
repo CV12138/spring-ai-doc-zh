@@ -1,0 +1,139 @@
+= Stability AI 图像生成
+:page-aliases: api/image/stabilityai-image.adoc
+
+Spring AI 支持Stability AI 的 https://platform.stability.ai/docs/api-reference#tag/v1generation[文本到图像生成模型]。
+
+== 先决条件
+
+您将需要创建具有Stability AI 的 API 密钥才能访问其 AI 模型。
+按照他们的 https://platform.stability.ai/docs/getting-started/authentication[入门文档] 获取您的 API 密钥。
+
+Spring AI 项目定义了一个名为 `spring.ai.stabilityai.api-key` 的配置属性，您应将其设置为从 Stability AI 获取的 `API Key` 的值。
+
+您可以在 `application.properties` 文件中设置此配置属性：
+
+[source,properties]
+----
+spring.ai.stabilityai.api-key=<your-stabilityai-api-key>
+----
+
+为了增强处理 API 密钥等敏感信息时的安全性，您可以使用 Spring 表达式语言 (SpEL) 来引用自定义环境变量：
+
+[source,yaml]
+----
+# In application.yml
+spring:
+  ai:
+    stabilityai:
+      api-key: ${STABILITYAI_API_KEY}
+----
+
+[source,bash]
+----
+# In your environment or .env file
+export STABILITYAI_API_KEY=<your-stabilityai-api-key>
+----
+
+您还可以在应用程序代码中以编程方式设置此配置：
+
+[source,java]
+----
+// Retrieve API key from a secure source or environment variable
+String apiKey = System.getenv("STABILITYAI_API_KEY");
+----
+
+== 自动配置
+
+Spring AI 为Stability AI 图像生成客户端提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-stability-ai</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-stability-ai'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+
+=== 图像生成属性
+
+前缀 `spring.ai.stabilityai` 用作属性前缀，可让您连接到 Stability AI。
+
+[cols="3,5,1"]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.stabilityai.base-url | spring.AI.stabilityai.base-url |要连接的 URL |  https://api.stability.ai/v1
+| spring.AI.stabilityai.API-key | API 钥匙 |  -
+|====
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.image` 的顶级属性来配置启用和禁用图像自动配置。
+
+要启用， spring.AI.model.image=stabilityai （默认启用）
+
+要禁用， spring.AI.model.image=none （或任何与 stableai 不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.stabilityai.image` 是属性前缀，可让您配置 `ImageModel` 实现以实现Stability AI。
+
+[cols="2,5,1"]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.model.image |启用Stability AI 图像模型。  |稳定性ai
+| spring.AI.stabilityai.image.base-url |可选覆盖 spring.AI.OpenAI.base-url 以提供特定的 url |  `+https://api.stability.ai/v1+`
+| spring.AI.stabilityai.image.API-key |可选覆盖 spring.AI.OpenAI.API-key 以提供特定的 API-key |  -
+| spring.AI.stabilityai.image.n |要生成的图像数量。必须介于 1 和 10 之间。 1
+| spring.AI.stabilityai.image.model | spring.AI.stabilityai.image.model | Stability AI 中使用的发动机/模型。该模型作为路径参数在 URL 中传递。          | `stable-diffusion-v1-6`
+| spring.AI.stabilityai.image.width |要生成的图像的宽度（以像素为单位），增量可被 64 整除。适用于引擎特定的尺寸验证。 |第512章
+| spring.AI.stabilityai.image.height | spring.AI.stabilityai.image.height |要生成的图像的高度（以像素为单位），增量可被 64 整除。适用于引擎特定的尺寸验证。第512章
+| spring.AI.stabilityai.image.response-format | spring.AI.stabilityai.image.response-format |返回生成的图像的格式。必须是“application/JSON”或“image/png”。                         | -
+| spring.AI.stabilityai.image.cfg_scale | spring.AI.stabilityai.image.cfg_scale |扩散过程遵守提示词文本的严格程度。范围：0 到 35。 7
+| spring.AI.stabilityai.image.clip_guidance_preset | spring.AI.stabilityai.image.clip_guidance_preset传入样式预设以引导图像模型走向特定样式。此样式预设列表可能会发生变化。 | `NONE`
+| spring.AI.stabilityai.image.sampler | spring.AI.stabilityai.image.sampler |扩散过程使用哪个采样器。如果省略该值，将自动选择合适的采样器。 | -
+| spring.AI.stabilityai.image.seed |随机噪声种子（忽略此选项或使用 0 作为随机种子）。有效范围：0 到 4294967295。 0
+| spring.AI.stabilityai.image.steps | spring.AI.stabilityai.image.steps |要运行的扩散步骤数。有效范围：10 到 50。 30
+| spring.AI.stabilityai.image.style_preset | spring.AI.stabilityai.image.style_preset传入样式预设以引导图像模型走向特定样式。此样式预设列表可能会发生变化。 | -
+|====
+
+
+== 运行时选项 [[图像选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-stability-ai/src/main/java/org/springframework/ai/stabilityai/api/StabilityAiImageOptions.java[StabilityAiImageOptions.java] 提供模型配置，例如要使用的模型、样式、大小等。
+
+启动时，可以使用 `StabilityAiImageModel(StabilityAiApi stabilityAiApi, StabilityAiImageOptions options)` 构造函数配置默认选项。
+或者，使用前面描述的 `spring.ai.stabilityai.image.*` 属性。
+
+在运行时，您可以通过向 `ImagePrompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
+例如，要覆盖Stability AI 特定选项（例如质量和要创建的图像数量），请使用以下代码示例：
+
+[source,java]
+----
+ImageResponse response = stabilityaiImageModel.call(
+        new ImagePrompt("A light cream colored mini golden doodle",
+        StabilityAiImageOptions.builder()
+                .stylePreset("cinematic")
+                .n(4)
+                .height(1024)
+                .width(1024).build())
+
+);
+----
+
+TIP: 除了特定于模型的 https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-stability-ai/src/main/java/org/springframework/ai/stabilityai/api/StabilityAiImageOptions.java[StabilityAiImageOptions] 之外，您还可以使用使用 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageOptionsBuilder.java[ImageOptionsBuilder#builder()] 创建的可移植 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageOptions.java[ImageOptions] 实例。

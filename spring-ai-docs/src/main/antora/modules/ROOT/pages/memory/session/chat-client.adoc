@@ -1,0 +1,276 @@
+[[session-chat-client]]
+= ChatClient 集成
+:page-aliases: api/session/chat-client.adoc
+
+`SessionAdvisors` 将会话连接到 `ChatClient`，因此应用程序代码永远不会手动加载或附加历史记录。
+`ChatClient` 是会话上的一种工具，本身是无状态的：Advisor 读取视图和追加事件，会话保持状态。
+`SessionAdvisors` 构建两个 Advisor，每个 `ChatClient` 调用都有一个位置：
+
+* `SessionMemoryAdvisor` 适用于工具调用循环内的每个模型调用。
+它将活动视图加载到提示词中，并存储请求的用户消息或工具结果以及模型的回复。
+* `SessionTurnAdvisor` 在循环之外对每个 `ChatClient` 调用起作用，因此无论循环如何结束，它都会看到调用的最终响应。
+一次调用是会话的一次 xref:memory/session/concepts.adoc#session-concepts-turn[turn]：用户消息、工具回合和回复。
+它在第一次使用时创建会话，存储在没有模型轮次的情况下结束的工具循环的结果，并在调用返回后压缩会话。
+
+每个都给出了自己的东西：
+
+[cols="1,3"]
+|===
+| 注册|你得到
+
+| 两者，通过 `SessionAdvisors`
+| 会话：历史记录、压缩以及在没有模型轮次的情况下结束的循环的结果。
+
+| `SessionMemoryAdvisor`单独
+| 历史，未经压缩； `returnDirect` 工具的结果不会被存储。
+
+| `SessionTurnAdvisor`单独
+| 没有任何对话：它不存储任何消息。
+|===
+
+两人都住在`spring-ai-session-advisor`；核心模块不依赖于`ChatClient`。
+
+image::session/spring-ai-session-advisors.png[The session advisors around the tool-calling loop, width=900, align="center"]
+
+== Advisor 做什么
+
+image::session/session-chat-client-sequence.svg[A ChatClient call through the session advisors, width=900, align="center"]
+
+在每个模型上调用内存 Advisor：
+
+. 从 `SESSION_ID_CONTEXT_KEY` 解析会话 ID，该 ID 必须出现在每个请求中，如果不存在则创建会话。
+Advisor 创建的会话获取 `SESSION_METADATA_CONTEXT_KEY` 的元数据，例如 xref:memory/session/concepts.adoc#session-concepts-session[代理属性]。
+. 使用配置的 `eventFilter` 读取活动视图，与每个请求的视图合并，并且始终在视图内：压缩覆盖的事件永远不会到达提示词。
+. 构建提示词：最新存储的系统消息（如果有），首先是请求的系统消息，精确重复一次；那么请求还没有携带历史记录；然后是请求的消息。
+从工具循环的第二轮开始，循环的提示词进行到目前为止的转弯，因此仅预先考虑其之前的历史记录。
+. 始终根据 `MessageFilter` 或其工具结果存储请求的尾随用户消息。
+. 模型响应后，根据 `MessageFilter` 存储回复，但工具调用的回复除外，该回复始终被存储。
+
+在每次 `ChatClient` 调用中，转弯 Advisor 都会查找或创建会话，并应答工具调用之前的左转，但没有结果；一旦调用返回，它就会存储在没有模型轮次的情况下结束的循环的工具结果（`returnDirect` 工具或违反工具调用限制）并运行压缩触发器。
+
+== 设置
+
+`SessionAdvisors` 围绕 `ChatClient` 自身注册的工具调用循环按照默认顺序构建 Advisor：其外部的转向 Advisor (`Ordered.HIGHEST_PRECEDENCE + 200`) 和其内部的内存 Advisor (`HIGHEST_PRECEDENCE + 1000`)。
+
+image::session/session-advisors-classes.svg[The session advisors, width=900, align="center"]
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(SessionAdvisors.builder(sessionService)
+        .compaction(new TurnCountTrigger(20), WindowCompactionStrategy.builder().lastTurns(10).build())
+        .asyncCompaction(true)                                    // compact after the reply is returned
+        .sessionIdInToolContext(true)                             // let the session tools find the session id
+        .memory(memory -> memory.eventFilter(EventFilter.lastN(50)))  // customize the memory advisor
+        .build())                                                 // a List<Advisor>: the turn, then the memory
+    .build();
+
+String answer = chatClient.prompt()
+    .user("Hello")
+    .advisors(SessionAdvisors.session(sessionId))
+    .call()
+    .content();
+----
+
+要自己放置 Advisor，请将它们一一构建：
+
+[source,java]
+----
+SessionTurnAdvisor turn = SessionTurnAdvisor.builder(sessionService)
+    .compactionTrigger(new TurnCountTrigger(20))
+    .compactionStrategy(WindowCompactionStrategy.builder().lastTurns(10).build())
+    .asyncCompaction(true)
+    .build();
+
+SessionMemoryAdvisor memory = SessionMemoryAdvisor.builder(sessionService)
+    .eventFilter(EventFilter.lastN(50))
+    .messageFilter(MessageFilter.skipEmptyMessages())
+    .build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(turn, memory)
+    .build();
+----
+
+压缩触发器和策略设置在一起：仅设置一个会使 `build()` 抛出。
+对于 `asyncCompaction(true)`，压缩在返回回复后在 Advisor 的 `Scheduler` 上运行，因此汇总策略不会增加回复延迟的模型调用；调用者的上下文（例如安全上下文）也随之而来：阻塞调用者的线程局部变量，或者响应式调用者在 Reactor 上下文中携带的内容。
+每个会话一次从一个 Advisor 运行一次压缩；新转弯写入的压缩将其保持在视图中并以相同的摘要着陆，并且只有另一个压缩的边界或不断超越它的转弯才会使其停止，直到下一个转弯。
+压缩是尽力而为的：记录失败并返回回复。
+
+通过 `sessionIdInToolContext(true)`，轮次 Advisor 将会话 id 放入每个调用的工具上下文中，以便 xref:memory/session/recall.adoc#session-recall-tool[会话调用工具] 在调用中没有 `toolContext(..)` 的情况下找到它。
+默认情况下它是关闭的：调用的每个工具都会看到会话 ID，并且 MCP 服务器将其作为请求元数据接收。
+xref:memory/session/recall.adoc#session-recall-session-id[向工具提供会话 ID] 列出后果。
+
+NOTE: 内存 Advisor 的默认顺序将其放入 `ToolCallingAdvisor` 的循环中，因此它每轮运行一次。
+这是故意的：每轮的提示词都是从会话中重建的，并且只存储每轮的尾随消息和模型的回复。
+`SessionMemoryAdvisor` 是 `MemoryAdvisor`，因此 `ChatClient` 注册的循环在其自身历史记录关闭的情况下运行，并且仅发送系统提示词和最后的工具结果；配置了历史记录的循环会发送到目前为止的转弯，加载的历史记录以此结束，并且仅在重叠之前添加历史记录。
+消息是按内容而不是身份进行比较的，因此当存储库不保留消息元数据时，检查也有效。
+不发送空白系统消息（循环替代没有消息的请求）。
+
+[[session-chat-client-keys]]
+== 上下文键
+
+[cols="2,2,3"]
+|===
+| 关键|价值|目的
+
+| `SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY`
+| `"chat_memory_conversation_id"`，等于`MemoryAdvisor.CONVERSATION_ID`
+| 呼叫运行的会话。
+`SessionAdvisors.session(id)` 设置它。
+省略它会抛出 `IllegalStateException`：共享的默认会话会默默地合并不同用户的历史记录。
+
+| `SessionMemoryAdvisor.SESSION_METADATA_CONTEXT_KEY`
+| `"chat_memory_session_metadata"`
+| Advisor 在第一次使用时创建的会话的元数据的 `Map<String, Object>`；对于现有会话被忽略。
+使用`.defaultAdvisors(a -> a.param(SESSION_METADATA_CONTEXT_KEY, Map.of(SessionAttributes.AGENT_NAME, "support")))`设置一次代理属性；传递自己的映射的请求会整体替换默认映射。
+
+| `SessionMemoryAdvisor.EVENT_FILTER_CONTEXT_KEY`
+| `"chat_memory_event_filter"`
+| 每个请求的 `EventFilter` 合并到 Advisor 上。
+
+| `SessionMemoryAdvisor.REQUEST_EVENT_ID_CONTEXT_KEY`
+| `"chat_memory_request_event_id"`
+| 由Advisor设置：存储请求的尾随用户或工具消息的事件的id；当没有存储时不存在。
+从转发的请求或 `call().chatClientResponse().context()` 中读取它。
+
+| `SessionMemoryAdvisor.RESPONSE_EVENT_IDS_CONTEXT_KEY`
+| `"chat_memory_response_event_ids"`
+| 由响应上的 Advisor 设置：存储回复辅助消息的事件的 id，`List<String>`，如果没有存储则为空。
+|===
+
+[[session-chat-client-filter]]
+== 每个请求过滤器
+
+将 `EventFilter` 与 `EVENT_FILTER_CONTEXT_KEY` 一起传递以缩小一次调用的历史记录，而无需重新配置 Advisor：
+
+[source,java]
+----
+String answer = chatClient.prompt()
+    .user("Quick summary please")
+    .advisors(a -> a
+        .param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, sessionId)
+        .param(SessionMemoryAdvisor.EVENT_FILTER_CONTEXT_KEY, EventFilter.lastN(5)))
+    .call()
+    .content();
+----
+
+请求的过滤器将 Advisor 与 `EventFilter.merge` 合并：其类型和窗口获胜，标志进行 OR 运算，并且视图始终合并。
+请参阅xref:memory/session/event-filter.adoc[事件过滤]。
+
+[[session-chat-client-stored]]
+== 存储了什么
+
+`EventFilter` 控制将哪些存储的事件加载到提示词中，而 `MessageFilter` 则控制存储哪些消息。
+过滤器拒绝的消息永远不会被持久化；传出的提示词不受影响。
+
+[cols="1,2,2"]
+|===
+| | `EventFilter`（读取面）| `MessageFilter`（写入面）
+
+| 适用于以下时间
+| 在模型调用之前加载历史记录
+| 附加请求的消息和回复
+
+| 运行于
+| 存储的 `SessionEvent`
+| `Message` 即将被存储
+
+| 被拒绝的物品
+| 留在日志中，对提示词隐藏
+| 没写过
+
+| 工具消息
+| 没有对应项的工具调用或结果将从提示词中删除
+| 无论过滤器说什么，始终存储
+|===
+
+[source,java]
+----
+SessionMemoryAdvisor.builder(sessionService)
+    // Never store messages containing "confidential", still skipping empty replies
+    .messageFilter(MessageFilter.containsText("confidential").negate().and(MessageFilter.skipEmptyMessages()))
+    .build();
+----
+
+[cols="1,2"]
+|===
+| 工厂|行为
+
+| `MessageFilter.all()`
+| 存储每条消息。
+
+| `MessageFilter.skipEmptyMessages()`
+| 跳过无文本、无工具调用和无媒体的助手消息；默认值。
+某些模型拒绝将空的助理消息作为历史记录重播。
+
+| `MessageFilter.byMessageType(types...)`
+| 仅存储列出的消息类型。
+
+| `MessageFilter.containsText(keyword)`
+| 仅存储文本中包含关键字的消息，不区分大小写。
+|===
+
+`MessageFilter`是一个功能接口，滤波器由`and()`、`or()`和`negate()`组成。
+自定义过滤器会替换默认过滤器，因此将其与 `skipEmptyMessages()` 组合以保持这种保护。
+
+无论过滤器说什么，工具调用和工具结果始终会被存储：任何一个单独的部分都会导致每个提供商都拒绝的提示词。
+为了防止工具流量进入提示词，请在读取时将其隐藏；然后 Advisor 删除一个没有结果的工具调用：
+
+[source,java]
+----
+SessionMemoryAdvisor.builder(sessionService)
+    .eventFilter(EventFilter.builder().messageTypes(Set.of(MessageType.USER, MessageType.ASSISTANT)).build())
+    .build();
+----
+
+[[session-chat-client-integrity]]
+== 工具调用完整性
+
+每个提供商都会拒绝提示词，其中带有工具调用的辅助消息后面没有响应它的工具消息。
+Advisor 可以在不接触日志的情况下防止两端发生这种情况：
+
+* *窗户保持完整。*
+`lastN` 窗口由存储库扩展至其所在回合的开始处，因此在没有结果的情况下永远不会读取工具调用。
+* *阅读守卫。*
+加载历史记录后，如果辅助工具调用的调用没有全部被紧随其后的工具消息应答，则该辅助工具调用将从提示词中删除，而没有应答先前调用的工具消息也会从提示词中删除。
+Advisor 记录 `WARN` 并指出可能的原因：隐藏 `TOOL` 事件的 `messageTypes` 过滤器，或中途失败的循环。
+* *写入面。*
+工具调用和工具结果始终被存储。
+在调用后结束但没有模型轮次的循环不存储其自己的结果：`returnDirect` 工具或超出的工具调用限制。
+然后，`SessionTurnAdvisor` 存储它们：直接返回的结果，或者，对于违规，运行的调用的结果、超出限制的调用的违规以及之后调用的注释。
+* *呼叫较早的左转开放。*
+回合可能以存储的工具调用结束，但没有结果：循环在需要确认 ] 的 xref:tools/confirmation.adoc[tool 调用上暂停，并且用户发送了新消息而不是决策，或者存储回复后循环失败。
+当下一回合开始时，`SessionTurnAdvisor` 用 `SessionTurnAdvisor.UNANSWERED_TOOL_RESULT` 应答日志中的每个此类调用，“此工具调用没有记录任何结果。”，因此模型会看到该调用，并且读防护没有任何内容可丢弃。
+文本说明了日志所知道的内容，仅此而已：在循环失败后，该工具可能已经运行。
+为这些调用带来结果的请求（这就是恢复确认的方式）将被保留。
+写入是经过版本检查的：如果另一个写入器首先存储结果，则不会添加任何内容。
+
+从日志记录中可以看出三个限制：
+
+** *每个会话一次调用一个。*
+日志没有说明转弯是否仍在运行。
+对工具仍在运行的会话的第二次调用会找到与放弃暂停后相同的打开工具调用，并应答它；然后，真正的结果作为第二个答案到达，读防护将其丢弃。
+一个会话上的两个并发调用也会交错它们的消息。
+在应用程序中序列化会话的调用。
+** *新的输入结束了暂停。*
+一旦接受新消息，就会接听暂停的呼叫。
+之后不要继续确认：其工具结果将是第二个答案。
+要记录对方拒绝的情况，请在接受新消息之前亲自拒绝来电；请参阅 xref:tools/confirmation.adoc#abandoned-pauses[已放弃的暂停]。
+** *全有或全无。*
+为某些开放调用带来结果的请求将作为一个整体被保留；然后读防护会从提示词中删除回复和这些结果。
+
+.社区：Spring AI 会话扩展
+[TIP]
+====
+link:{session-extensions-docs}/[Spring AI 会话扩展] 是一个社区维护的项目，在会话日志中记录轮次是否正在运行。
+其 link:{session-extensions-docs}/turn/chat-client/[转向Advisor] 围绕会议 Advisor 进行。
+它们在回合运行时拒绝会话上的第二次调用，让另一个实例中断正在运行的回合，并保留等待确认的工具调用作为任何实例都可以恢复的停放回合。
+====
+
+== 流式输出和螺纹
+
+对于 `stream()`，默认情况下，两个 Advisor 都在 `Scheduler`、`BaseAdvisor.DEFAULT_SCHEDULER` 上运行会话读取和写入操作。
+`call()` 在调用线程上运行它们；只有带有 `asyncCompaction(true)` 的异步压缩在调度程序上运行。
+在流中，回复的聚合和压缩会发布回调度程序，因此模型的流式输出线程上不会运行任何内容。
+流式块不携带 `RESPONSE_EVENT_IDS_CONTEXT_KEY`。

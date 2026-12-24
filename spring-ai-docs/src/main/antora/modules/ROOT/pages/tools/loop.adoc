@@ -1,0 +1,263 @@
+= 工具调用循环
+
+[[the-tool-calling-loop]]
+== 工具调用循环
+
+当您对 `ChatClient` 请求调用 `.call()` 或 `.stream()` 时，请求将流经 Advisor 链。
+`ToolCallingAdvisor` — 由 `DefaultChatClient` 自动注册 — 拥有工具执行生命周期：
+
+image::tools/spring-ai-tool-calling-advisor-flow.png[Tool Calling Advisor Flow, width=800, align="center"]
+
+1. Advisor 将请求发送到模型，其中包含所有已注册的工具定义。
+2. 该模型决定是否调用任何工具并返回响应。
+3. 如果响应包含工具调用，则 Advisor：
+   a.将它们交给 `ToolCallingManager`，`ToolCallingManager` 找到匹配的 `ToolCallback` 并执行它。
+   b.将工具结果附加到对话历史记录中。
+   c.将更新的历史记录发送回模型。
+4. 重复步骤 2-3，直到模型在没有工具调用的情况下产生响应；该响应将返回给调用者。
+
+完全支持阻塞 (`.call()`) 和流式输出 (ZZT1​​ZZ) 模式。
+
+`ToolCallingAdvisor` 是一个**递归 Advisor** — 它在循环的每次迭代中重新进入下游 Advisor 链。
+相同的机制驱动结构化输出验证重试和任何其他循环 Advisor 模式。
+请参阅 xref:advisors/recursive.adoc[Recursive Advisors] 了解基础模式。
+
+`DefaultChatClient` 强制链中**最多存在一个 `ToolAdvisor`**。
+尝试注册第二个失败并出现显式错误。
+
+有关完整的 `ToolCallingAdvisor` 构建器 API、挂钩方法和配置选项，请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]。
+
+[[streaming-tool-call-arguments]]
+=== 流式输出工具调用参数
+
+当流式输出时，聊天模型（其 API 流式传输工具调用参数（Anthropic、OpenAI 聊天完成和响应、Amazon Bedrock Converse、DeepSeek））也会将它们流式传输给调用者，以便 UI 可以显示模型正在调用哪个工具及其参数，同时模型仍在编写它们。
+每个参数增量作为一个块到达，其中包含标记为部分的 `ToolCallPart`（请参阅 `StreamingParts`），其中包含调用的 id 和名称以及新参数片段。
+调用的第一个增量可能已经携带参数，或者还没有。
+连接后，调用的片段是其参数，而单个片段通常是无效的 JSON。
+完整的工具调用仍可能略有不同：例如，Bedrock 完成对 `{}` 的无参数调用。
+当某些 OpenAI 兼容服务器发送它们时，其 ID 和名称到达单独增量的调用不会从 OpenAI 聊天完成或 DeepSeek 流式传输任何增量，并且仅到达其完整的工具调用。
+
+部分 `ToolCallPart` 不是工具调用：`AssistantMessage.getToolCalls()` 和 `hasToolCalls()` 会跳过它，因此 `ToolCallingManager` 永远不会执行它，而 `MessageAggregator` 不会聚合它，因此内存 Advisor 永远不会保留它。
+聊天模型稍后在同一响应中发出完整的工具调用，`ToolCallingAdvisor` 执行它并像以前一样将该块保留在流之外。
+
+[source,java]
+----
+chatClient.prompt("Write a hello world script to hello.py")
+    .tools(new FileTools())
+    .stream()
+    .chatResponse()
+    .subscribe(response -> response.getResults().forEach(generation -> {
+        for (MessagePart part : generation.getOutput().getParts()) {
+            if (part instanceof ToolCallPart toolCallPart && StreamingParts.isPartial(part)) {
+                ToolCall delta = toolCallPart.toolCall();
+                ui.showToolCallProgress(delta.id(), delta.name(), delta.arguments());
+            }
+        }
+    }));
+----
+
+`.stream().content()` 不受影响：参数增量块不携带文本。
+
+[[memory-and-the-tool-loop]]
+== 内存和工具循环
+
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
+默认情况下，会话记忆 Advisor 位于循环内部；请参阅 xref:memory/session/chat-client.adoc[ChatClient 集成]。
+
+`MessageChatMemoryAdvisor` 相对于 `ToolCallingAdvisor` 的放置位置（默认顺序 `HIGHEST_PRECEDENCE + 300`）决定了内存存储捕获的对话上下文量。
+
+[[outside-the-loop]]
+=== 循环外（默认）
+
+`MessageChatMemoryAdvisor` 的默认顺序是 `HIGHEST_PRECEDENCE + 200` — 低于 `ToolCallingAdvisor`，这将其置于循环**外部**。
+内存Advisor：
+
+* 在循环开始之前加载历史记录一次。
+* 循环完成后仅保留最终用户消息和最终助理消息。
+* 永远不会看到工具调用请求或工具响应消息。
+
+这是安全的默认值，适用于每个 `ChatMemoryRepository` 实现。
+它还与 Spring AI 1.x 的行为相匹配，其中工具循环位于每个 `ChatModel` 的内部，并且内存无法观察工具消息。
+
+[source,java]
+----
+var chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())  // outside the loop by default
+    .build();
+----
+
+[[inside-the-loop]]
+=== 循环内
+
+为了在后续回合中为模型提供完整的工具记录 - 以便它可以推断出已经尝试过的内容、调用了哪些工具以及它们返回的内容 - 将内存 Advisor **内部** 赋予大于 `ToolCallingAdvisor.DEFAULT_ORDER` 的顺序：
+
+[source,java]
+----
+var chatMemoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory)
+    .order(BaseAdvisor.HIGHEST_PRECEDENCE + 400)  // inside (after) ToolCallingAdvisor
+    .build();
+
+var chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(chatMemoryAdvisor)
+    .build();
+----
+
+为了避免重复写入，当内存 Advisor 位于循环内时，必须禁用 `ToolCallingAdvisor` 的内部对话历史记录。
+**使用自动注册的 `ToolCallingAdvisor`，这是自动的** — `DefaultChatClient` 检测循环内的任何 `MemoryAdvisor` 并禁用内部历史记录，无需额外配置。
+如果您手动构建 `ToolCallingAdvisor`，请自行在构建器上调用 `.disableInternalConversationHistory()`。
+
+NOTE: 禁用内部历史记录只会更改每轮转发到链的其余部分的内容 - xref:tools/reference.adoc#tool-call-limits[tool 调用 limit] 仍然可以看到当前回合的完整历史记录，因此限制可以与嵌套在循环内的内存 Advisor 一起正常工作。
+
+image::tools/spring-ai-tool-calling-with-inside-memory.png[ChatMemoryAdvisor inside the ToolCallingAdvisor loop, width=800, align="center"]
+
+[[backend-compatibility]]
+=== 后端兼容性
+
+并非每个 `ChatMemoryRepository` 都可以持久保存工具消息。
+存储库必须知道如何序列化 `ToolResponseMessage` 和工具调用请求消息以及普通用户和助理轮流 - 而大多数当前的实现仅对后者进行建模。
+
+从 2.0 开始，支持完整消息集的内置存储库有：
+
+* xref:integrations/stores/chat-memory-repositories.adoc#_in_memory_repository[InMemoryChatMemoryRepository]
+* xref:integrations/stores/chat-memory-repositories.adoc#_redischatmemoryrepository[RedisChatMemoryRepository]
+* xref:integrations/stores/chat-memory-repositories.adoc#_neo4j_chatmemoryrepository[Neo4jChatMemoryRepository]
+
+它们中的任何一个在循环内都是安全的。
+
+TIP: 对于具有完整工具消息支持、事件日志和回合感知压缩的 JDBC 支持的持久性，请使用 xref:memory/session/index.adoc[Session Memory] 及其 xref:integrations/stores/session-jdbc.adoc[JDBC 存储库]。
+
+[[user-controlled-tool-execution]]
+== 用户控制的工具执行
+
+自动注册循环涵盖了大多数情况，但某些情况确实需要您拥有每次迭代：
+
+* 在外部审批步骤上控制工具的执行。
+对于批准单个工具调用的人，xref:tools/confirmation.adoc[工具调用确认]保留循环并且仅暂停它。
+* 将中间进度转发到 SSE 或 WebSocket 端点。
+* 在回合之间应用条件逻辑。
+* 根据旁路信号停止循环。
+
+通过根据请求设置 `AdvisorParams.toolCallingAdvisorAutoRegister(false)` 选择退出每次呼叫。
+您负责检测 `ChatResponse` 中的工具调用并通过 `ToolCallingManager` 执行它们：
+
+[source,java]
+----
+ChatClient chatClient = ...
+ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
+
+ToolCallback[] tools = ToolCallbacks.from(new WeatherTools());
+ToolCallingChatOptions chatOptions = ToolCallingChatOptions.builder().toolCallbacks(tools).build();
+
+String question = "What is the weather in Amsterdam and Paris?";
+
+// ToolCallingAdvisor disabled — no tool loop runs automatically
+ChatClientResponse response = chatClient.prompt()
+    .user(question)
+    .tools(tools)
+    .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+    .call()
+    .chatClientResponse();
+
+Prompt prompt = new Prompt(List.of(new UserMessage(question)), chatOptions);
+
+// Drive the loop yourself — each iteration is observable and interruptible
+while (response.chatResponse() != null && response.chatResponse().hasToolCalls()) {
+    ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response.chatResponse());
+    prompt = new Prompt(result.conversationHistory(), chatOptions);
+    response = chatClient.prompt()
+        .messages(result.conversationHistory())
+        .tools(tools)
+        .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+        .call()
+        .chatClientResponse();
+}
+----
+
+相同的模式适用于流式输出 API，其中每次迭代的块 `Flux` 可以在与 `ChatClientMessageAggregator` 聚合的同时转发给订阅者。
+请参阅 xref:tools/tool-calling-advisor.adoc#user-controlled-streaming[User-Controlled Streaming] 了解完整的流式输出变体。
+
+要对来自自动配置的 `ChatClient` 的每个呼叫全局禁用自动注册，请设置：
+
+[source,properties]
+----
+spring.ai.chat.client.tool-calling.enabled=false
+----
+
+NOTE: 在框架之外自行驱动循环也绕过了对每轮的观察以及将在循环内运行的 Advisor。
+对于大多数需求（包括流式输出到 UI 的中间进度），将自定义 Advisor **内部**放置在循环中（请参阅 xref:#extending-the-loop[ 扩展 Loop]）比完全选择退出更简单且更可组合。
+
+[[extending-the-loop]]
+== 扩展循环：自定义 `ToolAdvisor`
+
+工具循环不是黑匣子。
+`ToolCallingAdvisor` 在明确定义的点公开钩子方法，而 `DefaultChatClient` 的自动配置透明地接受自定义实现。
+这与 `ToolSearchToolCallingAdvisor` 用于实现渐进式工具公开的扩展点相同。
+
+`ToolAdvisor` 是一个标记接口：任何调用 Advisor 的自定义工具都必须实现它，以便 `DefaultChatClient` 识别它，强制执行单 Advisor 约束，并将其注册以代替默认值。
+
+[[hook-methods]]
+=== 钩子方法
+
+基础 `ToolCallingAdvisor` 公开五对受保护的钩子方法（调用和流路径各一对）：
+
+[cols="1,2", options="header"]
+|====
+| 钩|当它着火时
+| `doInitializeLoop` / `doInitializeLoopStream` |一次，在第一次迭代之前
+| `doBeforeCall` / `doBeforeStream` |每次迭代之前
+| `doAfterCall` / `doAfterStream` |每次迭代后
+| `doFinalizeLoop` / `doFinalizeLoopStream` |一次，循环结束后
+| `doGetNextInstructionsForToolCall` / `doGetNextInstructionsForToolCallStream` |工具运行后，构建下一次迭代的消息
+|====
+
+`ToolSearchToolCallingAdvisor` 使用 `doInitializeLoop` 来索引工具集并扩充系统消息，并使用 `doBeforeCall` 仅注入迄今为止发现的工具。
+任何自定义子类都遵循相同的模式。
+
+自定义循环的常见用例：
+
+* **批准门** - 在执行破坏性工具之前暂停并等待人工确认。
+* **可观察性** — 为每个工具调用发出结构化事件到侧通道。
+* **预算执行** — 对每个会话的 Token 或大语言模型调用进行计数，如果超出限制则中止。
+* **自定义工具解析** — 解析启动时不可用的动态源工具。
+
+[[custom-tool-advisor-autoconfig]]
+=== 自动配置集成
+
+定制 `ToolAdvisor` 实现可插入自动配置系统，无需任何手动 `ChatClient` 接线。
+扩展点是 `ToolCallingAdvisor.Builder<?>` bean。
+
+`ChatClientAutoConfiguration` 声明一个由 `@ConditionalOnMissingBean` 保护的默认 `ToolCallingAdvisor.Builder<?>` bean。
+要替换它，请在自动配置中注册您自己的 `ToolCallingAdvisor.Builder<?>` bean（键入为基本 `ToolCallingAdvisor.Builder<?>`），该自动配置在 `ChatClientAutoConfiguration` 之前运行：
+
+[source,java]
+----
+@AutoConfiguration(beforeName = "org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration")
+@ConditionalOnProperty(prefix = "my.advisor", name = "enabled", havingValue = "true")
+public class MyToolAdvisorAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    ToolCallingAdvisor.Builder<?> toolCallingAdvisorBuilder(ToolCallingManager toolCallingManager) {
+        return MyCustomToolCallingAdvisor.builder()
+            .toolCallingManager(toolCallingManager);
+    }
+}
+----
+
+然后，`ChatClient.Builder` 使用您的自定义构建器以透明方式自动注册您的 Advisor。
+`ToolSearchToolCallingAdvisor`的自动配置正是采用了这种机制。
+您的构建器必须重写 `newCopy()` 和 `copy()`，如 xref:tools/tool-calling-advisor.adoc#subclass-example[子类示例] 中所示。
+对于每个请求，`ChatClient` 在构建器上调用 `copy()`；如果没有覆盖，它会自动注册一个普通的 `ToolCallingAdvisor` 而不是您的子类。
+
+有关完整的 `ToolCallingAdvisor` 构建器 API 和挂钩签名，请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]。
+
+== 停止并观察循环
+
+循环运行直到模型产生最终答案。
+为了提前结束它，例如通过停止按钮或当预算用完时，循环内的 Advisor 可以在每个模型请求之前检查信号。
+
+.社区：Spring AI 代理实用程序
+[TIP]
+====
+xref:agents/agent-utils.adoc#_stopping_and_observing_the_loop[Spring AI Agent Utils] 提供了执行此操作的 `InterruptAdvisor` 和观察每个工具调用的 `ToolCallListener`。
+====

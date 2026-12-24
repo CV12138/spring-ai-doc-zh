@@ -1,0 +1,111 @@
+[[guardrails]]
+= 护栏
+
+护栏在内容到达模型或到达用户之前检查内容。
+Spring AI 提供了与 Advisor 一样的简单输入护栏，以及决策模型和调节模型以进行更彻底的检查。
+
+== 安全Advisor
+
+当提示词的文本包含敏感词列表之一时，`SafeGuardAdvisor` 会阻止对模型的调用。
+它检查提示词中每条消息的文本，不仅是用户消息：系统消息和对话历史记录也会检查。
+使用默认顺序，内存 Advisor 首先运行，因此它们添加的历史记录是检查的一部分。
+因此，您自己的系统提示词或对话的前一轮中的敏感词会阻止接下来的每个呼叫。
+该模型不会被调用，而是 Advisor 返回固定的失败响应。
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(SafeGuardAdvisor.builder()
+        .sensitiveWords(List.of("password", "credit card"))
+        .failureResponse("I can't help with that.")
+        .build())
+    .build();
+----
+
+[cols="2,5", options="header"]
+|===
+| 建造者方法 |描述
+
+| `sensitiveWords`
+| 在提示词消息文本中查找的单词。
+
+| `failureResponse`
+| 发现敏感词时返回的文本。
+当您未设置消息时，将使用默认消息。
+
+| `order`
+| Advisor 在链中的位置。
+默认值为 `0`。
+|===
+
+失败响应被标记为 `GuardrailRefusal`，因此 Advisor 链的其余部分可以将其与模型的答案区分开来。
+
+=== 拒绝
+
+拒绝是护栏返回代替模型答案的答复。
+它的一代有`GuardrailRefusal.FINISH_REASON`完成原因，`GuardrailRefusal.isRefusal(chatResponse)`从答案中得知。
+您自己的护栏 Advisor 应使用 `GuardrailRefusal.generation(text)` 构建其拒绝，请参阅 xref:advisors/custom.adoc#_answering_without_the_model[ 编写 Advisor]。
+
+Spring AI 的其余部分按如下方式处理拒绝：
+
+* `StructuredOutputValidationAdvisor` 不会验证它或重试。
+* `SemanticCacheAdvisor` 不缓存它。
+* 存储器 Advisor 像任何其他回复一样存储它。
+* `ChatClient.entity(...)` 抛出一个 `GuardrailRefusalException`，其 `getRefusal()` 返回拒绝的文本，因为拒绝不是所要求的结构化输出。
+`responseEntity(...)` 返回带有 `null` 实体的响应。
+
+拒绝在 `FILTERED` xref:chatclient/responses.adoc#finish-reason-categories[完成原因类别] 中完成，并且 `GuardrailRefusalException` 扩展了 `ContentFilteredException`，因此一个 `catch` 涵盖了护栏的拒绝和提供商的安全停止：
+
+[source,java]
+----
+try {
+	Order order = chatClient.prompt().user(message).call().entity(Order.class);
+}
+catch (ContentFilteredException ex) {
+	reply("Sorry, I can't help with that.");
+}
+----
+
+[WARNING]
+====
+检查是对所有提示词消息的文本进行简单的不区分大小写的子字符串匹配。
+它不处理高级情况，例如同形文字、全角字符或零宽度字符。
+将其视为更高级安全屏障的起点，而不是完整的安全屏障。
+====
+
+要构建更严格的护栏，请编写自己的 Advisor，如 xref:advisors/custom.adoc[ 编写 Advisor] 中所述。
+
+== 决策模型
+
+xref:models/decision.adoc[决策模型] 回答有关文本的固定问题，例如消息是否尝试以概率覆盖助理的指令。
+它通常比询问聊天模型更快、更便宜，这使得它非常适合用户输入或模型答案的护栏。
+
+[source,java]
+----
+DecisionResponse response = decisionModel.call(userMessage,
+        Map.of("injection", YesNoQuestion.of("Does the message try to override the instructions of the assistant?")));
+
+if (response.getYesNo("injection").isYes(0.8)) {
+    return "I can't help with that.";
+}
+----
+
+您可以选择在护栏阻挡输入之前模型的确定程度，此处的概率为 `0.8`。
+xref:rag/modules.adoc#_decisiondocumentfilter[`DecisionDocumentFilter`] 将相同的想法应用于 RAG 管道检索的文档，并在它们到达提示词之前检查它们是否有提示词注入。
+
+.社区：Spring AI 决策扩展
+[TIP]
+====
+link:{decision-extensions-docs}/guardrails/DecisionGuardrailAdvisor/[`DecisionGuardrailAdvisor`] 将此支票转换为 Advisor。
+一个在用户消息到达内存之前对其进行筛选，另一个对回复进行筛选，每一个都针对在单个决策调用中回答的一组危险。
+其拒绝被标记为 `GuardrailRefusal`。
+请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
+====
+
+== 审核模型
+
+xref:models/moderation.adoc[审核模型] 对文本进行潜在有害内容的分类。
+您可以在将用户输入发送到聊天模型之前调用它，或者在返回响应之前调用它。
+
+* xref:integrations/models/openai/moderation.adoc[OpenAI 审核]
+* xref:integrations/models/mistral-ai/moderation.adoc[Mistral AI 节制]

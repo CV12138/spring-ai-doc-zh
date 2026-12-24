@@ -1,0 +1,105 @@
+[[StructuredOutputValidation]]
+
+= 模式验证和自我修正
+:page-aliases: api/structured-output/validation.adoc
+
+默认的 xref:structured-output/index.adoc[`.entity(...)`] 调用_要求_模型生成与模式匹配的 JSON，但不能_强制_它。
+当模型返回额外字段、省略必需字段或将 JSON 包装在散文中时，解析器会抛出异常。
+
+处理格式错误的输出的最简单方法是检测它并重试。
+Spring AI 通过 `EntityParamSpec` 用户上的单个开关自动执行此操作：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec.validateSchema());
+----
+
+== 自纠环如何工作
+
+`spec -> spec.validateSchema()` 消费者打开自我纠正重试循环：
+
+. 模型做出响应。
+. Spring AI 根据目标类型的 JSON 架构验证响应。
+. 如果验证通过，您将收到您输入的记录。
+. 如果失败，验证错误（例如，“缺少必填字段 `actor`”、“预期为 `array`，得到 `string`”）将附加到用户提示词，并重新发出调用。
+默认情况下，最多重复调用 3 次，因此模型最多被调用 4 次。
+
+模型在每次重试时都会看到_特定_错误，因此第二次尝试不是盲目重试：模型知道出了什么问题并可以纠正它。
+
+image::structured-output-self-correction.png[Structured Output Self-Correction Loop, width=800, align="center"]
+
+这是由 `StructuredOutputValidationAdvisor` 提供支持的，xref:advisors/recursive.adoc[递归Advisor] 会在您调用 `validateSchema()` 时自动注册。
+您无需连接任何东西；交换机是整个配置。
+
+NOTE: 当 `validateSchema()` 处于活动状态时，不支持流式输出。
+Advisor 需要完整的响应来验证它。
+
+== 定制 Advisor
+
+`StructuredOutputValidationAdvisor` 默认在第一次调用后*3 次重复尝试*，并使用 Spring AI 的默认 `JsonMapper`。
+要进行自定义（例如，更多尝试、预先提供的架构或不同的映射器），请构建您自己的实例并将其注册到 `ChatClient` 上。
+
+显式注册的 Advisor 不会取代 `validateSchema()` 添加的验证器：两者都会运行两个验证器，每个验证器都有自己的重复尝试。
+注册您自己的 Advisor *而不是*调用 `validateSchema()`，并在没有它的情况下调用 `entity(...)`。
+
+默认 Advisor 验证通过 `ChatClient` 进行的每个调用，包括不要求此类型的调用，例如 `content()`。
+仅在仅用于此类型的 `ChatClient` 上将其注册到 `defaultAdvisors(...)`，如下例所示。
+否则，使用 `.advisors(validationAdvisor)` 将其添加到单个调用中。
+
+[source,java]
+----
+var validationAdvisor = StructuredOutputValidationAdvisor.builder()
+    .outputType(ActorsFilms.class)
+    .maxRepeatAttempts(5)
+    .build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(validationAdvisor)
+    .build();
+----
+
+Advisor 可以通过 `outputType`（自动派生的模式）或 `outputJsonSchema`（预先提供的模式字符串）进行配置；这两个选项是互斥的。
+
+[source,java]
+----
+var validationAdvisor = StructuredOutputValidationAdvisor.builder()
+    .outputJsonSchema(myConverter.getJsonSchema())
+    .build();
+----
+
+关键行为：
+
+* 从预期的输出类型派生 JSON 架构，或接受预先提供的架构字符串。
+* 使用 JSON 架构 `DRAFT_2020_12` 验证大语言模型响应。
+* 验证失败时重试调用（默认：最多重复 3 次，因此最多 4 次调用）。
+* 在重试尝试时使用验证错误消息增强提示词，以帮助模型自我纠正。
+* 返回的响应不是模型的输出，未经验证或其他尝试：工具调用和护栏 Advisor 的拒绝。
+护栏上标有“`GuardrailRefusal.FINISH_REASON`”的拒绝完成原因。
+然后 `entity(...)` 抛出一个携带拒绝的 `GuardrailRefusalException`，而不是转换失败。
+* 不重试安全过滤器或拒绝模型停止的响应，因为验证错误不是其无效的原因（请参阅 xref:chatclient/responses.adoc#finish-reason-categories[ 完成原因类别]）。
+* 累积每次验证尝试中的 Token 使用情况，因此返回的 `ChatResponse` 报告所有重试的累积使用情况，而不仅仅是最终尝试（请参阅 xref:chatclient/response-metadata.adoc#_cumulative_usage_across_multi_step_flows[ 多步骤流中的累积使用情况]）。
+* 可选择支持自定义 `JsonMapper`。
+
+有关 Advisor 背后的递归 Advisor 机制​​的详细信息，请参阅 xref:advisors/recursive.adoc#structured-output-validation-advisor[`StructuredOutputValidationAdvisor`]。
+
+== 与提供者本机输出相结合
+
+`validateSchema()` 是一个_响应方_安全网——它在事后捕获不良输出并重试。
+xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 是一个互补的_请求方_约束。
+两者自然组合：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec
+        .useProviderStructuredOutput()
+        .validateSchema());
+----
+
+这对于本机强制只是部分的提供者边缘情况特别有用 - 例如，Ollama 推理模型可能会发出纯文本推理跟踪而不是 JSON。
+请参阅 xref:structured-output/native.adoc#_known_limitations[已知限制]。

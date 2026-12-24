@@ -1,0 +1,96 @@
+[[tutorial-sessions]]
+= 带有会话的会话应用程序
+
+模型不记得之前的请求。
+本教程将 xref:memory/session/index.adoc[会话记忆] 从 xref:get-started/quickstart.adoc[Quickstart] 添加到应用程序，以便每个用户都可以进行对话。
+
+== 添加依赖项
+
+添加会话启动器和数据库。
+本教程使用 H2，一个嵌入式数据库：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-session-jdbc</artifactId>
+</dependency>
+<dependency>
+    <groupId>com.h2database</groupId>
+    <artifactId>h2</artifactId>
+    <scope>runtime</scope>
+</dependency>
+----
+
+在 `DataSource` 可用的情况下，Spring Boot 创建 `JdbcSessionRepository` 和 `SessionService` bean，并初始化嵌入式数据库的架构。
+
+== 将会话连接到 ChatClient
+
+将会话 Advisor 添加到 `ChatClient`：
+
+[source,java]
+----
+@Bean
+ChatClient chatClient(ChatModel chatModel, SessionService sessionService) {
+    return ChatClient.builder(chatModel)
+        .defaultAdvisors(SessionAdvisors.builder(sessionService)
+            .compaction(new TurnCountTrigger(20), WindowCompactionStrategy.builder().lastTurns(10).build())
+            .build())
+        .build();
+}
+----
+
+Advisor 存储会话中对话的每条消息，并在下一个请求时从中构建提示词。
+压缩设置可以防止长对话超出模型的上下文窗口：当发送到模型的对话部分达到 20 轮时，它会减少到最后 10 轮。
+较旧的消息保留在存储的会话中。
+
+== 每次调用时传递会话 ID
+
+会话 ID 标识一次对话。
+从请求中取出它并将其传递给 Advisor：
+
+[source,java]
+----
+@RestController
+class ConversationController {
+
+    private final ChatClient chatClient;
+
+    ConversationController(ChatClient chatClient) {
+        this.chatClient = chatClient;
+    }
+
+    @GetMapping("/chat/{sessionId}")
+    String chat(@PathVariable String sessionId, @RequestParam String message) {
+        return this.chatClient.prompt()
+            .user(message)
+            .advisors(SessionAdvisors.session(sessionId))
+            .call()
+            .content();
+    }
+}
+----
+
+首次使用时会创建尚不存在的会话。
+每次调用都需要会话 ID。
+没有默认会话，因为共享会话会合并不同用户的历史记录。
+
+== 运行和测试
+
+告诉模型一些信息，然后在具有相同会话 ID 的第二个请求中询问它：
+
+[source,shell]
+----
+curl 'http://localhost:8080/chat/alice?message=My+name+is+Alice'
+curl 'http://localhost:8080/chat/alice?message=What+is+my+name'
+----
+
+第二个答案包含名称。
+具有不同会话 ID（例如 `/chat/bob`）的请求会启动单独的对话。
+
+== 下一步
+
+* xref:memory/session/concepts.adoc[会话概念] 解释会话、事件、回合和视图。
+* xref:memory/session/compaction.adoc[Compaction] 描述了长对话的触发器和策略。
+* xref:integrations/stores/session-jdbc.adoc[JDBC 会话存储库] 列出了支持的数据库和架构选项。
+* xref:memory/session/chat-client.adoc[ChatClient 集成] 详细介绍了 Advisor。

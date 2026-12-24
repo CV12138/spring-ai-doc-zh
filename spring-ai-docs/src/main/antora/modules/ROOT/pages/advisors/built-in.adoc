@@ -1,0 +1,82 @@
+[[built-in-advisors]]
+= 内置Advisor
+
+Spring AI 运送以下 Advisor。
+每一项都在页面上详细描述了其实现的功能。
+
+[cols="2,2,2,4", options="header"]
+|===
+| Advisor |模块|默认订单 |它的作用
+
+| `SimpleLoggerAdvisor`
+| `spring-ai-client-chat`
+| `0`
+| 记录 `ChatClient` 调用的请求和响应。
+请参阅 ChatClient] 中的 xref:chatclient/advisors.adoc[Advisors 和内存。
+
+| `SafeGuardAdvisor`
+| `spring-ai-client-chat`
+| `0`
+| 当用户输入包含敏感词列表之一时，阻止对模型的调用。
+请参阅 xref:resilience/guardrails.adoc[护栏]。
+
+| `StructuredOutputValidationAdvisor`
+| `spring-ai-client-chat`
+| `LOWEST_PRECEDENCE - 2000`
+| 根据预期架构验证模型输出，并在不匹配时重试。
+请参阅 xref:structured-output/validation.adoc[架构验证和自我更正]。
+
+| `ToolCallingAdvisor`
+| `spring-ai-client-chat`
+| `HIGHEST_PRECEDENCE + 300`
+| 运行工具调用循环。
+请参阅 xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]。
+
+| `ToolSearchToolCallingAdvisor`
+| `spring-ai-tool-search-advisor`
+| `HIGHEST_PRECEDENCE + 300`
+| 工具调用 Advisor 让模型按需发现工具，而不是在每个请求时接收所有工具。
+请参阅 xref:tools/tool-search.adoc[工具搜索]。
+
+| `SessionMemoryAdvisor`、`SessionTurnAdvisor`
+| `spring-ai-session-advisor`
+| `HIGHEST_PRECEDENCE + 1000` 和 `+ 200`
+| 将 `ChatClient` 调用连接到 xref:memory/session/index.adoc[会话记忆]。
+请参阅 xref:memory/session/chat-client.adoc[ChatClient 集成]。
+
+| `MessageChatMemoryAdvisor`
+| `spring-ai-client-chat`
+| `HIGHEST_PRECEDENCE + 200`
+| 将对话历史记录从 `ChatMemory` 添加到提示词。
+已弃用的 xref:memory/chat-memory.adoc[Chat Memory] API 的一部分。
+
+| `VectorStoreChatMemoryAdvisor`
+| `spring-ai-vector-store-advisor`
+| `HIGHEST_PRECEDENCE + 200`
+| 在向量存储中存储和检索对话内存。
+请参阅 xref:memory/chat-memory.adoc[聊天记忆]。
+
+| `QuestionAnswerAdvisor`
+| `spring-ai-vector-store-advisor`
+| `0`
+| 从向量存储检索文档并将其添加到提示词。
+请参阅 xref:rag/index.adoc[检索增强生成]。
+
+| `RetrievalAugmentationAdvisor`
+| `spring-ai-rag`
+| `0`
+| 从可组合模块实现检索增强生成（RAG）。
+请参见 xref:rag/modules.adoc[Modular RAG]。
+
+| `SemanticCacheAdvisor`
+| `spring-ai-redis-semantic-cache`
+| `HIGHEST_PRECEDENCE + 200`
+| 当之前回答过语义相似的问题时，返回缓存的响应。
+请参阅 xref:rag/semantic-cache.adoc[ 语义缓存]。
+|===
+
+该链始终以 `ChatModelCallAdvisor` 或 `ChatModelStreamAdvisor` 结尾，位于 `LOWEST_PRECEDENCE`，将请求发送到聊天模型。
+`ChatClient` 为您添加它们，`ToolCallingAdvisor` 也为您添加，请参阅 xref:advisors/index.adoc#_the_advisor_chain[Advisor 链 ]。
+每个内置 Advisor 都允许您通过其构建器或构造函数更改其顺序。
+
+要编写您自己的 Advisor，请参阅 xref:advisors/custom.adoc[ 编写 Advisor]。

@@ -1,0 +1,36 @@
+[[memory]]
+= 记忆
+
+大型语言模型是无状态的：它们不记得之前的请求。
+要进行对话，应用程序必须存储所说的内容，并在每个新请求中发送其中的相关部分。
+
+Spring AI 为此有两个 API。
+
+[cols="1,3", options="header"]
+|===
+| API |地位
+
+| xref:memory/session/index.adoc[会话 API]
+| 推荐API。
+会话将对话保留为仅附加的事件日志，并且会话记忆从该日志的视图构建提示词。
+
+| xref:memory/chat-memory.adoc[聊天记录]
+| 自 2.1.0 起已弃用，并计划在 3.0.0 中删除。
+xref:memory/chat-memory.adoc#_vectorstorechatmemoryadvisor[`VectorStoreChatMemoryAdvisor`] 并未弃用。
+|===
+
+将会话记忆用于新应用。
+如果您已使用 `ChatMemory` API，则 xref:upgrading/session-memory.adoc[迁移到会话记忆] 会将一个 API 映射到另一个。
+
+xref:integrations/stores/index.adoc[Session 和内存存储] 中描述了会话的持久化位置。
+
+== 长期记忆
+
+API 两人继续交谈。
+为了记住对话中的事实（例如用户的偏好），应用程序会将它们本身存储在数据库、向量存储或文件中。
+
+.社区：Spring AI 代理实用程序
+[TIP]
+====
+社区维护的 xref:agents/agent-utils.adoc#_long_term_memory[Spring AI Agent Utils] 库提供长期记忆作为工具：模型决定要记住什么并将其保存在文件中，这些文件在后台进行整合。
+====

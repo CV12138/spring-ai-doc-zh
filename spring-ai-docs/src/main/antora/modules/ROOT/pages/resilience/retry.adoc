@@ -1,0 +1,121 @@
+[[retry]]
+= 重试
+
+对模型提供者的调用可能会因自行消失的原因而失败，例如速率限制或临时中断。
+Spring AI 以指数退避重试此类调用。
+如何重试调用取决于模型集成：一些集成使用 Spring AI 的重试支持，而其他集成则使用它们所构建的提供程序 SDK 的重试支持。
+
+== 哪些集成使用它
+
+Spring AI 的重试支持是 Spring Framework `RetryTemplate` (ZZT1​​ZZ) 以及将 HTTP 错误响应转变为异常的 `ResponseErrorHandler`。
+以下集成使用它，并且 `spring.ai.retry` 属性适用于它们：
+
+* xref:integrations/models/deepseek.adoc[DeepSeek] 聊天。
+* xref:integrations/models/elevenlabs.adoc[ElevenLabs] 文本转语音。
+* xref:integrations/models/google-genai/index.adoc[Google GenAI] 聊天、嵌入、图像、语音和转录模型。
+* xref:integrations/models/mistral-ai/index.adoc[Mistral AI] 聊天、嵌入和审核模型。
+* xref:integrations/models/ollama/index.adoc[Ollama] 聊天。
+* xref:integrations/models/vertex-ai/text-embeddings.adoc[Google Vertex AI] 文本嵌入。
+
+Google GenAI 和 Google Vertex AI 集成通过 Google SDK 调用提供程序，因此它们仅使用 `RetryTemplate` 而不是 `ResponseErrorHandler`。
+`RetryTemplate` 仅重试 <<_exceptions,Exceptions>> 下列出的异常，并且这些集成不会将 Google SDK 的错误转换为这些异常，因此 `RetryTemplate` 不会重试失败的 Google SDK 调用。
+下面的 HTTP 状态代码属性仅适用于通过 Spring 的 `RestClient` 或 `WebClient` 调用提供程序的集成：DeepSeek、ElevenLabs、Mistral、AI 和 Ollama。
+
+其他集成不使用 `spring.ai.retry` 属性：
+
+* xref:integrations/models/openai/index.adoc[OpenAI] 使用 OpenAI Java SDK 的重试支持。
+使用 `spring.ai.openai.max-retries` 设置重试次数，默认为 `3`，或按模型设置重试次数，例如使用 `spring.ai.openai.chat.max-retries`。
+* xref:integrations/models/anthropic/index.adoc[Anthropic] 使用 Anthropic Java SDK 的重试支持。
+用 `spring.ai.anthropic.max-retries` 设置重试次数。
+如果未设置，则应用 SDK 默认值 `2`。
+* xref:integrations/models/bedrock/index.adoc[Amazon Bedrock] 使用 AWS SDK 的重试策略。
+* xref:integrations/models/systemone.adoc[System One] 在 `spring.ai.systemone.retry` 下有自己的重试设置。
+
+== 例外情况
+
+`ResponseErrorHandler` 将失败的 HTTP 调用报告为两个异常之一：
+
+* `TransientAiException` 表示值得重试的错误。
+* `NonTransientAiException` 表示无法通过重试修复的错误，例如无效请求。
+
+`RetryTemplate` 重试因 `TransientAiException` 或 `ResourceAccessException` 失败的呼叫。
+Spring 会因 I/O 错误（例如拒绝连接或读取超时）抛出 `ResourceAccessException`。
+任何其他异常（包括 `NonTransientAiException`）都会立即结束调用。
+
+== 配置属性
+
+`spring-ai-autoconfigure-retry` 模块通过带有 `spring.ai.retry` 前缀的属性配置 `RetryTemplate` 和 `ResponseErrorHandler`。
+使用它的模型集成在其自己的页面上列出相同的属性。
+
+[cols="3,5,1", options="header"]
+|===
+| 物业 |描述 |默认
+
+| `spring.ai.retry.max-attempts`
+| 第一次调用后的最大重试次数。
+默认情况下，最多调用 11 次。
+| 10
+
+| `spring.ai.retry.backoff.initial-interval`
+| 指数退避策略的初始睡眠持续时间。
+| 2秒。
+
+| `spring.ai.retry.backoff.multiplier`
+| 退避间隔乘数。
+| 5
+
+| `spring.ai.retry.backoff.max-interval`
+| 最大退避持续时间。
+| 3分钟
+
+| `spring.ai.retry.on-client-errors`
+| 如果是 `false`，则抛出 `NonTransientAiException` 并且不要重试 `4xx` 客户端错误代码。
+如果是 `true`，则抛出 `TransientAiException` 并重试。
+| 错误的
+
+| `spring.ai.retry.exclude-on-http-codes`
+| 不应触发重试的 HTTP 状态代码列表。
+| 空的
+
+| `spring.ai.retry.on-http-codes`
+| 应触发重试的 HTTP 状态代码列表。
+即使此列表中的代码是 `4xx` 代码，也会重试。
+| 空的
+|===
+
+== 例子
+
+要早点放弃并减少尝试之间的等待时间：
+
+[source,properties]
+----
+spring.ai.retry.max-attempts=3
+spring.ai.retry.backoff.initial-interval=1s
+spring.ai.retry.backoff.multiplier=2
+spring.ai.retry.backoff.max-interval=10s
+----
+
+== 更换豆子
+
+当应用程序定义自己的 bean 时，自动配置的 `RetryTemplate` 和 `ResponseErrorHandler` bean 就会退出。
+定义任一类型的 bean 来替换默认值，例如重试其他异常或以不同方式处理某些状态代码：
+
+[source,java]
+----
+@Bean
+RetryTemplate retryTemplate() {
+    RetryPolicy retryPolicy = RetryPolicy.builder()
+        .maxRetries(3)
+        .includes(TransientAiException.class)
+        .includes(ResourceAccessException.class)
+        .delay(Duration.ofSeconds(1))
+        .multiplier(2)
+        .maxDelay(Duration.ofSeconds(10))
+        .build();
+    return new RetryTemplate(retryPolicy);
+}
+----
+
+`spring.ai.retry` 属性不适用于您自己定义的 bean。
+当您构建不带 Spring Boot 的模型时，请将 `RetryTemplate` 传递给其构建器，例如使用 `OllamaChatModel.builder().retryTemplate(...)`。
+如果没有，模型将使用 `RetryUtils.DEFAULT_RETRY_TEMPLATE`，它具有与属性相同的默认值。

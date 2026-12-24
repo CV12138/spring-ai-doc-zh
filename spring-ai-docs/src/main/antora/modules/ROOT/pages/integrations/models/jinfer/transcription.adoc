@@ -1,0 +1,137 @@
+= 堂吉诃德 AI 转录
+:page-aliases: api/audio/transcriptions/jinfer-transcriptions.adoc
+
+https://github.com/qxoticai/qxotic/tree/main/jinfer[jinfer] 是来自 https://qxotic.ai[Quixotic AI] 项目的纯 JVM 推理引擎。
+`JinferTranscriptionModel` 实现了 Spring AI 的 `TranscriptionModel`。
+它从应用程序 JVM 内的 GGUF 模型本地转录语音，无需 API 密钥或外部服务。
+在 CPU 上，它的转录速度比实时速度更快。
+
+NOTE: jinfer Spring AI 集成是由 Quixotic AI 项目维护的外部模块，而不是 Spring AI 存储库的一部分。
+其工件发布到 `com.qxotic` 组下的 Maven Central。
+
+== 先决条件
+
+* 与 xref:integrations/models/jinfer/chat.adoc#_prerequisites[Quixotic AI Chat] 相同的 Java 25、JVM 标志和 Spring Boot 要求。
+* 类路径上的转录模型系列。
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3[NVIDIA Parakeet] 模型由 `jinfer-parakeet` 提供。
+
+支持的检查点有 `parakeet-tdt-0.6b-v3`（多语言且无需语言选项）以及仅英语的 `parakeet-tdt-0.6b-v2`、`parakeet-tdt-1.1b`、`parakeet-tdt_ctc-1.1b` 和 `parakeet-tdt_ctc-110m`。
+他们的 GGUF 文件位于 https://huggingface.co/mudler/parakeet-cpp-gguf[mudler/parakeet-cpp-gguf] 存储库中的 `Q4_K`、`Q5_K`、`Q6_K`、`Q8_0` 和 `F16` 中。
+该存储库包含多个检查点，因此请按名称引用该文件，例如 `mudler/parakeet-cpp-gguf/tdt-0.6b-v3-q8_0.gguf`。
+
+== 自动配置
+
+添加 jinfer Spring Boot 启动器和 Parakeet 模型系列。
+导入两个 BOM，如 xref:integrations/models/jinfer/chat.adoc#_auto_configuration[Quixotic AI Chat] 中所示。
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-spring-ai-spring-boot-starter</artifactId>
+</dependency>
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-parakeet</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'com.qxotic:jinfer-spring-ai-spring-boot-starter'
+    implementation 'com.qxotic:jinfer-parakeet'
+}
+----
+======
+
+=== 转录特性
+
+`JinferTranscriptionModel` bean 在设置 `spring.ai.jinfer.transcription.model` 时创建。
+当 `spring.ai.model.audio.transcription` 选择另一个提供商或 `none` 时，不会创建它。
+Spring AI 的其他转录提供程序也默认启用，因此将 `spring.ai.model.audio.transcription=jinfer` 设置为仅使用 jinfer。
+
+[cols="3,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.jinfer.transcription.model | spring.AI.jinfer.transcription.model |转录模型的本地 GGUF 路径或 xref:integrations/models/jinfer/chat.adoc#_model_references[模型参考]。设置它会创建 bean。 | -
+|====
+
+[source,yaml]
+----
+spring:
+  ai:
+    jinfer:
+      transcription:
+        model: mudler/parakeet-cpp-gguf/tdt-0.6b-v3-q8_0.gguf
+----
+
+== 运行时选项 [[转录选项]]
+
+`JinferTranscriptionModel` 没有可调选项。
+每个请求的 `model` 选项会被 `UnsupportedOperationException` 拒绝，因为每个实例都绑定到它加载的 GGUF 文件。
+
+== 音频输入
+
+传递给模型的 `Resource` 在本地解码为 16 kHz 单声道音频。
+jinfer 在 `PATH` 上使用 `ffmpeg` 进行解码，可读取 MP3、M4A、OGG 和大多数其他格式。
+如果没有 `ffmpeg`，JVM 将使用 `javax.sound`，它仅读取 WAV、AIFF 和 AU，而拒绝其他格式。
+要始终使用一个解码器，请设置 `-Djinfer.audioDecoder=ffmpeg` 或 `-Djinfer.audioDecoder=javasound`。
+默认情况下，音频时长限制为 60 分钟。
+使用 `-Djinfer.codecs.maxAudioMinutes` 更改限制，从 1 到 559。
+
+[source,java]
+----
+String text = transcriptionModel.transcribe(new FileSystemResource("speech.wav"));
+----
+
+== 单词时间和置信度
+
+可移植的 `call` 方法仅返回文本。
+`JinferTranscriptionModel` 还提供类型化的 `transcribe(Path)` 和 `transcribe(byte[])` 方法，以及已解码为 jinfer 自己的 `com.qxotic.jinfer.media.Media.Audio` 类型（16 kHz 单声道）的音频的 `transcribe(Media.Audio)`。
+它们返回 jinfer 的完整 `Transcription`，其中包括每个 Token 的时间跨度和置信度，并且可以将 Token 与 `words()` 分组为单词。
+
+[source,java]
+----
+Transcription transcription = jinferTranscriptionModel.transcribe(Path.of("speech.wav"));
+System.out.println(transcription.text());
+----
+
+== 可观察性
+
+`JinferTranscriptionModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准转录模型观察结果。
+自动配置使用应用程序的 `ObservationRegistry` 和可选的 `TranscriptionModelObservationConvention` bean。
+请参阅 xref:observability/index.adoc#_transcription_model[转录模型可观测性]。
+
+== 并发和资源
+
+`JinferTranscriptionModel` 是线程安全的。
+并发请求使用独立状态并且可以并行运行。
+
+`close()` 会阻塞，直到运行中的转录完成，然后释放模型权重。
+
+== 手动配置
+
+依赖`com.qxotic:jinfer-spring-ai`和`com.qxotic:jinfer-parakeet`，然后构建模型：
+
+[source,java]
+----
+try (var transcriber = JinferTranscriptionModel.builder()
+        .model("mudler/parakeet-cpp-gguf/tdt-0.6b-v3-q8_0.gguf")   // or .modelPath(Path.of("parakeet.gguf"))
+        .build()) {
+
+    System.out.println(transcriber.transcribe(new FileSystemResource("speech.wav")));
+}
+----
+
+== 相关页面
+
+* xref:integrations/models/jinfer/chat.adoc[Quixotic AI 聊天]
+* xref:integrations/models/jinfer/speech.adoc[Quixotic AI 文本转语音]
+* xref:models/audio/transcription.adoc[转录 API]

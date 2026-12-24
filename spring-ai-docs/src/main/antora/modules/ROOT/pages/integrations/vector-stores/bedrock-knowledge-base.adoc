@@ -1,0 +1,282 @@
+= 亚马逊 Bedrock 知识库
+:page-aliases: api/vectordbs/bedrock-knowledge-base.adoc
+
+本部分将引导您完成设置 Amazon Bedrock 知识库 `VectorStore` 以针对预配置的知识库执行相似性搜索。
+
+link:https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html[Amazon Bedrock 知识库] 是完全托管的 RAG（检索增强生成）功能，允许您将基础模型连接到数据源。
+与其他向量存储不同，Bedrock 知识库在内部处理文档摄取、分块和嵌入。
+
+== 先决条件
+
+1. 启用了 Bedrock 访问的 AWS 账户
+2. 已配置的 Bedrock 知识库，至少同步一个数据源
+3. 配置的 AWS 凭证（通过环境变量、AWS 配置文件或 IAM 角色）
+
+[NOTE]
+====
+此向量存储是只读的。
+文档通过知识库的数据源同步过程进行管理，而不是通过 `add()` 或 `delete()` 方法。
+====
+
+== 自动配置
+
+Spring AI 为 Bedrock 知识库向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-bedrock-knowledgebase</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-bedrock-knowledgebase'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+[NOTE]
+====
+与其他向量存储不同，Bedrock 知识库不需要 `EmbeddingModel` bean。
+知识库在数据源同步期间在内部处理嵌入。
+====
+
+要连接到您的知识库，请通过 Spring Boot 的 `application.properties` 提供知识库 ID：
+
+[source,properties]
+----
+spring.ai.vectorstore.bedrock-knowledge-base.knowledge-base-id=YOUR_KNOWLEDGE_BASE_ID
+spring.ai.vectorstore.bedrock-knowledge-base.region=us-east-1
+----
+
+或者通过环境变量：
+
+[source,bash]
+----
+export SPRING_AI_VECTORSTORE_BEDROCK_KNOWLEDGE_BASE_KNOWLEDGE_BASE_ID=YOUR_KNOWLEDGE_BASE_ID
+----
+
+现在您可以在应用程序中自动连接向量存储：
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("What is the return policy?")
+        .topK(5)
+        .build());
+----
+
+=== 配置属性
+
+您可以在 Spring Boot 配置中使用以下属性来自定义 Bedrock 知识库向量存储。
+
+[stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.bedrock-knowledge-base.knowledge-base-id` |要查询的Bedrock知识库ID | -
+|`spring.ai.vectorstore.bedrock-knowledge-base.region` | Bedrock 服务的 AWS 区域 |默认SDK
+|`spring.ai.vectorstore.bedrock-knowledge-base.top-k` |返回的结果数 | 5
+|`spring.ai.vectorstore.bedrock-knowledge-base.similarity-threshold` |最小相似度得分（0.0 至 1.0）| 0.0
+|`spring.ai.vectorstore.bedrock-knowledge-base.search-type` |搜索类型：语义或混合 | null（KB 默认值）
+|`spring.ai.vectorstore.bedrock-knowledge-base.reranking-model-arn` | Bedrock 重排序模型的 ARN |空（禁用）
+
+|===
+
+== 搜索类型
+
+Bedrock知识库支持两种搜索类型：
+
+* `SEMANTIC` - 仅向量相似性搜索（默认）
+* `HYBRID` - 将语义搜索与关键字搜索相结合
+
+[NOTE]
+====
+混合搜索仅适用于基于 OpenSearch 的向量存储。
+S3 矢量、Aurora PostgreSQL 和其他向量存储类型仅支持语义搜索。
+====
+
+[source,properties]
+----
+spring.ai.vectorstore.bedrock-knowledge-base.search-type=HYBRID
+----
+
+== 重新排名
+
+您可以通过启用 Bedrock 重新排名模型来提高搜索相关性：
+
+[source,properties]
+----
+spring.ai.vectorstore.bedrock-knowledge-base.reranking-model-arn=arn:aws:bedrock:us-west-2::foundation-model/amazon.rerank-v1:0
+----
+
+可用的重排序模型：
+
+* Amazon Rerank 1.0 - 适用于 us-west-2、ap-northeast-1、ca-central-1、eu-central-1
+* Cohere Rerank 3.5 - 需要 AWS Marketplace 订阅
+
+== 元数据过滤
+
+您可以将通用、可移植的 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 Bedrock 知识库存储结合使用。
+
+例如，可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("travel policy")
+        .topK(5)
+        .similarityThreshold(0.5)
+        .filterExpression("department == 'HR' && year >= 2024")
+        .build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("travel policy")
+        .topK(5)
+        .filterExpression(b.and(
+            b.eq("department", "HR"),
+            b.gte("year", 2024)).build())
+        .build());
+----
+
+=== 支持的过滤器运算符
+
+[stripes=even]
+|===
+| Spring AI | Bedrock |描述
+
+| 情商|等于 |等于
+| 东北 |不等于 |不等于
+| GT |大于|大于
+| GTE |大于或等于 |大于或等于
+| LT |小于 |小于
+| LTE |小于或等于 |小于或等于
+| 在|在 |列表中的值
+| 宁 |不在 |值不在列表中
+| 和|和所有 |逻辑与
+| 或 |或全部 |逻辑或
+| 不| （否定） |逻辑非
+
+|===
+
+[NOTE]
+====
+元数据过滤要求知识库中的文档具有元数据属性。
+对于 S3 数据源，请与文档一起创建 `.metadata.json` 文件。
+====
+
+== 手动配置
+
+如果您喜欢手动配置向量存储，可以通过直接创建 bean 来实现。
+
+将此依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-bedrock-knowledgebase-store</artifactId>
+</dependency>
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 示例代码
+
+[source,java]
+----
+@Bean
+public BedrockAgentRuntimeClient bedrockAgentRuntimeClient() {
+    return BedrockAgentRuntimeClient.builder()
+        .region(Region.US_EAST_1)
+        .build();
+}
+
+@Bean
+public VectorStore vectorStore(BedrockAgentRuntimeClient client) {
+    return BedrockKnowledgeBaseVectorStore.builder(client, "YOUR_KNOWLEDGE_BASE_ID")
+        .topK(10)
+        .similarityThreshold(0.5)
+        .searchType(SearchType.SEMANTIC)
+        .build();
+}
+----
+
+然后使用向量存储：
+
+[source,java]
+----
+List<Document> results = vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("What are the company holidays?")
+        .topK(3)
+        .build());
+
+for (Document doc : results) {
+    System.out.println("Content: " + doc.getText());
+    System.out.println("Score: " + doc.getScore());
+    System.out.println("Source: " + doc.getMetadata().get("source"));
+}
+----
+
+== 访问本机客户端
+
+Bedrock 知识库向量存储提供通过 `getNativeClient()` 方法访问底层本机客户端：
+
+[source,java]
+----
+BedrockKnowledgeBaseVectorStore vectorStore = context.getBean(BedrockKnowledgeBaseVectorStore.class);
+Optional<BedrockAgentRuntimeClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    BedrockAgentRuntimeClient client = nativeClient.get();
+    // Use the native client for Bedrock-specific operations
+}
+----
+
+== 局限性
+
+* **只读**：`add()` 和 `delete()` 方法抛出 `UnsupportedOperationException`。
+文档通过知识库的数据源同步过程进行管理。
+* **混合搜索**：仅适用于基于 OpenSearch 的向量存储。
+* **重新排名可用性**：模型可用性因 AWS 区域而异。
+
+== 支持的数据源
+
+Bedrock知识库支持多种数据源类型。
+源位置包含在文档元数据中：
+
+[stripes=even]
+|===
+| 数据来源| 元数据场 |例子
+
+| S3 | `source` | `s3://bucket/path/document.pdf`
+| 汇流| `source` | `https://confluence.example.com/page/123`
+| 共享点| `source` | `https://sharepoint.example.com/doc/456`
+| 销售人员 | `source` | `https://salesforce.example.com/record/789`
+| 网络爬虫| `source` | `https://example.com/page`
+| 定制| `source` |自定义文档 ID
+
+|===

@@ -1,0 +1,431 @@
+= Redis
+:page-aliases: api/vectordbs/redis.adoc
+
+本部分将引导您完成设置 `RedisVectorStore` 以存储文档嵌入并执行相似性搜索。
+
+link:https://redis.io[Redis] 是一种开源（BSD 许可）内存中数据结构存储，用作数据库、缓存、消息代理和流式输出引擎。
+Redis 提供数据结构，例如字符串、哈希、列表、集合、带有范围查询的排序集、位图、超级日志、地理空间索引和流。
+
+link:https://redis.io/docs/interact/search-and-query/[Redis搜索和查询]扩展了Redis OSS的核心功能，并允许您使用Redis作为矢量数据库：
+
+* 在哈希或 JSON 文档中存储向量和关联的元数据
+* 检索向量
+* 执行向量相似性搜索 (KNN)
+* 使用半径阈值执行基于范围的矢量搜索
+* 对 TEXT 字段执行全文搜索
+* 支持多种距离度量（COSINE、L2、IP）和矢量算法（HNSW、FLAT）
+
+== 先决条件
+
+1. Redis 堆栈实例
+- https://app.redislabs.com/#/[Redis云]（推荐）
+- link:https://hub.docker.com/r/redis/redis-stack[Docker] 镜像 _redis/Redis-stack:latest_
+
+2. 用于计算文档嵌入的 `EmbeddingModel` 实例。
+有多种选择：
+- 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `RedisVectorStore` 存储的嵌入。
+
+== 自动配置
+
+Spring AI 为 Redis 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-redis</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-redis'
+}
+----
+
+IMPORTANT: 自动配置的 `RedisVectorStore` 从 `JedisConnectionFactory` 读取其连接。
+启动器同时带来了 Jedis 和 Lettuce，当两者都存在时，Spring Boot 创建一个 Lettuce 连接工厂。
+设置`spring.data.redis.client-type=jedis`，否则无法创建`RedisVectorStore` bean。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+请查看向量存储的 <<redisvector-properties, 配置参数 >> 列表，了解默认值和配置选项。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `RedisVectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Redis
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+要在自动配置的 Redis 模式中包含自定义元数据字段，请定义一个 `List<RedisVectorStore.MetadataField>` bean：
+
+[source,java]
+----
+@Bean
+List<RedisVectorStore.MetadataField> redisMetadataFields() {
+    return List.of(RedisVectorStore.MetadataField.tag("conversationId"));
+}
+----
+
+[[redisvector-properties]]
+=== 配置属性
+
+要连接到 Redis 并使用 `RedisVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置，
+
+[source,yaml]
+----
+spring:
+  data:
+    redis:
+      client-type: jedis
+      url: <redis instance url>
+  ai:
+    vectorstore:
+      redis:
+        initialize-schema: true
+        index-name: custom-index
+        prefix: custom-prefix
+----
+
+对于 Redis 连接配置，也可以通过 Spring Boot 的 _application.properties_ 提供简单的配置。
+
+[source,properties]
+----
+spring.data.redis.client-type=jedis
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+spring.data.redis.username=default
+spring.data.redis.password=
+
+----
+
+以 `spring.ai.vectorstore.redis.*` 开头的属性用于配置 `RedisVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.redis.initialize-schema`|是否初始化所需的schema | `false`
+|`spring.ai.vectorstore.redis.index-name` |存储向量的索引名称 | `default-index`
+|`spring.ai.vectorstore.redis.prefix` | Redis 键的前缀 | `default:`
+|`spring.ai.vectorstore.redis.dimensions` |索引的向量大小。确定 `initialize-schema` 创建的索引的大小，并且是 `upsert` 检查向量的大小。如果未设置，则从现有索引中读取，或从 `EmbeddingModel` 中获取。 | -
+|`spring.ai.vectorstore.redis.hnsw.m` | HNSW：最大传出连接数 | `16`
+|`spring.ai.vectorstore.redis.hnsw.ef-construction` | HNSW：索引构建期间的最大连接数| `200`
+|`spring.ai.vectorstore.redis.hnsw.ef-runtime` | HNSW：搜索期间要考虑的连接数 | `10`
+|===
+
+距离度量、矢量算法、文本评分器和默认范围阈值没有属性。
+要更改它们，请定义您自己的 `RedisVectorStore` bean 并将它们设置在 `RedisVectorStore.builder()` 上，如手动配置部分中所述。
+
+== 元数据过滤
+
+您还可以利用通用、可移植的 xref:rag/vector-store/filters.adoc[元数据过滤器] 和 Redis。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("country in ['UK', 'NL'] && year >= 2020").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression(b.and(
+                b.in("country", "UK", "NL"),
+                b.gte("year", 2020)).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为 link:https://redis.io/docs/interact/search-and-query/query/[Redis 搜索查询]。
+
+例如，这个便携式过滤器表达式：
+
+[source,sql]
+----
+country in ['UK', 'NL'] && year >= 2020
+----
+
+转换为专有的 Redis 过滤器格式：
+
+[source,text]
+----
+@country:{UK | NL} @year:[2020 inf]
+----
+
+== 更新插入支持
+
+`RedisVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换现有行，因此使用稳定的 id 重新运行不会创建重复项。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+Redis 存储您编写的每个元数据键，但搜索仅返回通过 `metadataFields` 声明的字段，因此其他任何内容都会丢失。
+声明您需要返回的键，而不仅仅是您过滤的键：
+
+[source,java]
+----
+RedisVectorStore.builder(jedisClient, embeddingModel)
+    .metadataFields(MetadataField.tag(DocumentMetadata.CONTENT_REF.value()))
+    .initializeSchema(true)
+    .build();
+----
+
+商店在第一次写入携带未声明字段的文档时会记录一条警告。
+
+CAUTION: 宽度与索引不匹配的向量被成功写入，然后从未被索引，因此该行存在，但没有搜索返回它。
+唯一的痕迹是 `FT.INFO` 中的 `hash_indexing_failures` 计数器。
+向已有索引的存储添加字段意味着重新创建索引。
+
+== 手动配置
+
+您可以手动配置 Redis 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-redis-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-redis-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-redis-store'
+}
+----
+
+创建一个 `RedisClient` bean：
+
+[source,java]
+----
+@Bean
+public RedisClient jedisClient() {
+    return RedisClient.builder().hostAndPort("<host>", 6379).build();
+}
+----
+
+然后使用构建器模式创建 `RedisVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(RedisClient jedisClient, EmbeddingModel embeddingModel) {
+    return RedisVectorStore.builder(jedisClient, embeddingModel)
+        .indexName("custom-index")                // Optional: defaults to "spring-ai-index"
+        .prefix("custom-prefix")                  // Optional: defaults to "embedding:"
+        .contentFieldName("content")              // Optional: field for document content
+        .embeddingFieldName("embedding")          // Optional: field for vector embeddings
+        .vectorAlgorithm(Algorithm.HNSW)          // Optional: HNSW or FLAT (defaults to HNSW)
+        .distanceMetric(DistanceMetric.COSINE)    // Optional: COSINE, L2, or IP (defaults to COSINE)
+        .hnswM(16)                                // Optional: HNSW connections (defaults to 16)
+        .hnswEfConstruction(200)                  // Optional: HNSW build parameter (defaults to 200)
+        .hnswEfRuntime(10)                        // Optional: HNSW search parameter (defaults to 10)
+        .defaultRangeThreshold(0.8)               // Optional: default radius for range searches
+        .textScorer(TextScorer.BM25)              // Optional: text scoring algorithm (defaults to BM25)
+        .metadataFields(                          // Optional: define metadata fields for filtering
+            MetadataField.tag("country"),
+            MetadataField.numeric("year"),
+            MetadataField.text("description"))
+        .initializeSchema(true)                   // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+[NOTE]
+====
+您必须显式列出过滤器表达式中使用的任何元数据字段的所有元数据字段名称和类型（`TAG`、`TEXT` 或 `NUMERIC`）。
+上面的`metadataFields`注册了可过滤的元数据字段：`TAG`类型的`country`、`NUMERIC`类型的`year`。
+====
+
+== 访问本机客户端
+
+Redis 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Redis 客户端 (`RedisClient`) 的访问：
+
+[source,java]
+----
+RedisVectorStore vectorStore = context.getBean(RedisVectorStore.class);
+Optional<RedisClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    RedisClient jedisClient = nativeClient.get();
+    // Use the native client for Redis-specific operations
+}
+----
+
+本机客户端使您可以访问 Redis 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。
+
+== 距离度量
+
+Redis 向量存储支持向量相似度的三种距离度量：
+
+* **COSINE**：余弦相似度（默认）- 测量向量之间角度的余弦
+* **L2**：欧氏距离 - 测量向量之间的直线距离
+* **IP**：内积 - 测量向量之间的点积
+
+每个指标都会自动归一化为 0-1 相似度分数，其中 1 最相似。
+
+[source,java]
+----
+RedisVectorStore vectorStore = RedisVectorStore.builder(jedisClient, embeddingModel)
+    .distanceMetric(DistanceMetric.COSINE)  // or L2, IP
+    .build();
+----
+
+== HNSW 算法配置
+
+Redis 向量存储默认使用 HNSW（分层可导航小世界）算法进行高效的近似最近邻搜索。
+您可以根据您的特定用例调整 HNSW 参数：
+
+[source,java]
+----
+RedisVectorStore vectorStore = RedisVectorStore.builder(jedisClient, embeddingModel)
+    .vectorAlgorithm(Algorithm.HNSW)
+    .hnswM(32)                    // Maximum outgoing connections per node (default: 16)
+    .hnswEfConstruction(100)      // Connections during index building (default: 200)
+    .hnswEfRuntime(50)            // Connections during search (default: 10)
+    .build();
+----
+
+参数指南：
+
+* **M**：较高的值可以提高召回率，但会增加内存使用量和索引时间。
+典型值：12-48。
+* **EF_CONSTRUCTION**：较高的值可以提高索引质量，但会增加构建时间。
+典型值：100-500。
+* **EF_RUNTIME**：较高的值可提高搜索准确性，但会增加延迟。
+典型值：10-100。
+
+对于较小的数据集或需要精确结果时，请改用 FLAT 算法：
+
+[source,java]
+----
+RedisVectorStore vectorStore = RedisVectorStore.builder(jedisClient, embeddingModel)
+    .vectorAlgorithm(Algorithm.FLAT)
+    .build();
+----
+
+== 文本搜索
+
+Redis 向量存储使用 Redis 查询引擎的全文搜索功能提供文本搜索功能。
+这允许您根据文本字段中的关键字和短语查找文档：
+
+[source,java]
+----
+// Search for documents containing specific text
+List<Document> textResults = vectorStore.searchByText(
+    "machine learning",   // search query
+    "content",            // field to search (must be TEXT type)
+    10,                   // limit
+    "category == 'AI'"    // optional filter expression
+);
+----
+
+文本搜索支持：
+
+* 单字搜索
+* 当 `inOrder` 为 true 时，短语搜索具有精确匹配
+* 当 `inOrder` 为 false 时，使用 OR 语义进行基于术语的搜索
+* 停用词过滤以忽略常见单词
+* 多种文本评分算法
+
+在构造时配置文本搜索行为：
+
+[source,java]
+----
+RedisVectorStore vectorStore = RedisVectorStore.builder(jedisClient, embeddingModel)
+    .textScorer(TextScorer.TFIDF)                    // Text scoring algorithm
+    .inOrder(true)                                   // Match terms in order
+    .stopwords(Set.of("is", "a", "the", "and"))      // Ignore common words
+    .metadataFields(MetadataField.text("description")) // Define TEXT fields
+    .build();
+----
+
+=== 文本评分算法
+
+有多种文本评分算法可用：
+
+* **BM25**：具有术语饱和度的 TF-IDF 现代版本（默认）
+* **TFIDF**：经典词频-逆文档频率
+* **BM25STD**：标准化 BM25
+* **DISMAX**：析取最大值
+* **DOCSCORE**：文档分数
+
+为了与向量相似度分数保持一致，分数被标准化为 0-1 范围。
+
+== 范围搜索
+
+范围搜索返回指定半径阈值内的所有文档，而不是固定数量的最近邻居：
+
+[source,java]
+----
+// Search with explicit radius
+List<Document> rangeResults = vectorStore.searchByRange(
+    "AI and machine learning",  // query
+    0.8,                        // radius (similarity threshold)
+    "category == 'AI'"          // optional filter expression
+);
+----
+
+您还可以在构造时设置默认范围阈值：
+
+[source,java]
+----
+RedisVectorStore vectorStore = RedisVectorStore.builder(jedisClient, embeddingModel)
+    .defaultRangeThreshold(0.8)  // Set default threshold
+    .build();
+
+// Use default threshold
+List<Document> results = vectorStore.searchByRange("query");
+----
+
+当您想要检索高于相似性阈值的所有相关文档而不是限制于特定计数时，范围搜索非常有用。

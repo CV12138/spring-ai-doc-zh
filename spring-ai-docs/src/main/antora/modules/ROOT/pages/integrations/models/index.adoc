@@ -1,0 +1,106 @@
+[[model-providers]]
+= 模型提供者
+
+该表显示了每个提供商集成实现的 xref:models/index.adoc[模型类型]。
+点击链接了解依赖项、配置属性和特定于提供程序的功能。
+
+[cols="2,1,1,1,1,1,1,1", options="header"]
+|===
+| 供应商|聊天 | 嵌入 |图片|文字转语音 |转录|内容审核 |决定
+
+| xref:integrations/models/openai/index.adoc[OpenAI]
+| xref:integrations/models/openai/chat.adoc[是]
+| xref:integrations/models/openai/embeddings.adoc[是]
+| xref:integrations/models/openai/image.adoc[是]
+| xref:integrations/models/openai/speech.adoc[是]
+| xref:integrations/models/openai/transcription.adoc[是]
+| xref:integrations/models/openai/moderation.adoc[是]
+| xref:integrations/models/openai/decision.adoc[是]
+
+| xref:integrations/models/anthropic/index.adoc[人类]
+| xref:integrations/models/anthropic/chat.adoc[是]
+| | | | | |
+
+| xref:integrations/models/google-genai/index.adoc[Google GenAI]
+| xref:integrations/models/google-genai/chat.adoc[是]
+| xref:integrations/models/google-genai/embeddings.adoc[是]
+| xref:integrations/models/google-genai/image.adoc[是]
+| xref:integrations/models/google-genai/speech.adoc[是]
+| xref:integrations/models/google-genai/transcription.adoc[是]
+|
+| xref:integrations/models/google-genai/decision.adoc[是]
+
+| xref:integrations/models/vertex-ai/index.adoc[Google Vertex AI]
+|
+| xref:integrations/models/vertex-ai/text-embeddings.adoc[是]
+| | | | |
+
+| xref:integrations/models/bedrock/index.adoc[Amazon Bedrock]
+| xref:integrations/models/bedrock/converse.adoc[是]
+| xref:integrations/models/bedrock/cohere-embeddings.adoc[Cohere]、xref:integrations/models/bedrock/titan-embeddings.adoc[Titan]
+| | | | |
+
+| xref:integrations/models/mistral-ai/index.adoc[Mistral AI]
+| xref:integrations/models/mistral-ai/chat.adoc[是]
+| xref:integrations/models/mistral-ai/embeddings.adoc[是]
+| | |
+| xref:integrations/models/mistral-ai/moderation.adoc[是]
+|
+
+| xref:integrations/models/ollama/index.adoc[Ollama]
+| xref:integrations/models/ollama/chat.adoc[是]
+| xref:integrations/models/ollama/embeddings.adoc[是]
+| | | |
+| xref:integrations/models/ollama/decision.adoc[是]
+
+| xref:integrations/models/deepseek.adoc[DeepSeek]
+| xref:integrations/models/deepseek.adoc[是]
+| | | | | |
+
+| xref:integrations/models/elevenlabs.adoc[ElevenLabs]
+| | |
+| xref:integrations/models/elevenlabs.adoc[是]
+| | |
+
+| xref:integrations/models/stability-ai.adoc[Stability AI]
+| |
+| xref:integrations/models/stability-ai.adoc[是]
+| | | |
+
+| xref:integrations/models/systemone.adoc[System One]
+| | | | | |
+| xref:integrations/models/systemone.adoc[是]
+
+| xref:integrations/models/transformers.adoc[Transformers (ONNX)]
+|
+| xref:integrations/models/transformers.adoc[是]
+| | | | |
+
+| xref:integrations/models/postgresml.adoc[PostgresML]
+|
+| xref:integrations/models/postgresml.adoc[是]
+| | | | |
+
+| xref:integrations/models/jinfer/index.adoc[Quixotic AI Jinfer]（社区）
+| xref:integrations/models/jinfer/chat.adoc[是]
+| xref:integrations/models/jinfer/embeddings.adoc[是]
+|
+| xref:integrations/models/jinfer/speech.adoc[是]
+| xref:integrations/models/jinfer/transcription.adoc[是]
+|
+| xref:integrations/models/jinfer/decision.adoc[是]
+
+| xref:integrations/models/jitllm/index.adoc[jitLLM]（社区）
+| xref:integrations/models/jitllm/chat.adoc[是]
+| | | | | |
+|===
+
+有关聊天模型的逐个功能比较，请参阅 xref:integrations/models/comparison.adoc[Chat 模型比较 ]。
+
+== 达到模特的其他方式
+
+* 通过 OpenAI 模块使用公开 OpenAI 兼容 API 的服务和本地服务器，例如 Groq、NVIDIA、Perplexity 和 Docker Model Runner。
+请参阅 xref:integrations/models/openai-compatible/index.adoc[OpenAI 兼容端点]。
+* 在 Azure 上部署的 OpenAI 模型通过 OpenAI 模块使用。
+请参阅 xref:integrations/models/openai/azure.adoc[Azure 和 Microsoft Foundry]。
+* Spring AI 存储库外部维护的集成列在 xref:integrations/community/index.adoc[社区维护的集成] 下。

@@ -1,0 +1,175 @@
+= Anthropic 提示词缓存
+
+Anthropic 的 https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching[Prompt Caching] 通过缓存 API 调用中的重复上下文来降低成本和延迟。
+Anthropic SDK 模块支持提示词缓存，并具有可配置策略、TTL 和每消息类型设置。
+
+== 缓存策略
+
+通过 `AnthropicCacheStrategy` 可以使用五种缓存策略：
+
+[cols="2,5", stripes=even]
+|====
+| 战略|描述
+
+| `NONE` |无缓存（默认）。不添加缓存控制标头。
+| `SYSTEM_ONLY` |缓存系统消息内容和引文文档。最多使用 2 个缓存断点。
+| `TOOLS_ONLY` |仅缓存工具定义。使用 1 个缓存断点。
+| `SYSTEM_AND_TOOLS` |缓存系统消息、工具定义和引文文档。最多使用 3 个缓存断点。
+| `CONVERSATION_HISTORY` |缓存系统消息、工具定义、引文文档和对话消息。最多使用 4 个缓存断点。
+|====
+
+NOTE: Anthropic 每个请求最多允许 4 个缓存断点。
+该实现跟踪断点使用情况，并在达到限制后停止添加缓存控制。
+
+== 基本用法
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(1024)
+    .cacheOptions(AnthropicCacheOptions.builder()
+        .strategy(AnthropicCacheStrategy.SYSTEM_ONLY)
+        .build())
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt(List.of(
+        new SystemMessage("You are an expert assistant with deep domain knowledge..."),
+        new UserMessage("What is the capital of France?")),
+        options));
+----
+
+== 缓存配置选项
+
+`AnthropicCacheOptions` 提供对缓存行为的细粒度控制：
+
+[source,java]
+----
+var cacheOptions = AnthropicCacheOptions.builder()
+    .strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS)
+    .messageTypeTtl(MessageType.SYSTEM, AnthropicCacheTtl.ONE_HOUR)     // 1 hour TTL
+    .messageTypeMinContentLength(MessageType.SYSTEM, 100)                   // Min 100 chars
+    .multiBlockSystemCaching(true)                                          // Per-block caching
+    .build();
+----
+
+[cols="3,5,1", stripes=even]
+|====
+| 选项 |描述 |默认
+
+| `strategy` |要使用的缓存策略。 | `NONE`
+| `messageTypeTtl` |每个消息类型的 TTL。可用值：`FIVE_MINUTES`、`ONE_HOUR`。 | `FIVE_MINUTES` 适用于所有类型
+| `messageTypeMinContentLength` |缓存消息类型之前所需的最小内容长度。 | `1`
+| `contentLengthFunction` |用于计算内容长度的自定义函数（例如，Token 计数）。 | `String::length`
+| `multiBlockSystemCaching` |当`true`时，每个系统消息成为一个单独的可缓存块；缓存控制应用于倒数第二个块（静态前缀模式）。当 `false` 时，所有系统消息都连接到一个块中。 | `false`
+| `cacheToolResults` |当 `true` 时，缓存断点放置在请求的最后一个工具结果消息上，以便跨工具调用轮次缓存工具输出。与 `CONVERSATION_HISTORY` 一起生效。 | `false`
+|====
+
+== 缓存工具结果
+
+当回合触发工具调用时，每轮都会附加一条辅助`tool_use`消息和一条用户`tool_result`消息，并且每轮的增长历史都会发送回Anthropic。
+默认情况下，`CONVERSATION_HISTORY` 断点位于最后一条用户消息上，因此工具结果（附加在其后面）落在每个断点之外，并按每轮的未缓存输入计费。
+当工具输出很大时，这是浪费的。
+
+启用 `cacheToolResults` 在请求的最后一个工具结果块上放置断点。
+在下一轮中，Anthropic 从缓存中读取上一轮的工具结果，而不是重新处理它们：
+
+[source,java]
+----
+var cacheOptions = AnthropicCacheOptions.builder()
+    .strategy(AnthropicCacheStrategy.CONVERSATION_HISTORY)
+    .cacheToolResults(true)
+    .build();
+----
+
+断点移动到每轮的最新工具结果，因此前几轮的工具输出是从缓存中读取的，同时写入最新的。
+这会消耗一个额外的缓存断点（Anthropic 每个请求最多允许四个），为 `CONVERSATION_HISTORY` 下的工具、系统和最后用户断点留出空间。
+如果引用文档也存在，则五个断点会竞争四个插槽，并且工具定义断点将被删除。
+这不会影响缓存，因为工具定义在请求中位于系统提示词之前，并且被系统断点覆盖。
+TTL 和最小内容长度可通过 `messageTypeTtl(MessageType.TOOL, ...)` 和 `messageTypeMinContentLength(MessageType.TOOL, ...)` 配置。
+
+== 多块系统缓存
+
+当您同时拥有静态系统提示词和动态指令时，请使用多块系统缓存仅缓存静态部分：
+
+[source,java]
+----
+var cacheOptions = AnthropicCacheOptions.builder()
+    .strategy(AnthropicCacheStrategy.SYSTEM_ONLY)
+    .multiBlockSystemCaching(true)
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt(List.of(
+        new SystemMessage("You are an expert knowledge base assistant..."),  // Static (cached)
+        new SystemMessage("Today's date is 2025-02-23. User timezone: PST"), // Dynamic
+        new UserMessage("What are the latest updates?")),
+        AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .cacheOptions(cacheOptions)
+            .build()));
+----
+
+== Spring Boot 配置
+
+通过 `application.properties` 或 `application.yml` 配置提示词缓存：
+
+[source,properties]
+----
+spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_AND_TOOLS
+spring.ai.anthropic.chat.cache-options.multi-block-system-caching=true
+----
+
+== 访问缓存 Token 用法
+
+缓存 Token 指标可通过本机 SDK `Usage` 对象获得：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(prompt);
+
+com.anthropic.models.messages.Usage sdkUsage =
+    (com.anthropic.models.messages.Usage) response.getMetadata().getUsage().getNativeUsage();
+long cacheCreation = sdkUsage.cacheCreationInputTokens().orElse(0L);
+long cacheRead = sdkUsage.cacheReadInputTokens().orElse(0L);
+
+System.out.println("Cache creation tokens: " + cacheCreation);
+System.out.println("Cache read tokens: " + cacheRead);
+----
+
+在第一个请求中，`cacheCreationInputTokens` 将非零（Token 写入缓存）。
+在具有相同缓存前缀的后续请求中，`cacheReadInputTokens` 将不为零（Token 以降低的成本从缓存中读取）。
+
+== 对话历史记录缓存
+
+`CONVERSATION_HISTORY` 策略缓存整个对话上下文，包括系统消息、工具定义和最后的用户消息。
+这对于多轮对话很有用，否则增长的上下文将根据每个请求重新处理：
+
+[source,java]
+----
+var cacheOptions = AnthropicCacheOptions.builder()
+    .strategy(AnthropicCacheStrategy.CONVERSATION_HISTORY)
+    .build();
+
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .cacheOptions(cacheOptions)
+    .build();
+
+// First turn
+ChatResponse response1 = chatModel.call(
+    new Prompt(List.of(
+        new SystemMessage("You are a helpful assistant."),
+        new UserMessage("What is machine learning?")),
+        options));
+
+// Second turn - previous context is cached
+ChatResponse response2 = chatModel.call(
+    new Prompt(List.of(
+        new SystemMessage("You are a helpful assistant."),
+        new UserMessage("What is machine learning?"),
+        new AssistantMessage(response1.getResult().getOutput().getText()),
+        new UserMessage("Can you give me an example?")),
+        options));
+----

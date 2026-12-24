@@ -1,0 +1,213 @@
+[[session-recall]]
+= 记起
+:page-aliases: api/session/recall.adoc
+
+压缩通过将较旧的消息从活动视图中移出来保持提示词较小。
+它们保留在日志中。
+回忆是再次找到它们的方式：对会话消息进行关键字搜索，查找您的代码，并通过工具搜索模型。
+
+== 搜索会话
+
+`SessionService.searchEvents(id, query)` 返回 `EventQuery` 找到的消息事件，最早的在前，一次一页。
+
+[source,java]
+----
+// The first page of the messages that contain "invoice", ignoring case
+List<SessionEvent> found = sessionService.searchEvents(id, EventQuery.keyword("invoice"));
+
+// Messages that contain both words, from the last week, second page of 20
+EventQuery query = EventQuery.builder()
+    .keywords("invoice", "refund")
+    .matchMode(EventQuery.MatchMode.ALL)
+    .since(Instant.now().minus(7, ChronoUnit.DAYS))
+    .page(1)
+    .pageSize(20)
+    .build();
+----
+
+[cols="1,3", options="header"]
+|===
+| 选项 |意义
+
+| `keywords`
+| 一个或多个关键字，最多 20 个，每个关键字最多 200 个字符。
+当消息文本包含关键字时，关键字就会匹配，忽略大小写。
+它被视为文本：`%`、`_` 和 `[` 不是通配符。
+
+| `matchMode`
+| `ANY`，默认值，匹配包含其中一个关键字的消息； `ALL` 一条包含所有内容的消息。
+
+| `messageTypes`
+| 要搜索的消息类型；默认情况下每种类型。
+
+| `since`
+| 仅在这一瞬间或之后发生的事件，精确到微秒。
+
+| `page`、`pageSize`
+| 匹配的从零开始的页面及其大小，默认为 10，最多 100。
+前 1000 个匹配项内的搜索页面；超出它们的页面将被拒绝。
+|===
+
+边界限制了一次搜索的成本：商店读取从第一个搜索到所需页面的匹配项。
+
+搜索涵盖的内容与 xref:memory/session/event-filter.adoc[`EventFilter`] 读取的区别，后者服务于提示词：
+
+* *整个日志。*
+搜索会发现压缩所覆盖的事件。
+它不查看活动视图。
+* *仅限消息，按文本显示。*
+不搜索其他类型的事件。
+工具结果将其数据携带在消息文本之外，因此找不到它。
+* *绝不合成事件。*
+摘要重复了日志中仍然保留的内容。
+* *一次会议。*
+搜索永远不会读取另一个会话。
+要搜索一个用户的会话，请使用 `findByMetadata(SessionAttributes.PRINCIPAL_NAME, name)` 列出它们并搜索每个用户。
+* *超出 ASCII 的字母遵循存储。*
+ASCII 文本在任何地方的匹配方式都是相同的。
+对于其他文本，数据库由其排序规则决定：例如，MySQL 和 MariaDB 默认情况下会忽略重音符号，因此 `cafe` 会在那里找到 `café`，而不是在 PostgreSQL 上。
+数据库会折叠关键字和文本的大小写，因此消息始终与它自己的单词匹配。
+
+`JdbcSessionRepository` 在 SQL 中运行搜索。
+未实现它的存储库会读取会话日志并在内存中进行匹配，这就是 `EventQuery.apply(events)` 所做的事情。
+
+[[session-recall-tool]]
+== `conversation_search` 工具
+
+`SessionRecallTools` 为模型提供了与工具相同的搜索功能。
+当模型需要不再在其上下文中的东西时，它会调用它。
+
+[source,java]
+----
+ChatClient client = ChatClient.builder(chatModel)
+    .defaultAdvisors(SessionAdvisors.builder(sessionService).build())
+    .defaultTools(SessionRecallTools.builder(sessionService).build())
+    .build();
+
+String reply = client.prompt()
+    .user(text)
+    .advisors(SessionAdvisors.session(sessionId))
+    .toolContext(Map.of(SessionRecallTools.SESSION_ID_CONTEXT_KEY, sessionId))   // <1>
+    .call()
+    .content();
+----
+<1> 工具读取会话以从工具上下文中进行搜索。
+非 `String` 的值（例如 `UUID`）由其文本获取。
+Advisor 参数不会到达工具，因此会话 ID 会传递两次：传递到 Advisor 和工具上下文。
+两者都使用相同的密钥。
+<<session-recall-session-id>> 展示了如何通过一次。
+
+该工具从模型中获取这些参数：
+
+[cols="1,3", options="header"]
+|===
+| 论证|意义
+
+| `query`
+| 一个或多个关键字，以逗号分隔。
+关键字是文字文本：`invoice, refund` 查找两个单词，`invoice refund` 查找该确切的短语。
+
+| `match`
+| `any`，默认值，或 `all`。
+另一个值会获取错误文本。
+
+| `page`
+| 匹配的页面，从 0 开始。
+|===
+
+它以 JSON 的形式返回一页匹配项，最旧的排在最前面：
+
+[source,json]
+----
+{
+  "results": [
+    { "timestamp": "2026-11-11T09:30:00Z", "type": "user", "text": "Where is my invoice?" }
+  ],
+  "nextPage": 1
+}
+----
+
+当页面已满时，`nextPage` 就会出现，因此可能会出现更多匹配项，并且搜索仍然可以读取该页面。
+如果没有匹配，该工具将回答“未找到结果”和“没有更多结果”。在稍后的页面上。
+超出上述范围的查询会收到模型可以执行操作的错误文本。
+
+两个构建器选项绑定一个调用放入提示词的内容：
+
+* `pageSize(n)`：页面上的匹配项，默认10个。
+* `maxTextLength(n)`：结果的最长文本，默认1000个字符。
+较长的消息将被剪切为围绕其包含的第一个关键字的摘录，并在被剪切的位置使用 `...`。
+如果没有这个界限，搜索可能会将压缩取出的内容放回到提示词中。
+
+搜索涵盖整个日志，包括当前回合，因此提出问题的消息可以在其自己的匹配项中。
+
+该模型从不命名会话。
+该工具只搜索工具上下文的会话，仅进行读取。
+
+[[session-recall-session-id]]
+== 为工具提供会话 ID
+
+该工具需要调用的工具上下文中的会话 ID。
+有两种方法可以将其放在那里。
+
+=== 每次通话时传递它
+
+这是默认值，如上所示：`advisors(SessionAdvisors.session(sessionId))` 旁边的 `toolContext(Map.of(SessionRecallTools.SESSION_ID_CONTEXT_KEY, sessionId))`。
+没有任何内容到达您的代码未放置在那里的工具上下文。
+
+忽略它的调用会以两种方式之一出错，并且仅当模型决定搜索时：
+
+* 对于不保存会话 ID 的工具上下文，该工具不会搜索任何内容，并告诉模型搜索不可用。
+* 如果根本没有工具上下文，调用将失败并显示 `IllegalArgumentException`：Spring AI 不会调用采用 `ToolContext` 的工具。
+
+=== 让回合Advisor加上它
+
+通过 `sessionIdInToolContext(true)`，`SessionTurnAdvisor` 将会话 ID 放入它建议的每个调用的工具上下文中。
+然后将会话 ID 传递一次：
+
+[source,java]
+----
+ChatClient client = ChatClient.builder(chatModel)
+    .defaultAdvisors(SessionAdvisors.builder(sessionService)
+        .sessionIdInToolContext(true)
+        .build())
+    .defaultTools(SessionRecallTools.builder(sessionService).build())
+    .build();
+
+String reply = client.prompt()
+    .user(text)
+    .advisors(SessionAdvisors.session(sessionId))
+    .call()
+    .content();
+----
+
+您的代码在工具上下文中设置的会话 ID 会保留，并且工具上下文的其他条目将保留。
+选项在转牌Advisor上，所以需要你自己的`SessionAdvisors`或`SessionTurnAdvisor`；单独的内存Advisor不添加id。
+
+默认情况下它是关闭的，因为工具上下文不是会话工具私有的。
+它适用于通话的每个工具。
+打开该选项会产生以下后果：
+
+* *每个采用 `ToolContext` 的工具都会看到会话 ID*，而不仅仅是 `conversation_search`。
+* *MCP服务器接收它。*
+Spring AI 将工具上下文的条目作为工具调用的元数据发送到 MCP 服务器。
+启用该选项后，模型调用的每个 MCP 工具都会将会话 ID 携带到其服务器。
+为了将其排除在外，请声明一个将密钥排除在外的 `ToolContextToMcpMetaConverter` bean：
++
+[source,java]
+----
+@Bean
+ToolContextToMcpMetaConverter toolContextToMcpMetaConverter() {
+    ToolContextToMcpMetaConverter defaults = ToolContextToMcpMetaConverter.defaultConverter();
+    return toolContext -> {
+        Map<String, Object> meta = new HashMap<>(defaults.convert(toolContext));
+        meta.remove(SessionRecallTools.SESSION_ID_CONTEXT_KEY);
+        return meta;
+    };
+}
+----
+* *采用 `ToolContext` 的工具不再因缺少工具上下文而被拒绝。*
+如果没有该选项，Spring AI 将导致在没有工具上下文的情况下到达此类工具的调用失败。
+有了它，工具上下文永远不会为空，因此该工具可以运行，并且上下文保存会话 ID，并且不包含该工具可能期望的任何条目。
+
+从代码将会话 ID 放入工具上下文的那一刻起，前两个结果也适用于第一种方式。
+不同之处在于，这是您的代码的选择，逐个调用。

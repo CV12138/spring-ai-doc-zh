@@ -1,0 +1,460 @@
+= MCP 客户端注释
+:page-aliases: api/mcp/mcp-annotations-client.adoc
+
+MCP 客户端注释提供了一种使用 Java 注释实现 MCP 客户端处理程序的声明性方法。 
+这些注释简化了服务器通知和客户端操作的处理。
+
+[IMPORTANT]
+**所有 MCP 客户端注释必须包含 `clients` 参数**，以将处理程序与特定的 MCP 客户端连接相关联。
+`clients` 必须与应用程序属性中配置的连接名称匹配。
+
+NOTE: 相同的方法还服务于使用 MCP 2026-07-28（“现代”）协议修订版的连接，因此一种方法可以响应传统服务器和现代服务器。
+在现代连接中，为每个工具调用设置 `@McpElicitation` 和 `@McpProgress` 方法，并且可以将该调用的 `ToolContext` 作为附加参数。
+对于设置 `listen=true` 的现代连接，调用 `@McpToolListChanged`、`@McpPromptListChanged` 和 `@McpResourceListChanged` 方法。
+现代连接不会调用 `@McpSampling` 和 `@McpLogging` 方法，因为现代客户端既不支持采样也不支持日志记录。
+有关详细信息，请参阅 xref:mcp/client/modern.adoc[Modern Connections]。
+
+== 客户端注释
+
+=== @McpLogging
+
+`@McpLogging` 注释处理来自 MCP 服务器的日志消息通知。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class LoggingHandler {
+
+    @McpLogging(clients = "my-mcp-server")
+    public void handleLoggingMessage(LoggingMessageNotification notification) {
+        System.out.println("Received log: " + notification.level() + 
+                          " - " + notification.data());
+    }
+}
+----
+
+==== 具有单独的参数
+
+[source,java]
+----
+@McpLogging(clients = "my-mcp-server")
+public void handleLoggingWithParams(LoggingLevel level, String logger, String data) {
+    System.out.println(String.format("[%s] %s: %s", level, logger, data));
+}
+----
+
+=== @Mcp采样
+
+`@McpSampling` 注释处理来自 MCP 服务器的采样请求以完成大语言模型。
+
+==== 同步实施
+
+[source,java]
+----
+@Component
+public class SamplingHandler {
+
+    @McpSampling(clients = "llm-server")
+    public CreateMessageResult handleSamplingRequest(CreateMessageRequest request) {
+        // Process the request and generate a response
+        String response = generateLLMResponse(request);
+        
+        return CreateMessageResult.builder(Role.ASSISTANT, response, "gpt-5.4-mini")
+            .build();
+    }
+}
+----
+
+==== 异步实现
+
+[source,java]
+----
+@Component
+public class AsyncSamplingHandler {
+
+    @McpSampling(clients = "llm-server")
+    public Mono<CreateMessageResult> handleAsyncSampling(CreateMessageRequest request) {
+        return Mono.fromCallable(() -> {
+            String response = generateLLMResponse(request);
+
+            return CreateMessageResult.builder(Role.ASSISTANT, response, "gpt-5.4-mini")
+                .build();
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+}
+----
+
+=== @McpElicitation
+
+`@McpElicitation` 注释处理启发请求以从用户收集附加信息。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class ElicitationHandler {
+
+    @McpElicitation(clients = "interactive-server")
+    public ElicitResult handleElicitationRequest(ElicitRequest request) {
+        if (!(request instanceof ElicitFormRequest formRequest)) {
+            return new ElicitResult(ElicitResult.Action.DECLINE, null);
+        }
+        // Present the form to the user and gather input
+        Map<String, Object> userData = presentFormToUser(formRequest.requestedSchema());
+        
+        if (userData != null) {
+            return new ElicitResult(ElicitResult.Action.ACCEPT, userData);
+        } else {
+            return new ElicitResult(ElicitResult.Action.DECLINE, null);
+        }
+    }
+}
+----
+
+==== 与用户交互
+
+[source,java]
+----
+@McpElicitation(clients = "interactive-server")
+public ElicitResult handleInteractiveElicitation(ElicitRequest request) {
+    if (!(request instanceof ElicitFormRequest formRequest)) {
+        return new ElicitResult(ElicitResult.Action.DECLINE, null);
+    }
+    Map<String, Object> schema = formRequest.requestedSchema();
+    Map<String, Object> userData = new HashMap<>();
+    
+    // Check what information is being requested
+    if (schema != null && schema.containsKey("properties")) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+        
+        // Gather user input based on schema
+        if (properties.containsKey("name")) {
+            userData.put("name", promptUser("Enter your name:"));
+        }
+        if (properties.containsKey("email")) {
+            userData.put("email", promptUser("Enter your email:"));
+        }
+        if (properties.containsKey("preferences")) {
+            userData.put("preferences", gatherPreferences());
+        }
+    }
+    
+    return new ElicitResult(ElicitResult.Action.ACCEPT, userData);
+}
+----
+
+==== 异步启发
+
+[source,java]
+----
+@McpElicitation(clients = "interactive-server")
+public Mono<ElicitResult> handleAsyncElicitation(ElicitRequest request) {
+    return Mono.fromCallable(() -> {
+        // Async user interaction
+        Map<String, Object> userData = asyncGatherUserInput(request);
+        return new ElicitResult(ElicitResult.Action.ACCEPT, userData);
+    }).timeout(Duration.ofSeconds(30))
+      .onErrorReturn(new ElicitResult(ElicitResult.Action.CANCEL, null));
+}
+----
+
+=== @McpProgress
+
+`@McpProgress` 注释处理长时间运行的操作的进度通知。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class ProgressHandler {
+
+    @McpProgress(clients = "my-mcp-server")
+    public void handleProgressNotification(ProgressNotification notification) {
+        double percentage = notification.progress() * 100;
+        System.out.println(String.format("Progress: %.2f%% - %s", 
+            percentage, notification.message()));
+    }
+}
+----
+
+==== 具有单独的参数
+
+处理程序可以采用三个参数：`double` 形式的进度、`String` 形式的进度 Token 以及 `String` 形式的总计（当服务器未发送总计时为 `null`）。
+使用 `ProgressNotification` 参数读取消息，或者当服务器发送数字进度 Token 时。
+
+[source,java]
+----
+@McpProgress(clients = "my-mcp-server")
+public void handleProgressWithDetails(double progress, String progressToken, String total) {
+    if (total != null) {
+        System.out.println(String.format("[%s] %.0f/%s", progressToken, progress, total));
+    } else {
+        System.out.println(String.format("[%s] %.2f%%", progressToken, progress * 100));
+    }
+
+    // Update UI progress bar
+    updateProgressBar(progressToken, progress);
+}
+----
+
+==== 客户特定进展
+
+[source,java]
+----
+@McpProgress(clients = "long-running-server")
+public void handleLongRunningProgress(ProgressNotification notification) {
+    // Track progress for specific server
+    progressTracker.update("long-running-server", notification);
+    
+    // Send notifications if needed
+    if (notification.progress() >= 1.0) {
+        notifyCompletion(notification.progressToken());
+    }
+}
+----
+
+=== @McpToolListChanged
+
+当服务器的工具列表发生更改时，`@McpToolListChanged` 注释会处理通知。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class ToolListChangedHandler {
+
+    @McpToolListChanged(clients = "tool-server")
+    public void handleToolListChanged(List<McpSchema.Tool> updatedTools) {
+        System.out.println("Tool list updated: " + updatedTools.size() + " tools available");
+        
+        // Update local tool registry
+        toolRegistry.updateTools(updatedTools);
+        
+        // Log new tools
+        for (McpSchema.Tool tool : updatedTools) {
+            System.out.println("  - " + tool.name() + ": " + tool.description());
+        }
+    }
+}
+----
+
+==== 异步处理
+
+[source,java]
+----
+@McpToolListChanged(clients = "tool-server")
+public Mono<Void> handleAsyncToolListChanged(List<McpSchema.Tool> updatedTools) {
+    return Mono.fromRunnable(() -> {
+        // Process tool list update asynchronously
+        processToolListUpdate(updatedTools);
+        
+        // Notify interested components
+        eventBus.publish(new ToolListUpdatedEvent(updatedTools));
+    }).then();
+}
+----
+
+==== 特定于客户的工具更新
+
+[source,java]
+----
+@McpToolListChanged(clients = "dynamic-server")
+public void handleDynamicServerToolUpdate(List<McpSchema.Tool> updatedTools) {
+    // Handle tools from a specific server that frequently changes its tools
+    dynamicToolManager.updateServerTools("dynamic-server", updatedTools);
+    
+    // Re-evaluate tool availability
+    reevaluateToolCapabilities();
+}
+----
+
+=== @McpResourceListChanged
+
+`@McpResourceListChanged` 注释在服务器的资源列表更改时处理通知。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class ResourceListChangedHandler {
+
+    @McpResourceListChanged(clients = "resource-server")
+    public void handleResourceListChanged(List<McpSchema.Resource> updatedResources) {
+        System.out.println("Resources updated: " + updatedResources.size());
+        
+        // Update resource cache
+        resourceCache.clear();
+        for (McpSchema.Resource resource : updatedResources) {
+            resourceCache.register(resource);
+        }
+    }
+}
+----
+
+==== 具有资源分析功能
+
+[source,java]
+----
+@McpResourceListChanged(clients = "resource-server")
+public void analyzeResourceChanges(List<McpSchema.Resource> updatedResources) {
+    // Analyze what changed
+    Set<String> newUris = updatedResources.stream()
+        .map(McpSchema.Resource::uri)
+        .collect(Collectors.toSet());
+    
+    Set<String> removedUris = previousUris.stream()
+        .filter(uri -> !newUris.contains(uri))
+        .collect(Collectors.toSet());
+    
+    if (!removedUris.isEmpty()) {
+        handleRemovedResources(removedUris);
+    }
+    
+    // Update tracking
+    previousUris = newUris;
+}
+----
+
+=== @McpPromptListChanged
+
+当服务器的提示词列表更改时，`@McpPromptListChanged` 注释处理通知。
+
+==== 基本用法
+
+[source,java]
+----
+@Component
+public class PromptListChangedHandler {
+
+    @McpPromptListChanged(clients = "prompt-server")
+    public void handlePromptListChanged(List<McpSchema.Prompt> updatedPrompts) {
+        System.out.println("Prompts updated: " + updatedPrompts.size());
+        
+        // Update prompt catalog
+        promptCatalog.updatePrompts(updatedPrompts);
+        
+        // Refresh UI if needed
+        if (uiController != null) {
+            uiController.refreshPromptList(updatedPrompts);
+        }
+    }
+}
+----
+
+==== 异步处理
+
+[source,java]
+----
+@McpPromptListChanged(clients = "prompt-server")
+public Mono<Void> handleAsyncPromptUpdate(List<McpSchema.Prompt> updatedPrompts) {
+    return Flux.fromIterable(updatedPrompts)
+        .flatMap(prompt -> validatePrompt(prompt))
+        .collectList()
+        .doOnNext(validPrompts -> {
+            promptRepository.saveAll(validPrompts);
+        })
+        .then();
+}
+----
+
+== Spring Boot 集成
+
+使用 Spring Boot 自动配置，会自动检测并注册客户端处理程序：
+
+[source,java]
+----
+@SpringBootApplication
+public class McpClientApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(McpClientApplication.class, args);
+    }
+}
+
+@Component
+public class MyClientHandlers {
+
+    @McpLogging(clients = "my-server")
+    public void handleLogs(LoggingMessageNotification notification) {
+        // Handle logs
+    }
+
+    @McpSampling(clients = "my-server")
+    public CreateMessageResult handleSampling(CreateMessageRequest request) {
+        // Handle sampling
+    }
+
+    @McpProgress(clients = "my-server")
+    public void handleProgress(ProgressNotification notification) {
+        // Handle progress
+    }
+}
+----
+
+自动配置将：
+
+1. 扫描带有 MCP 客户端注释的 bean
+2. 创建适当的规格
+3. 使用 MCP 客户端注册它们
+4. 支持同步和异步实现
+5. 使用特定于客户端的处理程序处理多个客户端
+
+== 配置属性
+
+配置客户端注释扫描器和客户端连接：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        type: SYNC  # or ASYNC
+        annotation-scanner:
+          enabled: true
+        # Configure client connections - the connection names become clients values
+        streamable-http:
+          connections:
+            my-server:  # This becomes the clients
+              url: http://localhost:8080
+            tool-server:  # Another clients
+              url: http://localhost:8081
+        stdio:
+          connections:
+            local-server:  # This becomes the clients
+              command: /path/to/mcp-server
+              args:
+                - --mode=production
+----
+
+[IMPORTANT]
+注释中的 `clients` 参数必须与配置中定义的连接名称匹配。
+在上面的示例中，有效的 `clients` 值为：`"my-server"`、`"tool-server"` 和 `"local-server"`。
+
+== 与 MCP 客户端一起使用
+
+带注释的处理程序会自动与 MCP 客户端集成：
+
+[source,java]
+----
+@Autowired
+private List<McpSyncClient> mcpClients;
+
+// The clients will automatically use your annotated handlers based on clients
+// No manual registration needed - handlers are matched to clients by name
+----
+
+对于每个 MCP 客户端连接，当相应事件发生时，将自动注册并调用匹配 `clients` 的处理程序。
+
+== 其他资源
+
+* xref:mcp/annotations/index.adoc[MCP 注释概述]
+* xref:mcp/annotations/server.adoc[服务器注释]
+* xref:mcp/annotations/special-params.adoc[特殊参数]
+* xref:mcp/client/index.adoc[MCP 客户端引导启动器]

@@ -1,0 +1,303 @@
+= Ollama 嵌入
+:page-aliases: api/embeddings/ollama-embeddings.adoc
+
+使用 https://ollama.ai/[Ollama]，您可以在本地运行各种 https://ollama.com/search?c=embedding[AI 模型 ] 并从中生成嵌入。
+嵌入是浮点数的向量（列表）。
+两个向量之间的距离衡量它们的相关性。
+距离小表明相关性高，距离大表明相关性低。
+
+`OllamaEmbeddingModel` 实现利用 Ollama https://github.com/ollama/ollama/blob/main/docs/api.md#generate-embeddings[Embeddings API] 端点。
+
+== 先决条件
+
+您首先需要访问 Ollama 实例。
+有几个选项，包括以下选项：
+
+* link:https://ollama.com/download[在本地计算机上下载并安装 Ollama]。
+* 通过 Testcontainers] 配置并运行 xref:evaluation/testcontainers.adoc[。
+
+您可以从 https://ollama.com/search?c=embedding[Ollama 模型库] 中提取要在应用程序中使用的模型：
+
+[source,shellscript]
+----
+ollama pull <model-name>
+----
+
+
+您还可以拉动数千个免费的 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型中的任何一个]：
+
+[source,shellscript]
+----
+ollama pull hf.co/<username>/<model-repository>
+----
+
+或者，您可以启用自动下载任何所需模型的选项：xref:auto-pulling-models[自动拉动模型]。
+
+== 自动配置
+
+Spring AI 为 Ollama 嵌入模型提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
+请参阅存储库部分将这些存储库添加到您的构建系统中。
+
+=== 基本属性
+
+前缀 `spring.ai.ollama` 是配​​置到 Ollama 的连接的属性前缀
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.base-url | Ollama API 服务器运行的基本 URL。 | `+http://localhost:11434+`
+|====
+
+以下是初始化 Ollama 集成和 xref:auto-pulling-models[自动拉动模型] 的属性。
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.init.pull 模型策略 | spring.AI.Ollama.init.pull-model-strategy是否在启动时拉取模型以及如何拉取模型。 | `never`
+| spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout等待模型被拉取需要多长时间。 | `5m`
+| spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries模型拉取操作的最大重试次数。 | `0`
+| spring.AI.Ollama.init.嵌入.include | spring.AI.Ollama.init.嵌入.include |将此类模型包含在初始化任务中。 | `true`
+| spring.AI.Ollama.init.嵌入.附加模型 | spring.AI.Ollama.init.嵌入.additional-models |除了通过默认属性配置的模型之外，还需要初始化其他模型。 | `[]`
+|====
+
+=== 嵌入属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.embedding` 的顶级属性来配置启用和禁用嵌入自动配置。
+
+要启用， spring.AI.model.嵌入=Ollama （默认启用）
+
+要禁用， spring.AI.model.嵌入=none （或任何与 Ollama 不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.ollama.embedding` 是配​​置 Ollama 嵌入模型的属性前缀。
+它包括 Ollama 请求（高级）参数，例如 `model`、`keep-alive` 和 `truncate` 以及 Ollama 模型属性。
+
+以下是 Ollama 嵌入模型的高级请求参数：
+
+[cols="4,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| 弹簧.AI.模型.嵌入 |启用 Ollama 嵌入模型自动配置。 | Ollama
+| 弹簧.AI.Ollama.嵌入.模型| https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的模型] 的名称。
+您可以使用专用的 https://ollama.com/search?c=embedding[Embedding Model] 类型 | mxbai-嵌入-大
+| spring.AI.Ollama.嵌入.保持活动 |控制模型在请求后加载到内存中的时间长度 | 5m
+| spring.AI.Ollama.嵌入.truncate |截断每个输入的末尾以适合上下文长度。如果为 false 并且超出上下文长度，则返回错误。  |真的
+|====
+
+
+TIP: 通过将请求特定的 <<embedding-options>> 添加到 `EmbeddingRequest` 调用，可以在运行时覆盖所有以 `spring.ai.ollama.embedding` 为前缀的属性。
+
+== 运行时选项 [[嵌入-选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/api/OllamaEmbeddingOptions.java[OllamaEmbeddingOptions.java] 提供 Ollama 配置，例如要使用的模型、低级 GPU 和 CPU 调整等。
+
+IMPORTANT: `OllamaOptions` 类已被删除。
+聊天模型使用 `OllamaChatOptions`，嵌入模型使用 `OllamaEmbeddingOptions`。
+
+也可以使用 `spring.ai.ollama.embedding` 属性配置默认选项。
+
+在启动时，使用 `OllamaEmbeddingModel.builder().options(...)` 配置用于所有嵌入请求的默认选项。
+在运行时，您可以使用 `OllamaEmbeddingOptions` 实例作为 `EmbeddingRequest` 的一部分来覆盖默认选项。
+
+例如，要覆盖特定请求的默认模型名称：
+
+[source,java]
+----
+EmbeddingResponse embeddingResponse = embeddingModel.call(
+    new EmbeddingRequest(List.of("Hello World", "World is big and salvation is near"),
+        OllamaEmbeddingOptions.builder()
+            .model("Different-Embedding-Model-Deployment-Name")
+            .truncate(false)
+            .build()));
+----
+
+[[auto-pulling-models]]
+== 自动拉动模型
+
+当 Ollama 实例中不可用时，Spring AI Ollama 可以自动拉取模型。
+此功能对于开发和测试以及将应用程序部署到新环境特别有用。
+
+TIP: 您还可以按名称拉出数千个免费 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
+
+拉取模型的策略有以下三种：
+
+* `always`（在 `PullModelStrategy.ALWAYS` 中定义）：始终拉取模型，即使它已经可用。
+有助于确保您使用的是最新版本的模型。
+* `when_missing`（在 `PullModelStrategy.WHEN_MISSING` 中定义）：仅在模型尚不可用时才拉取模型。
+这可能会导致使用旧版本的模型。
+* `never`（在`PullModelStrategy.NEVER`中定义）：永远不要自动拉动模型。
+
+CAUTION: 由于下载模型时可能会出现延迟，因此不建议在生产环境中使用自动拉取。
+相反，请考虑提前评估和预下载必要的模型。
+
+通过配置属性和默认选项定义的所有模型都可以在启动时自动拉取。
+您可以使用配置属性配置拉取策略、超时和最大重试次数：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        timeout: 60s
+        max-retries: 1
+----
+
+CAUTION: 在所有指定模型在 Ollama 中可用之前，应用程序将不会完成其初始化。
+根据模型大小和互联网连接速度，这可能会显着减慢应用程序的启动时间。
+
+您可以在启动时初始化其他模型，这对于运行时动态使用的模型很有用：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        embedding:
+          additional-models:
+            - mxbai-embed-large
+            - nomic-embed-text
+----
+
+如果您只想将拉动策略应用于特定类型的模型，则可以从初始化任务中排除嵌入模型：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        embedding:
+          include: false
+----
+
+此配置会将拉动策略应用于除嵌入模型之外的所有模型。
+
+== 拥抱脸部模型
+
+Ollama 可以开箱即用地访问所有 https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱面 ] 嵌入模型。
+您可以按名称拉取其中任何模型：`ollama pull hf.co/<username>/<model-repository>` 或配置自动拉取策略：xref:auto-pulling-models[自动拉取模型]：
+
+[source]
+----
+spring.ai.ollama.embedding.model=hf.co/mixedbread-ai/mxbai-embed-large-v1
+spring.ai.ollama.init.pull-model-strategy=always
+----
+
+- `spring.ai.ollama.embedding.model`：指定要使用的 https://huggingface.co/models?library=gguf&sort=trending[Hugging 面 GGUF 模型 ]。 
+- `spring.ai.ollama.init.pull-model-strategy=always`：（可选）在启动时启用自动模型拉动。 
+对于生产，您应该预先下载模型以避免延迟：`ollama pull hf.co/mixedbread-ai/mxbai-embed-large-v1`。
+
+== 样品控制器
+
+这将创建一个 `EmbeddingModel` 实现，您可以将其注入到您的类中。
+以下是使用 `EmbeddingModel` 实现的简单 `@Controller` 类的示例。
+
+[source,java]
+----
+@RestController
+public class EmbeddingController {
+
+    private final EmbeddingModel embeddingModel;
+
+    @Autowired
+    public EmbeddingController(EmbeddingModel embeddingModel) {
+        this.embeddingModel = embeddingModel;
+    }
+
+    @GetMapping("/ai/embedding")
+    public Map embed(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        EmbeddingResponse embeddingResponse = this.embeddingModel.embedForResponse(List.of(message));
+        return Map.of("embedding", embeddingResponse);
+    }
+}
+----
+
+== 手动配置
+
+如果您不使用 Spring Boot，则可以手动配置 `OllamaEmbeddingModel`。
+为此，将 spring-AI-Ollama 依赖项添加到项目的 Maven pom.XML 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+NOTE: `spring-ai-ollama` 依赖项还提供对 `OllamaChatModel` 的访问。
+有关 `OllamaChatModel` 的更多信息，请参阅 xref:integrations/models/ollama/chat.adoc[Ollama ChatClient ] 部分。
+
+接下来，创建一个 `OllamaEmbeddingModel` 实例，并使用它通过专用的 `chroma/all-minilm-l6-v2-f32` 嵌入模型计算两个输入文本的嵌入：
+
+[source,java]
+----
+var ollamaApi = OllamaApi.builder().build();
+
+var embeddingModel = OllamaEmbeddingModel.builder()
+    .ollamaApi(ollamaApi)
+    .options(OllamaEmbeddingOptions.builder()
+        .model("chroma/all-minilm-l6-v2-f32")
+        .build())
+    .build();
+
+EmbeddingResponse embeddingResponse = embeddingModel.call(
+    new EmbeddingRequest(List.of("Hello World", "World is big and salvation is near"),
+        OllamaEmbeddingOptions.builder()
+            .model("chroma/all-minilm-l6-v2-f32")
+            .truncate(false)
+            .build()));
+----
+
+`OllamaEmbeddingOptions` 提供所有嵌入请求的配置信息。

@@ -1,0 +1,365 @@
+= Apache Cassandra向量存储
+:page-aliases: api/vectordbs/apache-cassandra.adoc
+
+本部分将引导您完成设置 `CassandraVectorStore` 以存储文档嵌入并执行相似性搜索。
+
+== 什么是 Apache Cassandra？
+
+link:https://cassandra.apache.org[Apache Cassandra®] 是一个真正的开源分布式数据库，以线性可扩展性、经过验证的容错性和低延迟而闻名，使其成为关键任务事务数据的完美平台。
+
+其矢量相似性搜索 (VSS) 基于 JVector 库，可确保一流的性能和相关性。
+
+Apache Cassandra 中的矢量搜索非常简单：
+[source,sql]
+----
+SELECT content FROM table ORDER BY content_vector ANN OF query_embedding;
+----
+
+有关这方面的更多文档可以阅读 https://cassandra.apache.org/doc/latest/cassandra/getting-started/vector-search-quickstart.html[here]。
+
+该 Spring AI 向量存储设计用于全新的 RAG 应用程序，并且能够在现有数据和表格的基础上进行改造。
+
+该存储还可以用于现有数据库中的非 RAG 用例，例如语义搜索、地理位置邻近搜索等
+
+商店将根据其配置根据需要自动创建或增强模式。
+如果您不想修改架构，请使用 `initializeSchema` 配置存储。
+
+使用 spring-boot-autoconfigure 时，根据 Spring Boot 标准，`initializeSchema` 默认为 `false`，并且您必须通过在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入架构创建/修改。
+
+== 什么是JVector？
+
+link:https://github.com/jbellis/jvector[JVector]是一个纯Java嵌入式矢量搜索引擎。
+
+它与其他 HNSW 矢量相似性搜索实现的区别在于：
+
+* 算法快。
+JVector 使用受 DiskANN 和相关研究启发的最先进的图形算法，可提供高召回率和低延迟。
+* 实施速度快。
+JVector 使用巴拿马 SIMD API 来加速索引构建和查询。
+* 内存高效。
+JVector 使用乘积量化来压缩向量，以便它们可以在搜索期间保留在内存中。
+* 磁盘感知。
+JVector 的磁盘布局旨在在查询时执行最少的必要 iops。
+* 并发。
+索引构建线性扩展至至少 32 个线程。
+线程加倍，构建时间减半。
+* 增量式。
+在构建索引时查询索引。
+添加向量和在搜索结果中找到它之间没有延迟。
+* 易于嵌入。
+API 是为简单的嵌入而设计的，由人们在生产中使用它。
+
+== 先决条件
+
+1. 用于计算文档嵌入的 `EmbeddingModel` 实例。
+这通常配置为 Spring Bean。
+有多种选择：
+
+- `Transformers Embedding` - 计算本地环境中的嵌入。
+默认情况下是通过 ONNX 和全 MiniLM-L6-v2 句子转换器。
+这才有效。
+- 如果您想使用 OpenAI 的嵌入 - 使用 OpenAI 嵌入端点。
+您需要在 link:https://platform.openai.com/signup[OpenAI Signup] 创建帐户，并在 link:https://platform.openai.com/account/api-keys[API Keys] 生成 API 密钥 Token。
+- 还有更多选择，请参阅 `Embeddings API` 文档。
+
+2. Apache Cassandra 实例，版本 5.0-beta1 起
+a. link:https://cassandra.apache.org/_/quickstart.html[DIY快速入门]
+b.对于托管产品 https://astra.datastax.com/[Astra DB] 提供健康的免费套餐产品。
+
+== 依赖关系
+
+TIP: 对于依赖项管理，我们建议使用 Spring AI BOM，如 xref:get-started/project-setup.adoc#dependency-management[依赖项管理] 部分中所述。
+
+将这些依赖项添加到您的项目中：
+
+* 仅适用于 Cassandra 向量存储：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-cassandra-store</artifactId>
+</dependency>
+----
+
+* 或者，对于商店的 Spring Boot 自动配置及其 `CqlSession`：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-cassandra</artifactId>
+</dependency>
+----
+
+The starter does not include an 嵌入模型.
+添加 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 实现之一，例如用于本地 ONNX all-MiniLM-L6-v2 模型的 `spring-ai-starter-model-transformers`。
+
+== 配置属性
+
+您可以在 Spring Boot 配置中使用以下属性来自定义 Apache Cassandra 向量存储。
+
+[cols="2,1",stripes=even]
+|===
+|属性|默认值
+
+|`spring.ai.vectorstore.cassandra.keyspace`|spring框架
+|`spring.ai.vectorstore.cassandra.table`|ai_vector_store
+|`spring.ai.vectorstore.cassandra.initialize-schema`|假
+|`spring.ai.vectorstore.cassandra.index-name`|
+|`spring.ai.vectorstore.cassandra.content-column-name`|内容
+|`spring.ai.vectorstore.cassandra.embedding-column-name`|嵌入
+|`spring.ai.vectorstore.cassandra.fixed-thread-pool-executor-size`|16
+|===
+
+== 用法
+
+=== 基本用法
+
+创建一个 CassandraVectorStore 实例作为 Spring Bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(CqlSession session, EmbeddingModel embeddingModel) {
+    return CassandraVectorStore.builder(embeddingModel)
+        .session(session)
+        .keyspace("my_keyspace")
+        .table("my_vectors")
+        // metadata keys are stored and filterable only when they are configured as columns
+        .addMetadataColumns(new SchemaColumn("key1", DataTypes.TEXT, SchemaColumnTags.INDEXED))
+        .build();
+}
+----
+
+拥有向量存储实例后，您可以添加文档并执行搜索：
+
+[source,java]
+----
+// Add documents
+vectorStore.add(List.of(
+    new Document("1", "content1", Map.of("key1", "value1")),
+    new Document("2", "content2", Map.of("key2", "value2"))
+));
+
+// Search with filters
+List<Document> results = vectorStore.similaritySearch(
+    SearchRequest.builder().query("search text")
+        .topK(5)
+        .similarityThreshold(0.7)
+        .filterExpression("key1 == 'value1'")
+        .build()
+);
+----
+
+=== 高级配置
+
+对于更复杂的用例，您可以在 Spring Bean 中配置其他设置：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(CqlSession session, EmbeddingModel embeddingModel) {
+    return CassandraVectorStore.builder(embeddingModel)
+        .session(session)
+        .keyspace("my_keyspace")
+        .table("my_vectors")
+        // Configure primary keys
+        .partitionKeys(List.of(
+            new SchemaColumn("id", DataTypes.TEXT),
+            new SchemaColumn("category", DataTypes.TEXT)
+        ))
+        .clusteringKeys(List.of(
+            new SchemaColumn("timestamp", DataTypes.TIMESTAMP)
+        ))
+        // Add metadata columns with optional indexing
+        .addMetadataColumns(
+            new SchemaColumn("category", DataTypes.TEXT, SchemaColumnTags.INDEXED),
+            new SchemaColumn("score", DataTypes.DOUBLE)
+        )
+        // Customize column names
+        .contentColumnName("text")
+        .embeddingColumnName("vector")
+        // Performance tuning
+        .fixedThreadPoolExecutorSize(32)
+        // Schema management
+        .initializeSchema(true)
+        // Custom batching strategy
+        .batchingStrategy(new TokenCountBatchingStrategy())
+        .build();
+}
+----
+
+=== 连接配置
+
+有两种方法可以配置与 Cassandra 的连接：
+
+* 使用注入的 CqlSession（推荐）：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(CqlSession session, EmbeddingModel embeddingModel) {
+    return CassandraVectorStore.builder(embeddingModel)
+        .session(session)
+        .keyspace("my_keyspace")
+        .table("my_vectors")
+        .build();
+}
+----
+
+* 直接在构建器中使用连接详细信息：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(EmbeddingModel embeddingModel) {
+    return CassandraVectorStore.builder(embeddingModel)
+        .contactPoint(new InetSocketAddress("localhost", 9042))
+        .localDatacenter("datacenter1")
+        .keyspace("my_keyspace")
+        .build();
+}
+----
+
+=== 元数据过滤
+
+您可以将通用、便携式元数据过滤器与 CassandraVectorStore 结合使用。
+要使元数据列可搜索，它们必须是主键或 SAI 索引。
+要对非主键列建立索引，请使用 `SchemaColumnTags.INDEXED` 配置元数据列。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder().query("The World")
+        .topK(5)
+        .filterExpression("country in ['UK', 'NL'] && year >= 2020").build());
+----
+
+或者以编程方式使用表达式 DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+Filter.Expression f = b.and(
+        b.in("country", "UK", "NL"),
+        b.gte("year", 2020)
+    ).build();
+
+vectorStore.similaritySearch(
+    SearchRequest.builder().query("The World")
+        .topK(5)
+        .filterExpression(f).build());
+----
+
+可移植过滤器表达式会自动转换为 link:https://cassandra.apache.org/doc/latest/cassandra/developing/cql/index.html[CQL 查询]。
+
+支持的运算符包括 `==`、`!=`、`>`、`>=`、`<`、`<=` 和 `in`，以及 `&&` 和 `||` 的组合。
+其他运算符（例如 `nin` 和 `not`）会抛出 `UnsupportedOperationException`。
+
+== 高级示例：维基百科数据集之上的向量存储
+
+以下示例演示了如何在现有架构上使用存储。
+在这里，我们使用 https://github.com/datastax-labs/colbert-wikipedia-data 项目中的模式，该项目附带了为您准备好矢量化的完整维基百科数据集。
+
+首先，在 Cassandra 数据库中创建架构：
+
+[source,bash]
+----
+wget https://s.apache.org/colbert-wikipedia-schema-cql -O colbert-wikipedia-schema.cql
+cqlsh -f colbert-wikipedia-schema.cql
+----
+
+然后使用构建器模式配置商店：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(CqlSession session, EmbeddingModel embeddingModel) {
+    List<SchemaColumn> partitionColumns = List.of(
+        new SchemaColumn("wiki", DataTypes.TEXT),
+        new SchemaColumn("language", DataTypes.TEXT),
+        new SchemaColumn("title", DataTypes.TEXT)
+    );
+
+    List<SchemaColumn> clusteringColumns = List.of(
+        new SchemaColumn("chunk_no", DataTypes.INT),
+        new SchemaColumn("bert_embedding_no", DataTypes.INT)
+    );
+
+    List<SchemaColumn> extraColumns = List.of(
+        new SchemaColumn("revision", DataTypes.INT),
+        new SchemaColumn("id", DataTypes.INT)
+    );
+
+    return CassandraVectorStore.builder(embeddingModel)
+        .session(session)
+        .keyspace("wikidata")
+        .table("articles")
+        .partitionKeys(partitionColumns)
+        .clusteringKeys(clusteringColumns)
+        .contentColumnName("body")
+        .embeddingColumnName("all_minilm_l6_v2_embedding")
+        .indexName("all_minilm_l6_v2_ann")
+        .initializeSchema(false)
+        .addMetadataColumns(extraColumns)
+        .primaryKeyTranslator((List<Object> primaryKeys) -> {
+            if (primaryKeys.isEmpty()) {
+                return "test§¶0";
+            }
+            return String.format("%s§¶%s", primaryKeys.get(2), primaryKeys.get(3));
+        })
+        .documentIdTranslator((id) -> {
+            String[] parts = id.split("§¶");
+            String title = parts[0];
+            int chunk_no = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return List.of("simplewiki", "en", title, chunk_no, 0);
+        })
+        .build();
+}
+
+@Bean
+public EmbeddingModel embeddingModel() {
+    // default is ONNX all-MiniLM-L6-v2 which is what we want
+    return new TransformersEmbeddingModel();
+}
+----
+
+=== 加载完整的维基百科数据集
+
+要加载完整的维基百科数据集：
+
+1. 从https://s.apache.org/simplewiki-sstable-tar下载`simplewiki-sstable.tar`（这需要一段时间，文件有几十GB）
+
+2. 加载数据：
+[source,bash]
+----
+tar -xf simplewiki-sstable.tar -C ${CASSANDRA_DATA}/data/wikidata/articles-*/
+nodetool import wikidata articles ${CASSANDRA_DATA}/data/wikidata/articles-*/
+----
+
+[NOTE]
+====
+* 如果此表中有现有数据，请检查 tarball 的文件在执行 `tar` 时不会破坏现有的 sstable。
+* `nodetool import` 的替代方法是重新启动 Cassandra。
+* 如果索引出现任何故障，它们将自动重建。
+====
+
+== 访问本机客户端
+
+Cassandra 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Cassandra 客户端 (`CqlSession`) 的访问：
+
+[source,java]
+----
+CassandraVectorStore vectorStore = context.getBean(CassandraVectorStore.class);
+Optional<CqlSession> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    CqlSession session = nativeClient.get();
+    // Use the native client for Cassandra-specific operations
+}
+----
+
+本机客户端使您可以访问 Cassandra 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

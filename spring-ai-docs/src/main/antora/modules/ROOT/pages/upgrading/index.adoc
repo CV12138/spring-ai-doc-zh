@@ -1,0 +1,18 @@
+[[upgrade-notes]]
+= 升级注意事项
+:page-aliases: upgrade-notes.adoc
+
+_本节中_下列出的页面逐个版本地描述了当应用程序移动到较新的 Spring AI 版本时可能影响应用程序的更改。
+以下指南详细介绍了较大的迁移：
+
+* xref:upgrading/session-memory.adoc[聊天记忆到会话记忆]
+* xref:upgrading/anthropic-sdk.adoc[官方 SDK 的人类模块]
+* xref:upgrading/mcp-2-0.adoc[MCP 2.0] 的变化
+* xref:upgrading/text-to-speech.adoc[文本转语音 API 更改]
+
+== 在这个部分
+
+* xref:upgrading/spring-ai-2-1.adoc[升级至2.1]
+* xref:upgrading/spring-ai-2-0.adoc[升级至2.0]
+* xref:upgrading/spring-ai-1-x.adoc[升级到1.0和1.1]
+* xref:upgrading/archive.adoc[Pre-1.0 存档]

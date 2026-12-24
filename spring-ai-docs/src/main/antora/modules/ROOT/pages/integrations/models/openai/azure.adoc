@@ -1,0 +1,31 @@
+[[azure-openai]]
+= Azure 和 Microsoft Foundry
+:page-aliases: api/audio/transcriptions/azure-openai-transcriptions.adoc, api/chat/azure-openai-chat.adoc, api/embeddings/azure-openai-embeddings.adoc, api/image/azure-openai-image.adoc
+
+部署在 Azure / Microsoft Foundry 上的 OpenAI 模型可通过 OpenAI 模块访问。
+没有单独的 Azure OpenAI 模块。
+如果要从已删除的 `spring-ai-azure-openai` 模块进行升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_spring_ai_azure_openai_module_removal[`spring-ai-azure-openai` 模块删除]。
+
+使用 OpenAI 页面获取您需要的模型类型：
+
+* xref:integrations/models/openai/chat.adoc[OpenAI 聊天]
+* xref:integrations/models/openai/embeddings.adoc[OpenAI 嵌入]
+* xref:integrations/models/openai/image.adoc[OpenAI 图像生成]
+* xref:integrations/models/openai/transcription.adoc[OpenAI 转录]
+
+== 自定义 Microsoft Entra 凭据
+
+使用 `AzureOpenAiCredentials` 通过自定义 Azure `TokenCredential` 进行身份验证，例如用户分配的托管标识：
+
+[source,java]
+----
+TokenCredential tokenCredential = new DefaultAzureCredentialBuilder()
+    .managedIdentityClientId(clientId)
+    .build();
+
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+    .credential(AzureOpenAiCredentials.from(tokenCredential))
+    .build();
+----
+
+使用 Microsoft Entra 身份验证时，将 `com.azure:azure-identity` 添加到应用程序依赖项。

@@ -1,0 +1,218 @@
+= MCP 工具回调
+
+MCP 客户端将每个连接的服务器的工具转换为 Spring AI `ToolCallback` 实例。
+本页介绍如何选择公开哪些工具、它们的命名方式以及服务器每次调用时接收的内容。
+要将工具传递给 `ChatClient`，请参阅 xref:tools/mcp.adoc[ 使用 MCP Tools]。
+
+== 工具过滤
+
+MCP Client Boot Starter 支持通过 `McpToolFilter` 接口过滤已发现的工具。
+这允许您根据自定义条件（例如 MCP 连接信息或工具属性）有选择地包含或排除工具。
+
+要实现工具过滤，请创建一个实现 `McpToolFilter` 接口的 bean：
+
+[source,java]
+----
+@Component
+public class CustomMcpToolFilter implements McpToolFilter {
+
+    @Override
+    public boolean test(McpConnectionInfo connectionInfo, McpSchema.Tool tool) {
+        // Filter logic based on connection information and tool properties
+        // Return true to include the tool, false to exclude it
+
+        // Example: Exclude tools from a specific client
+        if (connectionInfo.clientInfo().name().equals("restricted-client")) {
+            return false;
+        }
+
+        // Example: Only include tools with specific names
+        if (tool.name().startsWith("allowed_")) {
+            return true;
+        }
+
+        // Example: Filter based on tool description or other properties
+        if (tool.description() != null &&
+            tool.description().contains("experimental")) {
+            return false;
+        }
+
+        return true; // Include all other tools by default
+    }
+}
+----
+
+`McpConnectionInfo` 记录提供对：
+
+* `clientCapabilities` - MCP 客户端的功能
+* `clientInfo` - 有关 MCP 客户端的信息（名称和版本）
+* `initializeResult` - MCP 服务器的初始化结果
+
+该过滤器会自动检测并应用于同步和异步 MCP 工具回调提供程序。
+如果未提供自定义过滤器，则默认情况下包含所有发现的工具。
+
+注意：应用程序上下文中只能定义一个 `McpToolFilter` bean。
+如果需要多个过滤器，请将它们组合成一个复合过滤器实现。
+
+[[mcp-tool-name-prefix-generation]]
+== 工具名称前缀生成
+
+MCP 客户端启动启动器支持通过 `McpToolNamePrefixGenerator` 接口生成可自定义的工具名称前缀。
+通过向工具名称添加唯一的前缀，此功能有助于在集成来自多个 MCP 服务器的工具时避免命名冲突。
+
+默认情况下，如果未提供自定义 `McpToolNamePrefixGenerator` bean，则启动程序将使用 `DefaultMcpToolNamePrefixGenerator`，这可确保所有 MCP 客户端连接中的工具名称唯一。
+默认生成器：
+
+* 跟踪所有现有连接和工具名称以确保唯一性
+* 通过用下划线替换连字符并删除除 ASCII 字母、数字、下划线或 CJK 字符之外的所有其他字符来格式化工具名称（例如，`my-tool` 变为 `my_tool`）
+* 当在不同连接中检测到重复的工具名称时，添加计数器前缀（例如，`alt_1_toolName`、`alt_2_toolName`）
+* 线程安全并保持幂等性 - （客户端、服务器、工具）的相同组合始终获得相同的唯一名称
+
+例如：
+* 第一次出现刀具 `search` → `search`
+* 来自不同连接的工具 `search` 第二次出现 → `alt_1_search`
+* 带有特殊字符 `my-special-tool` → `my_special_tool` 的工具
+
+您可以通过提供自己的实现来自定义此行为：
+
+[source,java]
+----
+@Component
+public class CustomToolNamePrefixGenerator implements McpToolNamePrefixGenerator {
+
+    @Override
+    public String prefixedToolName(McpConnectionInfo connectionInfo, Tool tool) {
+        // Custom logic to generate prefixed tool names
+
+        // Example: Use server name and version as prefix
+        String serverName = connectionInfo.initializeResult().serverInfo().name();
+        String serverVersion = connectionInfo.initializeResult().serverInfo().version();
+        return serverName + "_v" + serverVersion.replace(".", "_") + "_" + tool.name();
+    }
+}
+----
+
+`McpConnectionInfo` 记录提供有关 MCP 连接的全面信息：
+
+* `clientCapabilities` - MCP 客户端的功能
+* `clientInfo` - 有关 MCP 客户端的信息（名称、标题和版本）
+* `initializeResult` - MCP服务器的初始化结果，包括服务器信息
+
+=== 内置前缀生成器
+
+该框架提供了几个内置的前缀生成器：
+
+* `DefaultMcpToolNamePrefixGenerator` - 通过跟踪重复项并在需要时添加计数器前缀来确保唯一的工具名称（如果未提供自定义 bean，则默认使用）
+* `McpToolNamePrefixGenerator.noPrefix()` - 返回不带任何前缀的工具名称（如果多个服务器提供相同名称的工具，可能会导致冲突）
+
+要完全禁用前缀并使用原始工具名称（如果使用多个 MCP 服务器，则不推荐），请将无前缀生成器注册为 bean：
+
+[source,java]
+----
+@Configuration
+public class McpConfiguration {
+
+    @Bean
+    public McpToolNamePrefixGenerator mcpToolNamePrefixGenerator() {
+        return McpToolNamePrefixGenerator.noPrefix();
+    }
+}
+----
+
+前缀生成器会通过 Spring 的 `ObjectProvider` 机制​​自动检测并应用于同步和异步 MCP 工具回调提供程序。
+如果未提供自定义生成器 bean，则自动使用 `DefaultMcpToolNamePrefixGenerator`。
+
+WARNING: 当将 `McpToolNamePrefixGenerator.noPrefix()` 与多个 MCP 服务器一起使用时，重复的工具名称将导致 `IllegalStateException`。
+默认的 `DefaultMcpToolNamePrefixGenerator` 通过自动向重复的工具名称添加唯一的前缀来防止这种情况发生。
+
+NOTE: 该生成器仅消除 MCP 连接上的重复名称；它对本地 `@Tool` 方法不可见。
+请参阅 xref:tools/mcp.adoc#combining-local-and-mcp-tools[ 组合本地和 MCP 工具] 了解本地/远程冲突情况以及哪些调用路径实际上可以防止这种情况。
+
+== MCP 元转换器的工具上下文
+
+MCP 客户端启动启动器支持通过 `ToolContextToMcpMetaConverter` 接口将 Spring AI 的 xref:tools/reference.adoc#tool-context[ToolContext] 自定义转换为 MCP 工具调用元数据。
+此功能允许您将附加上下文信息（例如用户 ID、秘密 Token）作为元数据以及大语言模型生成的调用参数传递。
+
+例如，您可以将 MCP `progressToken` 传递到工具上下文中的 link:https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/progress#progress-flow[MCP Progress Flow] 来跟踪长时间运行的操作的进度：
+
+[source,java]
+----
+ChatModel chatModel = ...
+
+String response = ChatClient.create(chatModel)
+        .prompt("Tell me more about the customer with ID 42")
+        .toolContext(Map.of("progressToken", "my-progress-token"))
+        .call()
+        .content();
+----
+
+默认情况下，如果未提供自定义转换器 bean，则启动器使用 `ToolContextToMcpMetaConverter.defaultConverter()`，其中：
+
+* 过滤掉 MCP 交换密钥 (`McpToolUtils.TOOL_CONTEXT_MCP_EXCHANGE_KEY`)
+* 过滤掉具有空值的条目
+* 以元数据形式传递所有其他上下文条目
+
+
+
+
+您可以通过提供自己的实现来自定义此行为：
+
+[source,java]
+----
+@Component
+public class CustomToolContextToMcpMetaConverter implements ToolContextToMcpMetaConverter {
+
+    @Override
+    public Map<String, Object> convert(ToolContext toolContext) {
+        if (toolContext == null || toolContext.getContext() == null) {
+            return Map.of();
+        }
+
+        // Custom logic to convert tool context to MCP metadata
+        Map<String, Object> metadata = new HashMap<>();
+
+        // Example: Add custom prefix to all keys
+        for (Map.Entry<String, Object> entry : toolContext.getContext().entrySet()) {
+            if (entry.getValue() != null) {
+                metadata.put("app_" + entry.getKey(), entry.getValue());
+            }
+        }
+
+        // Example: Add additional metadata
+        metadata.put("timestamp", System.currentTimeMillis());
+        metadata.put("source", "spring-ai");
+
+        return metadata;
+    }
+}
+----
+
+=== 内置转换器
+
+该框架提供了内置转换器：
+
+* `ToolContextToMcpMetaConverter.defaultConverter()` - 过滤掉 MCP 交换键和空值（如果没有提供自定义 bean，则默认使用）
+* `ToolContextToMcpMetaConverter.noOp()` - 返回一个空映射，有效禁用上下文到元数据的转换
+
+要完全禁用上下文到元数据的转换：
+
+[source,java]
+----
+@Configuration
+public class McpConfiguration {
+
+    @Bean
+    public ToolContextToMcpMetaConverter toolContextToMcpMetaConverter() {
+        return ToolContextToMcpMetaConverter.noOp();
+    }
+}
+----
+
+该转换器通过 Spring 的 `ObjectProvider` 机制​​自动检测并应用于同步和异步 MCP 工具回调。
+如果未提供自定义转换器 bean，则会自动使用默认转换器。
+
+== 禁用 MCP ToolCallback 自动配置
+
+默认情况下启用 MCP ToolCallback 自动配置，但可以使用 `spring.ai.mcp.client.toolcallback.enabled=false` 属性禁用。
+
+禁用后，不会从可用的 MCP 工具创建 `ToolCallbackProvider` bean。

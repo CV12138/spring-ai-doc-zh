@@ -1,0 +1,128 @@
+[[Multimodality]]
+= 多模态 API
+:page-aliases: api/multimodality.adoc
+
+// image::orbis-sensualium-pictus2.jpg[Orbis Sensualium Pictus, align="center"]
+
+> “所有自然相关的事物都应该组合起来教授” - 约翰·阿莫斯·夸美纽斯，“Orbis Sensualium Pictus”，1658
+
+人类同时跨多种数据输入模式处理知识。
+我们学习的方式、我们的经历都是多模式的。
+我们不仅有视觉，还有音频和文本。
+
+与这些原则相反，机器学习通常专注于为处理单一模态而定制的专门模型。
+例如，我们开发了用于文本转语音或语音转文本等任务的音频模型，以及用于对象检测和分类等任务的计算机视觉模型。
+
+然而，新一波的多模态大语言模型开始出现。
+示例包括 OpenAI 的 GPT、Google 的 Gemini、Anthropic 的 Claude 以及开源产品 Llama、LLaVA 和 BakLLaVA 能够接受多种输入，包括文本图像、音频和视频，并通过集成这些输入来生成文本响应。
+
+NOTE: 多模态大语言模型 (大语言模型) 功能使模型能够与图像、音频或视频等其他模态结合处理和生成文本。
+
+== Spring AI 多模态
+
+多模态是指模型同时理解和处理来自各种来源（包括文本、图像、音频和其他数据格式）的信息的能力。
+
+Spring AI 消息 API 提供了支持多模式大语言模型所需的所有抽象。
+
+image::spring-ai-message-api.svg[The Message API,900,opts=inline]
+
+`UserMessage` 将其内容保存为有序的部分列表：`TextPart` 条目用于文本，`MediaPart` 条目用于图像、音频、视频和文档。
+`getText()` 和 `getMedia()` 是这些部分的视图（请参阅 xref:models/chat.adoc#message-parts[Message Parts]），而 `MediaContent` 是声明 `getMedia()` 的接口。
+`MimeType` 指定模态类型。
+根据所使用的大语言模型，`Media` 数据字段可以是作为 `Resource` 对象的原始媒体内容，也可以是内容的 `URI`。
+
+NOTE: 系统消息不携带任何媒体。
+`AssistantMessage` 也将其内容保存为有序部分（文本、推理、工具调用和媒体），而 `getMedia()` 返回其媒体部分。
+返回媒体（例如 Gemini 生成的图像）​​的聊天模型将其放在那里。
+对于其他非文本输出，请使用专用的单模态模型之一，例如图像或文本转语音模型。
+
+例如，我们可以将下面的图片（`multimodal.test.png`）作为输入，并要求大语言模型解释它所看到的内容。
+
+image::multimodal.test.png[Multimodal Test Image, 200, 200, align="left"]
+
+对于大多数多模式大语言模型，Spring AI 代码如下所示：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain what do you see in this picture?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, imageResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .text("Explain what do you see in this picture?")
+    .media(new Media(MimeTypeUtils.IMAGE_PNG, imageResource))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage));
+----
+======
+
+或者使用流畅的 xref:chatclient/index.adoc[ChatClient] API：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain what do you see on this picture?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, new ClassPathResource("/multimodal.test.png"))))
+    .build();
+
+String response = ChatClient.create(chatModel)
+    .prompt()
+    .messages(userMessage)
+    .call()
+    .content();
+----
+
+媒体（...）：：
++
+[source,java]
+----
+String response = ChatClient.create(chatModel).prompt()
+    .user(u -> u.text("Explain what do you see on this picture?")
+        .media(MimeTypeUtils.IMAGE_PNG, new ClassPathResource("/multimodal.test.png")))
+    .call()
+    .content();
+----
+======
+
+`MediaPart` 版本按照部件到达模型的顺序添加部件，因此文本和媒体可以交错。
+`ChatClient` 在其用户规范中没有 `part(...)` 方法，因此使用 `messages(...)` 传递消息。
+
+每个版本都会产生如下响应：
+
+> 这是设计简单的水果盘的图像。
+碗由金属制成，带有弯曲的金属丝边缘，形成开放式结构，使水果从各个角度都可见。
+碗里有两个黄色香蕉，上面有一个看起来像红苹果的东西。
+香蕉稍微熟过头了，从香蕉皮上的棕色斑点可以看出。
+碗的顶部有一个金属环，可能用作携带的把手。
+碗放置在具有中性色背景的平坦表面上，可以清晰地看到里面的水果。
+
+Spring AI 为以下聊天模型提供多模式支持：
+
+* xref:integrations/models/anthropic/chat.adoc#_multi_modal_support[人类克劳德]
+* xref:integrations/models/bedrock/converse.adoc#_multimodal[AWS Bedrock Converse]
+* xref:integrations/models/mistral-ai/chat.adoc#_multimodal[Mistral AI（例如 Mistral Pixtral 模型）]
+* xref:integrations/models/ollama/chat.adoc#_multimodal[Ollama（例如 LLaVA、BakLLaVA、Llama 模型）]
+* xref:integrations/models/openai/chat.adoc#_multimodal[OpenAI（例如 GPT 模型）]
+* xref:integrations/models/google-genai/chat.adoc#_multimodal[谷歌双子座]
+* xref:integrations/models/jinfer/chat.adoc#_multimodal[Quixotic AI Jinfer（例如 Gemma 4、LFM2.5-VL、LFM3-Omni、Qwen 3.5 模型）]

@@ -1,0 +1,127 @@
+[[Transcription]]
+= 转录 API
+:page-aliases: api/audio/transcriptions.adoc, api/transcriptions.adoc
+
+Spring AI 通过 `TranscriptionModel` 接口为语音到文本转录提供统一的 API。
+这允许您编写可跨不同转录提供程序工作的可移植代码。
+
+== 支持的提供商
+
+- xref:integrations/models/openai/transcription.adoc[OpenAI 的 Whisper API]
+- xref:integrations/models/google-genai/transcription.adoc[Google GenAI 转录 API]
+- xref:integrations/models/jinfer/transcription.adoc[Quixotic AI 转录（本地、JVM 内）]
+
+== 通用接口
+
+所有转录提供者都实现以下共享接口：
+
+=== 转录模型
+
+`TranscriptionModel` 接口提供了将音频转换为文本的方法：
+
+[source,java]
+----
+public interface TranscriptionModel
+        extends Model<AudioTranscriptionPrompt, AudioTranscriptionResponse>, StreamingTranscriptionModel {
+
+    /**
+     * Transcribes the audio from the given prompt.
+     */
+    AudioTranscriptionResponse call(AudioTranscriptionPrompt transcriptionPrompt);
+
+    /**
+     * A convenience method for transcribing an audio resource.
+     */
+    default String transcribe(Resource resource) {
+        AudioTranscriptionPrompt prompt = new AudioTranscriptionPrompt(resource);
+        return this.call(prompt).getResult().getOutput();
+    }
+
+    /**
+     * A convenience method for transcribing an audio resource with options.
+     */
+    default String transcribe(Resource resource, AudioTranscriptionOptions options) {
+        AudioTranscriptionPrompt prompt = new AudioTranscriptionPrompt(resource, options);
+        return this.call(prompt).getResult().getOutput();
+    }
+}
+----
+
+=== 流转录模型
+
+`TranscriptionModel` 扩展了 `StreamingTranscriptionModel`，它以 `Flux` 的形式返回转录：
+
+[source,java]
+----
+Flux<String> text = transcriptionModel.streamTranscribe(new FileSystemResource("/path/to/audio.mp3"));
+----
+
+`stream(AudioTranscriptionPrompt)` 返回 `AudioTranscriptionResponse` 块而不是文本。
+OpenAI 转录模型在转录时对文本进行流式传输。
+Google GenAI 转录模型将整个转录作为单个元素返回。
+不支持流式输出的模型会失败并显示 `UnsupportedOperationException`。
+
+=== 音频转录提示词
+
+`AudioTranscriptionPrompt` 类封装了输入音频和选项：
+
+[source,java]
+----
+Resource audioFile = new FileSystemResource("/path/to/audio.mp3");
+AudioTranscriptionPrompt prompt = new AudioTranscriptionPrompt(
+    audioFile,
+    options
+);
+----
+
+=== 音频转录响应
+
+`AudioTranscriptionResponse` 类包含转录文本和元数据：
+
+[source,java]
+----
+AudioTranscriptionResponse response = model.call(prompt);
+String transcribedText = response.getResult().getOutput();
+AudioTranscriptionResponseMetadata metadata = response.getMetadata();
+----
+
+== 编写与提供者无关的代码
+
+共享转录接口的主要优点之一是能够编写无需修改即可与任何转录提供程序一起使用的代码。
+实际的提供程序（例如 OpenAI）由您的 Spring Boot 配置确定，允许您在不更改应用程序代码的情况下切换提供程序。
+
+=== 基本服务示例
+
+共享接口允许您编写与任何转录提供程序一起使用的代码：
+
+[source,java]
+----
+@Service
+public class TranscriptionService {
+
+    private final TranscriptionModel transcriptionModel;
+
+    public TranscriptionService(TranscriptionModel transcriptionModel) {
+        this.transcriptionModel = transcriptionModel;
+    }
+
+    public String transcribeAudio(Resource audioFile) {
+        return transcriptionModel.transcribe(audioFile);
+    }
+
+    public String transcribeWithOptions(Resource audioFile, AudioTranscriptionOptions options) {
+        AudioTranscriptionPrompt prompt = new AudioTranscriptionPrompt(audioFile, options);
+        AudioTranscriptionResponse response = transcriptionModel.call(prompt);
+        return response.getResult().getOutput();
+    }
+}
+----
+
+该服务与 OpenAI 或任何其他转录提供商无缝协作，实际实施由您的 Spring Boot 配置决定。
+
+== 特定于提供商的功能
+
+虽然共享接口提供了可移植性，但每个提供程序还通过特定于提供程序的选项类（例如 `OpenAiAudioTranscriptionOptions`）提供特定功能。
+这些类实现 `AudioTranscriptionOptions` 接口，同时添加特定于提供者的功能。
+
+有关特定于提供程序的功能的详细信息，请参阅各个提供程序的文档页面。

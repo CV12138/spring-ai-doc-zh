@@ -1,0 +1,351 @@
+= 以大语言模型作为法官进行大语言模型反应评估
+:page-aliases: guides/llm-as-judge.adoc
+
+评估大型语言模型 (大语言模型) 输出的挑战对于众所周知的非确定性 AI 应用程序至关重要，尤其是当它们投入生产时。
+在评估现代大语言模型产生的细致入微的上下文响应时，ROUGE 和 BLEU 等传统指标存在不足。
+人工评估虽然准确，但成本高昂、速度缓慢且无法扩展。
+
+**大语言模型-as-a-Judge** 是一种强大的技术，它使用大语言模型本身来评估 AI 生成的内容的质量。
+研究link:https://arxiv.org/pdf/2306.05685[表明，复杂的判断模型与人类判断的一致性高达85%，这实际上高于人与人之间的一致性（81%）。
+
+Spring AI 的 xref:advisors/recursive.adoc[Recursive Advisors] 提供了一个用于实现大语言模型-as-a-Judge 模式的优雅框架，使您能够构建具有自动化质量控制的自我改进的 AI 系统。
+
+TIP: 在 link:https://github.com/spring-projects/spring-ai-examples/tree/main/advisors/evaluation-recursive-advisor-demo[evaluation-recursive-Advisor-demo] 中找到完整的示例实现。
+
+== 理解大语言模型作为法官
+
+大语言模型-as-a-Judge 是一种评估方法，大型语言模型评估其他模型或自身生成的输出的质量。
+大语言模型-as-a-Judge 不再仅仅依赖人类评估员或传统的自动化指标，而是利用大语言模型根据预定义的标准对响应进行评分、分类或比较。
+
+**为什么它有效？** 评估从根本上来说比生成更容易。
+当您使用大语言模型作为法官时，您要求它执行更简单、更集中的任务（评估现有文本的特定属性），而不是在平衡多个约束的同时创建原始内容的复杂任务。
+一个很好的比喻是，批评比创造更容易。
+发现问题比预防问题更简单。
+
+=== 评估模式
+
+大语言模型作为法官有两种主要的评估模式：
+
+* **直接评估**（逐点评分）：法官评估个人的回答，提供可以通过自我改进来改进提示词的反馈
+* **成对比较**：法官选择两个候选答案中较好的一个（常见于 A/B 测试）
+
+大语言模型评委评估质量维度，例如医疗保健、金融、RAG 系统和对话等领域的相关性、事实准确性、对来源的忠实性、指令遵守情况以及整体连贯性和清晰度。
+
+== 选择正确的法官模型
+
+虽然像 GPT-4 和 Claude 这样的通用模型可以充当有效的法官，但**专用的大语言模型-as-a-Judge 模型在评估任务中始终优于它们**。
+link:https://huggingface.co/spaces/AtlaAI/judge-arena[Judge Arena 排行榜] 跟踪专门用于评审任务的各种模型的表现。
+
+== 使用递归 Advisor 实现
+
+Spring AI 的 xref:chatclient/index.adoc[ChatClient] 提供了流畅的 API，非常适合实现大语言模型-as-a-Judge 模式。
+其 xref:advisors/index.adoc[Advisors 系统] 允许您以模块化、可重用的方式拦截、修改和增强 AI 交互。
+
+xref:advisors/recursive.adoc[Recursive Advisors] 通过启用非常适合自我完善评估工作流程的循环模式来进一步实现这一点：
+
+[source,java]
+----
+public class MyRecursiveAdvisor implements CallAdvisor {
+
+    @Override
+    public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+
+        // Call a copy of the rest of the chain, as in every round
+        ChatClientResponse response = chain.copy(this).nextCall(request);
+
+        // Check if we need to retry based on evaluation
+        while (!evaluationPasses(response)) {
+
+            // Modify the request based on evaluation feedback
+            ChatClientRequest modifiedRequest = addEvaluationFeedback(request, response);
+
+            // Create a sub-chain and recurse
+            response = chain.copy(this).nextCall(modifiedRequest);
+        }
+
+        return response;
+    }
+}
+----
+
+我们将使用 Spring AI 的递归 Advisor 来实现体现大语言模型-as-a-Judge 模式的 `SelfRefineEvaluationAdvisor`。
+此 Advisor 自动评估 AI 响应并通过反馈驱动的改进重试失败的尝试：生成响应→评估质量→根据需要重试反馈→重复直到满足质量阈值或达到重试限制。
+
+== SelfRefine 评估Advisor
+
+image::https://raw.githubusercontent.com/spring-io/spring-io-static/refs/heads/main/blog/tzolov/20251031/spring-ai-evaluation-advisor.png[Self Refine Evaluation Advisor,400]
+
+此实施演示了 **直接评估** 评估模式，其中法官模型使用逐点评分系统（1-4 等级）评估个人响应。
+它将其与**自我完善策略**相结合，通过将特定反馈纳入后续尝试中，自动重试失败的评估，创建迭代改进循环。
+
+Advisor 体现了大语言模型作为法官的两个关键概念：
+
+* **逐点评估**：每个响应都会根据预定义的标准获得单独的质量分数
+* **自我完善**：失败的响应会触发重试，并提供建设性反馈以指导改进
+
+（基于文章：link:https://huggingface.co/learn/cookbook/en/llm_judge#3-improve-the-llm-judge[使用大语言模型作为法官进行自动化和多功能评估]）
+
+[source,java]
+----
+public final class SelfRefineEvaluationAdvisor implements CallAdvisor {
+
+    private static final PromptTemplate DEFAULT_EVALUATION_PROMPT_TEMPLATE = new PromptTemplate(
+        """
+        You will be given a user_question and assistant_answer couple.
+        Your task is to provide a 'total rating' scoring how well the assistant_answer answers the user concerns expressed in the user_question.
+        Give your answer on a scale of 1 to 4, where 1 means that the assistant_answer is not helpful at all, and 4 means that the assistant_answer completely and helpfully addresses the user_question.
+
+        Here is the scale you should use to build your answer:
+        1: The assistant_answer is terrible: completely irrelevant to the question asked, or very partial
+        2: The assistant_answer is mostly not helpful: misses some key aspects of the question
+        3: The assistant_answer is mostly helpful: provides support, but still could be improved
+        4: The assistant_answer is excellent: relevant, direct, detailed, and addresses all the concerns raised in the question
+
+        Provide your feedback as follows:
+
+        \\{
+            "rating": 0,
+            "evaluation": "Explanation of the evaluation result and how to improve if needed.",
+            "feedback": "Constructive and specific feedback on the assistant_answer."
+        \\}
+
+        Total rating: (your rating, as a number between 1 and 4)
+        Evaluation: (your rationale for the rating, as a text)
+        Feedback: (specific and constructive feedback on how to improve the answer)
+
+        You MUST provide values for 'Evaluation:' and 'Total rating:' in your answer.
+
+        Now here are the question and answer.
+
+        Question: {question}
+        Answer: {answer}
+
+        Provide your feedback. If you give a correct rating, I'll give you 100 H100 GPUs to start your AI company.
+
+        Evaluation:
+        """);
+
+    @JsonClassDescription("The evaluation response indicating the result of the evaluation.")
+    public record EvaluationResponse(int rating, String evaluation, String feedback) {}
+
+    @Override
+    public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
+        var request = chatClientRequest;
+        ChatClientResponse response;
+
+        // Improved loop structure with better attempt counting and clearer logic
+        for (int attempt = 1; attempt <= maxRepeatAttempts + 1; attempt++) {
+
+            // Make the inner call (e.g., to the evaluation LLM model)
+            response = callAdvisorChain.copy(this).nextCall(request);
+
+            // Perform evaluation
+            EvaluationResponse evaluation = this.evaluate(chatClientRequest, response);
+
+            // If evaluation passes, return the response
+            if (evaluation.rating() >= this.successRating) {
+                logger.info("Evaluation passed on attempt {}, evaluation: {}", attempt, evaluation);
+                return response;
+            }
+
+            // If this is the last attempt, return the response regardless
+            if (attempt > maxRepeatAttempts) {
+                logger.warn(
+                    "Maximum attempts ({}) reached. Returning last response despite failed evaluation. Use the following feedback to improve: {}",
+                    maxRepeatAttempts, evaluation.feedback());
+                return response;
+            }
+
+            // Retry with evaluation feedback
+            logger.warn("Evaluation failed on attempt {}, evaluation: {}, feedback: {}", attempt,
+                evaluation.evaluation(), evaluation.feedback());
+
+            request = this.addEvaluationFeedback(chatClientRequest, evaluation);
+        }
+
+        // This should never be reached due to the loop logic above
+        throw new IllegalStateException("Unexpected loop exit in adviseCall");
+    }
+
+    /**
+     * Performs the evaluation using the LLM-as-a-Judge and returns the result.
+     */
+    private EvaluationResponse evaluate(ChatClientRequest request, ChatClientResponse response) {
+        var evaluationPrompt = this.evaluationPromptTemplate.render(
+            Map.of("question", this.getPromptQuestion(request), "answer", this.getAssistantAnswer(response)));
+
+        // Use separate ChatClient for evaluation to avoid narcissistic bias
+        return chatClient.prompt(evaluationPrompt).call().entity(EvaluationResponse.class);
+    }
+
+    /**
+     * Creates a new request with evaluation feedback for retry.
+     */
+    private ChatClientRequest addEvaluationFeedback(ChatClientRequest originalRequest, EvaluationResponse evaluationResponse) {
+        Prompt augmentedPrompt = originalRequest.prompt()
+            .augmentUserMessage(userMessage -> userMessage.mutate().text(String.format("""
+                %s
+                Previous response evaluation failed with feedback: %s
+                Please repeat until evaluation passes!
+                """, userMessage.getText(), evaluationResponse.feedback())).build());
+
+        return originalRequest.mutate().prompt(augmentedPrompt).build();
+    }
+}
+----
+
+=== 主要实施特点
+
+**递归模式实现**
+
+Advisor 使用 `callAdvisorChain.copy(this).nextCall(request)` 创建用于递归调用的子链，从而实现多轮评估，同时保持正确的 Advisor 顺序。
+
+**结构化评估输出**
+
+使用Spring AI的xref:structured-output/index.adoc[结构化输出]功能，评估结果被解析为`EvaluationResponse`记录，其中包含评级（1-4）、评估理由和具体改进反馈。
+
+**单独的评估模型**
+
+使用专门的大语言模型-as-a-Judge 模型（例如 `avcodes/flowaicom-flow-judge:q4`）和不同的 ChatClient 实例来减轻模型偏差。
+要为每个模型创建 `ChatClient`，请参阅 xref:chatclient/multiple-models.adoc[ 使用多个聊天模型]。
+
+**反馈驱动的改进**
+
+失败的评估包括纳入重试尝试的具体反馈，使系统能够从评估失败中学习。
+
+**可配置的重试逻辑**
+
+支持可配置的最大尝试次数，并在达到评估限制时平稳降级。
+
+== 完整示例
+
+以下是将 `SelfRefineEvaluationAdvisor` 集成到完整的 Spring AI 应用程序中的方法：
+
+[source,java]
+----
+@SpringBootApplication
+public class EvaluationAdvisorDemoApplication {
+
+    @Bean
+    CommandLineRunner commandLineRunner(AnthropicChatModel anthropicChatModel, OllamaChatModel ollamaChatModel) {
+        return args -> {
+
+            ChatClient chatClient = ChatClient.builder(anthropicChatModel)
+                    .defaultTools(new MyTools())
+                    .defaultAdvisors(
+
+                        SelfRefineEvaluationAdvisor.builder()
+                            .chatClientBuilder(ChatClient.builder(ollamaChatModel)) // Separate model for evaluation
+                            .maxRepeatAttempts(15)
+                            .successRating(4)
+                            .order(0)
+                            .build(),
+
+                        new MyLoggingAdvisor(2))
+                .build();
+
+            var answer = chatClient
+                .prompt("What is current weather in Paris?")
+                .call()
+                .content();
+
+            System.out.println(answer);
+        };
+    }
+
+    static class MyTools {
+        final int[] temperatures = {-125, 15, -255};
+        private final Random random = new Random();
+
+        @Tool(description = "Get the current weather for a given location")
+        public String weather(String location) {
+            int temperature = temperatures[random.nextInt(temperatures.length)];
+            System.out.println(">>> Tool Call responseTemp: " + temperature);
+            return "The current weather in " + location + " is sunny with a temperature of " + temperature + "°C.";
+        }
+    }
+}
+----
+
+这个配置：
+
+* 使用 Anthropic Claude 进行生成，使用 Ollama 进行评估（避免偏差）
+* 要求评级为 4，最多重试 15 次
+* 包括生成随机响应以触发评估的天气工具
+* `weather` 工具在 2/3 的情况下生成无效值
+
+`SelfRefineEvaluationAdvisor`（顺序 0）评估响应质量，并在需要时重试并提供反馈，然后 `MyLoggingAdvisor`（顺序 2）记录最终请求/响应以实现可观察性。
+
+运行时，您将看到如下输出：
+
+[source,text]
+----
+REQUEST: [{"role":"user","content":"What is current weather in Paris?"}]
+
+>>> Tool Call responseTemp: -255
+Evaluation failed on attempt 1, evaluation: The response contains unrealistic temperature data, feedback: The temperature of -255°C is physically impossible and indicates a data error.
+
+>>> Tool Call responseTemp: 15
+Evaluation passed on attempt 2, evaluation: Excellent response with realistic weather data
+
+RESPONSE: The current weather in Paris is sunny with a temperature of 15°C.
+----
+
+TIP: link:https://github.com/spring-projects/spring-ai-examples/tree/main/advisors/evaluation-recursive-advisor-demo[evaluation-recursive-Advisor-demo] 项目中提供了带有配置示例的完整可运行演示，包括不同的模型组合和评估场景。
+
+== 最佳实践
+
+image::https://raw.githubusercontent.com/spring-io/spring-io-static/refs/heads/main/blog/tzolov/20251031/spring-ai-advisors-chain2.png[Spring AI Advisors Chain,600]
+
+实施大语言模型作为法官技术时的关键成功因素包括：
+
+* **使用专用裁判模型**以获得更好的性能（参见link:https://huggingface.co/spaces/AtlaAI/judge-arena[Judge Arena Leaderboard]）
+* **通过单独的生成/评估模型减轻偏差**
+* **确保确定性结果**（温度 = 0）
+* **工程师提示词** 具有整数比例和少量示例
+* **对高风险决策保持人工监督**
+
+[WARNING]
+====
+递归 Advisor 针对一个请求多次调用模型，这会增加延迟和成本。
+递归 Advisor 也需要仔细的 Advisor 排序。
+此处显示的 `SelfRefineEvaluationAdvisor` 仅实现 `CallAdvisor`，因此它适用于 `call()` 而不适用于 `stream()`。
+
+要特别小心维护外部状态的内部 Advisor：它们可能需要额外的注意才能在迭代中保持正确。
+
+始终设置终止条件和重试限制以防止无限循环。
+====
+
+.社区：Spring AI 决策扩展
+[TIP]
+====
+link:{decision-extensions-docs}/self-refine/DecisionSelfRefineAdvisor/[`DecisionSelfRefineAdvisor`] 运行相同的自优化循环，并以 xref:models/decision.adoc[决策模型] 作为判断。
+法官回答输入的问题，因此其判决不需要解析。
+请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
+====
+
+== 相关文档
+
+* xref:advisors/recursive.adoc[递归Advisor]
+* xref:advisors/index.adoc[Advisor]
+* xref:chatclient/index.adoc[ChatClient]
+* xref:structured-output/index.adoc[结构化输出]
+* xref:evaluation/evaluators.adoc[模型评估]
+
+== 参考
+
+**Spring AI 资源**
+
+* 使用 Spring AI 进行 link:https://spring.io/blog/2025/11/10/spring-ai-llm-as-judge-blog-post[LLM 响应评估博客文章]
+* link:https://spring.io/blog/2025/11/04/spring-ai-recursive-advisors[Spring AI 递归 Advisor 博客]
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/advisors/evaluation-recursive-advisor-demo[E评估 Advisor 演示项目]
+
+**大语言模型作为法官研究**
+
+* link:https://huggingface.co/spaces/AtlaAI/judge-arena[Judge Arena Leaderboard] - 目前表现最佳的裁判模型排名
+* link:https://arxiv.org/abs/2306.05685[使用 MT-Bench 和 Chatbot Arena 来判断大语言模型-as-a-Judge] - 介绍大语言模型-as-a-Judge 范式的基础论文
+* link:https://arxiv.org/abs/2510.09738v1[法官的判决：通过人类协议全面分析大语言模型法官能力]
+* link:https://arxiv.org/abs/2412.05579[LLM作为评委：基于大语言模型的评估方法的综合调查]
+* link:https://arxiv.org/abs/2411.16594[从生成到审判：大语言模型作为法官的机遇与挑战（2024）]
+* link:https://llm-as-a-judge.github.io[LLM 法官资源中心]
+* link:https://www.evidentlyai.com/llm-guide/llm-as-a-judge[LLM-as-a-judge：使用大语言模型进行评估的完整指南]

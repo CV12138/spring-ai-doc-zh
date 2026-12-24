@@ -1,0 +1,34 @@
+== 自定义 HTTP 客户端
+
+Spring AI 在底层使用官方的 `anthropic-java` SDK 并使用 `SpringAiAnthropicHttpClient.Builder` 构建的自定义 OkHttp 客户端配置其 HTTP 传输。
+您可以在创建底层 `OkHttpClient` 之前通过公开一个或多个 `AnthropicHttpClientBuilderCustomizer` bean 拦截该构建器。
+
+[source,java]
+----
+@FunctionalInterface
+public interface AnthropicHttpClientBuilderCustomizer {
+    void customize(SpringAiAnthropicHttpClient.Builder builder);
+}
+----
+
+典型用例包括：
+
+* 注册 OkHttp `Interceptor` 实例（身份验证、传播标头、自定义日志记录）；
+* 交换调度程序 `ExecutorService`（例如，通过虚拟线程路由异步 I/O）；
+* 配置代理、SSL、主机名验证或构建器公开的连接池大小。
+
+当应用程序上下文中存在多个定制器 bean 时，它们会在 Spring AI 自己的默认值之后按 `@Order` / `@Priority` 顺序应用，因此用户代码获胜。
+
+NOTE: 每个定制器在每个 `AnthropicChatModel` 中被调用*两次* — 一次用于同步客户端，一次用于支持模型的异步客户端。
+实现应该是幂等的（即可以安全地多次调用）。
+
+通过 `AnthropicChatModel.Builder` 手动连接模型时，可以使用相同的挂钩。
+在这种情况下，定制器将按照注册顺序进行应用； `@Order` 注释在 Spring 的 bean 容器之外没有任何作用：
+
+[source,java]
+----
+var chatModel = AnthropicChatModel.builder()
+    .options(AnthropicChatOptions.builder().model("claude-sonnet-4-20250514").build())
+    .httpClientBuilderCustomizer(myCustomizer)
+    .build();
+----

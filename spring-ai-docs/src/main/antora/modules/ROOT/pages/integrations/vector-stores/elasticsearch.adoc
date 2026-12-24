@@ -1,0 +1,275 @@
+= Elasticsearch
+:page-aliases: api/vectordbs/elasticsearch.adoc
+
+本部分将引导您完成设置 Elasticsearch `VectorStore` 来存储文档嵌入并执行相似性搜索。
+
+link:https://www.elastic.co/elasticsearch[Elasticsearch] 是一个基于 Apache Lucene 库的开源搜索和分析引擎。
+
+== 先决条件
+
+正在运行的 Elasticsearch 实例。
+可以使用以下选项：
+
+* link:https://hub.docker.com/_/elasticsearch/[Docker]
+* link:https://www.elastic.co/guide/en/elasticsearch/reference/current/install-elasticsearch.html#elasticsearch-install-packages[自我管理的 Elasticsearch]
+* link:https://www.elastic.co/cloud/elasticsearch-service/signup?page=docs&placement=docs-body[弹性云]
+
+
+== 自动配置
+
+Spring AI 为 Elasticsearch 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-elasticsearch</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-elasticsearch'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+或者，您可以选择退出初始化并使用 Elasticsearch 客户端手动创建索引，如果索引需要高级映射或其他配置，这会很有用。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+请查看向量存储的 <<elasticsearchvector-properties, 配置参数 >> 列表，了解默认值和配置选项。
+自动配置根据这些属性构建 `ElasticsearchVectorStoreOptions`，并且不使用 `ElasticsearchVectorStoreOptions` bean。
+要在代码中设置选项，请定义您自己的 `ElasticsearchVectorStore` bean，如手动配置部分中所述。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `ElasticsearchVectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Elasticsearch
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[elasticsearchvector-properties]]
+=== 配置属性
+
+要连接到 Elasticsearch 并使用 `ElasticsearchVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置，
+
+[source,yaml]
+----
+spring:
+  elasticsearch:
+    uris: <elasticsearch instance URIs>
+    username: <elasticsearch username>
+    password: <elasticsearch password>
+  ai:
+    vectorstore:
+      elasticsearch:
+        initialize-schema: true
+        index-name: custom-index
+        dimensions: 1536
+        similarity: cosine
+----
+
+以 `spring.elasticsearch.*` 开头的 Spring Boot 属性用于配置 Elasticsearch 客户端：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+| `spring.elasticsearch.connection-timeout` |与 Elasticsearch 通信时使用的连接超时。 | `1s`
+| `spring.elasticsearch.password` |使用 Elasticsearch 进行身份验证的密码。 | -
+| `spring.elasticsearch.username` |用于 Elasticsearch 身份验证的用户名。| -
+| `spring.elasticsearch.uris` |要使用的 Elasticsearch 实例的逗号分隔列表。 | `+http://localhost:9200+`
+| `spring.elasticsearch.path-prefix` |前缀添加到发送到 Elasticsearch 的每个请求的路径中。 | -
+| `spring.elasticsearch.restclient.sniffer.delay-after-failure` |失败后计划的嗅探执行的延迟。| `1m`
+| `spring.elasticsearch.restclient.sniffer.interval` |连续普通嗅探执行之间的间隔。 | `5m`
+| `spring.elasticsearch.restclient.ssl.bundle` | SSL 捆绑包名称。 | -
+| `spring.elasticsearch.socket-keep-alive` |是否启用客户端和Elasticsearch之间的套接字保活。 | `false`
+| `spring.elasticsearch.socket-timeout` |与 Elasticsearch 通信时使用的套接字超时。 | `30s`
+|===
+
+以 `spring.ai.vectorstore.elasticsearch.*` 开头的属性用于配置 `ElasticsearchVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.elasticsearch.initialize-schema`|是否初始化所需的schema | `false`
+|`spring.ai.vectorstore.elasticsearch.index-name` |存储向量的索引名称 | `spring-ai-document-index`
+|`spring.ai.vectorstore.elasticsearch.dimensions` |向量中的维数 | `1536`
+|`spring.ai.vectorstore.elasticsearch.similarity` |使用的相似度函数 | `cosine`
+|`spring.ai.vectorstore.elasticsearch.embedding-field-name` |要搜索的向量场的名称 | `embedding`
+|===
+
+可以使用以下相似度函数：
+
+* `cosine` - 默认，适用于大多数用例。
+测量向量之间的余弦相似度。
+* `l2_norm` - 向量之间的欧几里得距离。
+值越低表示相似度越高。
+* `dot_product` - 归一化向量的最佳性能（例如，OpenAI 嵌入）。
+
+有关密集向量的 https://www.elastic.co/guide/en/elasticsearch/reference/master/dense-vector.html#dense-vector-params[Elasticsearch 文档 ] 中每个内容的更多详细信息。
+
+== 元数据过滤
+
+您还可以利用通用、可移植的 xref:rag/vector-store/filters.adoc[元数据过滤器] 和 Elasticsearch。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("author in ['john', 'jill'] && 'article_type' == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression(b.and(
+                b.in("author", "john", "jill"),
+                b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为专有的 Elasticsearch link:https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-query-string-query.html[Query 字符串 query]。
+
+例如，这个便携式过滤器表达式：
+
+[source,sql]
+----
+author in ['john', 'jill'] && 'article_type' == 'blog'
+----
+
+转换为专有的 Elasticsearch 过滤器格式：
+
+[source,text]
+----
+metadata.author:("john" OR "jill") AND metadata.article_type:"blog"
+----
+
+== 更新插入支持
+
+`ElasticsearchVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换现有行，因此使用稳定的 id 重新运行不会创建重复项。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 手动配置
+
+您可以手动配置 Elasticsearch 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-elasticsearch-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-elasticsearch-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-elasticsearch-store'
+}
+----
+
+创建一个 Elasticsearch `Rest5Client` bean。
+阅读 link:https://www.elastic.co/guide/en/elasticsearch/client/java-api-client/current/java-rest-low-usage-initialization.html[Elasticsearch 文档]，了解有关自定义 Rest5Client 配置的更多深入信息。
+
+[source,java]
+----
+// org.apache.hc.core5.http.HttpHost, org.apache.hc.core5.http.Header, org.apache.hc.core5.http.message.BasicHeader
+@Bean
+public Rest5Client restClient() {
+    return Rest5Client.builder(new HttpHost("http", "<host>", 9200))
+        .setDefaultHeaders(new Header[]{
+            new BasicHeader("Authorization", "Basic <encoded username and password>")
+        })
+        .build();
+}
+----
+
+然后使用构建器模式创建 `ElasticsearchVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(Rest5Client restClient, EmbeddingModel embeddingModel) {
+    ElasticsearchVectorStoreOptions options = new ElasticsearchVectorStoreOptions();
+    options.setIndexName("custom-index");    // Optional: defaults to "spring-ai-document-index"
+    options.setSimilarity(SimilarityFunction.cosine); // Optional: defaults to cosine
+    options.setDimensions(1536);             // Optional: defaults to model dimensions or 1536
+
+    return ElasticsearchVectorStore.builder(restClient, embeddingModel)
+        .options(options)                     // Optional: use custom options
+        .initializeSchema(true)               // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+== 访问本机客户端
+
+Elasticsearch 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Elasticsearch 客户端 (`ElasticsearchClient`) 的访问：
+
+[source,java]
+----
+ElasticsearchVectorStore vectorStore = context.getBean(ElasticsearchVectorStore.class);
+Optional<ElasticsearchClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    ElasticsearchClient client = nativeClient.get();
+    // Use the native client for Elasticsearch-specific operations
+}
+----
+
+本机客户端使您可以访问 Elasticsearch 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

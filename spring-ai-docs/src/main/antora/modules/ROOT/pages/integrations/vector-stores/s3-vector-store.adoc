@@ -1,0 +1,216 @@
+= S3 向量存储
+:page-aliases: api/vectordbs/s3-vector-store.adoc
+
+本部分将引导您完成设置 `S3VectorStore` 以存储文档嵌入并执行相似性搜索。
+
+link:https://aws.amazon.com/s3/features/vectors/[AWS S3 Vector Store] 是一种无服务器对象存储，支持大规模存储和查询向量。
+
+link:https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors.html[S3 向量存储 API] 扩展了 AWS S3 Bucket 的核心功能，并允许您将 S3 用作矢量数据库：
+
+* 将向量及其元数据存储在向量桶内的向量索引中
+* 通过键检索和删除向量
+* 使用元数据过滤器执行相似性搜索
+
+== 先决条件
+
+1. S3 向量存储铲斗
+- https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-buckets-create.html[如何创建S3向量桶]
+
+2. 用于计算文档嵌入的 `EmbeddingModel` 实例。
+有多种选择：
+- 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `S3VectorStore` 存储的嵌入。
+
+== 自动配置
+
+Spring AI 为 S3 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-s3</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-s3'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+请查看向量存储的 <<s3-properties, 配置参数 >> 列表，了解默认值和配置选项。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `S3VectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to S3 Vector Store Bucket
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[s3-properties]]
+=== 配置属性
+
+要连接到 AWS S3 向量存储并使用 `S3VectorStore`，您需要创建 `S3VectorsClient` 的 `Bean`，并需要为其提供正确的凭证和区域。
+
+以 `spring.ai.vectorstore.s3.*` 开头的属性用于配置 `S3VectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.s3.index-name` |存储向量的索引名称（必需） | -
+|`spring.ai.vectorstore.s3.vector-bucket-name` |索引所在向量桶的名称（必填） | -
+|===
+
+== 元数据过滤
+
+您还可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 S3 向量存储结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("country in ['UK', 'NL'] && year >= 2020").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression(b.and(
+                b.in("country", "UK", "NL"),
+                b.gte("year", 2020)).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为 link:https://sdk.amazonaws.com/java/api/latest/software/amazon/awssdk/core/document/Document.html[AWS SDK Java V2 过滤器文档对象]。
+
+例如，这个便携式过滤器表达式：
+
+[source,sql]
+----
+country in ['UK', 'NL'] && year >= 2020
+----
+
+转换为S3 向量存储过滤器格式：
+
+[source,json]
+----
+{"$and": [{"country": {"$in": ["UK", "NL"]}}, {"year": {"$gte": 2020}}]}
+----
+
+=== 基于过滤器的删除
+
+您还可以通过过滤表达式删除文档：
+
+[source,java]
+----
+vectorStore.delete("country in ['UK', 'NL'] && year >= 2020");
+----
+
+或以编程方式：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.delete(b.and(
+        b.in("country", "UK", "NL"),
+        b.gte("year", 2020)).build());
+----
+
+NOTE: S3 Vectors 不提供服务器端过滤器删除 API。
+基于过滤器的删除会列出索引中的所有向量（分页，每页 500 个）并在本地计算过滤器表达式。
+对于大索引，此操作与存储的向量总数成正比。
+
+== 手动配置
+
+您可以手动配置 S3 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-s3-vector-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-s3-vector-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-s3-vector-store'
+}
+----
+
+然后使用构建器模式创建 `S3VectorStore` bean：
+
+[source,java]
+----
+@Bean
+VectorStore s3VectorStore(S3VectorsClient s3VectorsClient, EmbeddingModel embeddingModel) {
+    S3VectorStore.Builder builder = new S3VectorStore.Builder(s3VectorsClient, embeddingModel); // Required a must
+    builder.indexName(properties.getIndexName()) // Required indexName must be specified
+            .vectorBucketName(properties.getVectorBucketName()) // Required vectorBucketName must be specified
+            .filterExpressionConverter(yourConverter);  // Optional if you want to override default filterConverter
+    return builder.build();
+	}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+== 访问本机客户端
+
+S3 向量存储实现提供对底层本机 S3VectorsClient 客户端的访问：
+
+[source,java]
+----
+S3VectorStore vectorStore = context.getBean(S3VectorStore.class);
+Optional<S3VectorsClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    S3VectorsClient s3Client = nativeClient.get();
+    // Use the native client for S3-Vector-Store-specific operations
+}
+----
+
+本机客户端使您可以访问 S3-Vector-Store 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

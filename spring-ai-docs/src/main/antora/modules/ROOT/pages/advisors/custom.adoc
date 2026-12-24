@@ -1,0 +1,250 @@
+[[writing-an-advisor]]
+= 写一个Advisor
+
+您自己的 Advisor 会参与它注册的每个 `ChatClient` 调用，就像内置的 Advisor 一样。
+本页展示了如何编写一个。
+首先阅读 xref:advisors/index.adoc[Advisors]：它解释了 Advisor 链、顺序和上下文。
+
+== 选择接口
+
+[cols="2,5", options="header"]
+|===
+| 接口 |当
+
+| `BaseAdvisor`
+| Advisor 在模型调用之前更改或检查请求以及之后的响应。
+您实现 `before(...)` 和 `after(...)`，`BaseAdvisor` 从它们实现 `call()` 和 `stream()`。
+
+| `CallAdvisor` 和 `StreamAdvisor`
+| Advisor 需要控制链其余部分的调用：它在不调用它的情况下进行应答，多次调用它，或者转换流式输出响应的流。
+实现两个接口以支持 `call()` 和 `stream()`。
+|===
+
+每个 Advisor 也有一个来自 `getName()` 的名称，它出现在日志和观测中，还有一个来自 `getOrder()` 的顺序。
+
+== 选择订单
+
+顺序决定了 Advisor 运行的位置，请参见 xref:advisors/index.adoc#_order[Order]：
+
+* 低于 `ToolCallingAdvisor.DEFAULT_ORDER` (ZZT1​​ZZ) 的顺序将 Advisor 置于工具循环之前：它每次调用运行一次，并且仅看到第一个请求和最终响应。
+* 更高的顺序将其放入工具循环内：它在每个工具轮中运行并查看每个中间请求和响应。
+* 接近 `LOWEST_PRECEDENCE` 的订单将其放在模型调用旁边。
+
+这同样适用于链中的任何其他递归 Advisor：在每一轮运行后都是一个 Advisor。
+
+让用户通过构造函数或构建器更改顺序，因为他们可能会将您的 Advisor 与其他人组合起来。
+
+== 更改请求：重读Advisor
+
+https://arxiv.org/pdf/2309.06275[Re-Reading] 技术通过重复问题来改进模型的推理：
+
+----
+{Input_Query}
+Read the question again: {Input_Query}
+----
+
+`BaseAdvisor` 将其应用于 `before(...)`：
+
+[source,java]
+----
+public class ReReadingAdvisor implements BaseAdvisor {
+
+	private static final String TEMPLATE = """
+			{query}
+			Read the question again: {query}
+			""";
+
+	private final int order;
+
+	public ReReadingAdvisor(int order) {
+		this.order = order;
+	}
+
+	@Override
+	public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+		String augmentedText = PromptTemplate.builder()
+			.template(TEMPLATE)
+			.variables(Map.of("query", request.prompt().getUserMessage().getText()))
+			.build()
+			.render();
+		return request.mutate()
+			.prompt(request.prompt().augmentUserMessage(augmentedText))
+			.build();
+	}
+
+	@Override
+	public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+		return response;
+	}
+
+	@Override
+	public int getOrder() {
+		return this.order;
+	}
+}
+----
+
+`BaseAdvisor` 提供了 `getName()`，它返回简单的类名。
+
+== 通过上下文共享状态
+
+Advisor 可以将条目放入 `before(...)` 中的请求上下文中，并从 `after(...)` 中的响应中读取它，因为上下文随请求沿链向下移动，并随响应返回。
+这个 Advisor 测量链的其余部分需要多长时间：
+
+[source,java]
+----
+public class TimingAdvisor implements BaseAdvisor {
+
+	private static final Logger logger = LoggerFactory.getLogger(TimingAdvisor.class);
+
+	private static final String START = TimingAdvisor.class.getName() + ".start";
+
+	@Override
+	public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+		return request.mutate().context(START, System.nanoTime()).build();
+	}
+
+	@Override
+	public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+		long start = (Long) response.context().get(START);
+		logger.info("Model call took {} ms", (System.nanoTime() - start) / 1_000_000);
+		return response;
+	}
+
+	@Override
+	public int getOrder() {
+		return Ordered.LOWEST_PRECEDENCE - 1000;
+	}
+}
+----
+
+使用其他 Advisor 不会意外使用的键，例如以您的类名开头的名称。
+以同样的方式从`request.context()`读取用户用`.advisors(a -> a.param(key, value))`传递的参数。
+
+将调用状态保留在上下文中，而不是 Advisor 的字段中。
+一个 Advisor 实例为其注册的 `ChatClient` 的每个调用以及同时运行的调用提供服务。
+
+循环内的 Advisor 添加的条目在该轮的其余部分中存在，沿着链向下并返回。
+不要在下一轮中依赖它：递归 Advisor 会自行构建每轮的请求。
+
+[[repeatable-advisors]]
+== 使 Advisor 可重复
+
+Advisor 可以针对同一用户请求运行多次：针对其之前的每一轮递归 Advisor，以及当应用程序再次发送请求时再次运行。
+它必须提供与运行一次相同的结果，请参阅 xref:advisors/index.adoc#advisors-repeatable[Advisors Run More Than Once]。
+
+[cols="2,4", options="header"]
+|===
+| Advisor 的用途 |如何保持可重复性
+
+| 更改请求或响应
+| 计算您收到的请求的变化。
+不要假设最后一条消息是用户消息，或者请求保存一条消息：在工具循环内，后面一轮的请求以工具结果结束，并且在保存各轮历史记录的内存 Advisor 之前，它可能只保存很少的其他消息。
+
+| 每次调用都必须执行一次的工作，例如启动计时器或对调用进行计数
+| 将 Advisor 的顺序放在递归 Advisor 之前，低于 `ToolCallingAdvisor.DEFAULT_ORDER`。
+
+| 执行不能重复发生的工作，例如发送通知或写信给商店
+| 记录工作是在比调用更有效的存储中完成的，例如作为 xref:memory/session/index.adoc[session] 中的事件，并在执行工作之前检查记录。
+上下文是不够的：它不能从一轮传递到下一轮，并且当应用程序再次发送请求时它就消失了。
+|===
+
+== 观察两个方向：记录 Advisor
+
+当 Advisor 需要流式输出调用的完整响应时，它可以与 `ChatClientMessageAggregator` 聚合流，`ChatClientMessageAggregator` 回调聚合的响应并按原样传递块：
+
+[source,java]
+----
+public class LoggingAdvisor implements CallAdvisor, StreamAdvisor {
+
+	private static final Logger logger = LoggerFactory.getLogger(LoggingAdvisor.class);
+
+	@Override
+	public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+		logger.debug("request: {}", request);
+		ChatClientResponse response = chain.nextCall(request);
+		logger.debug("response: {}", response);
+		return response;
+	}
+
+	@Override
+	public Flux<ChatClientResponse> adviseStream(ChatClientRequest request, StreamAdvisorChain chain) {
+		logger.debug("request: {}", request);
+		return new ChatClientMessageAggregator().aggregateChatClientResponse(chain.nextStream(request),
+				response -> logger.debug("response: {}", response));
+	}
+
+	@Override
+	public String getName() {
+		return "LoggingAdvisor";
+	}
+
+	@Override
+	public int getOrder() {
+		return 0;
+	}
+}
+----
+
+Spring AI 包括一个可配置的 Advisor，例如 `SimpleLoggerAdvisor`，请参阅 xref:chatclient/advisors.adoc#_logging[Logging]。
+
+== 没有模型的情况下回答
+
+`CallAdvisor` 可以返回响应而不调用链的其余部分，例如阻止请求。
+护栏应使用 `GuardrailRefusal.generation(text)` 构建其答案，以便 `ChatClient` 和另一个 Advisor 将其识别为拒绝，请参阅 xref:resilience/guardrails.adoc[Guardrails]：
+
+[source,java]
+----
+@Override
+public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+	if (isBlocked(request.prompt().getUserMessage().getText())) {
+		ChatResponse refusal = ChatResponse.builder()
+			.generations(List.of(GuardrailRefusal.generation("I can't help with that request.")))
+			.build();
+		return ChatClientResponse.builder().chatResponse(refusal).context(request.context()).build();
+	}
+	return chain.nextCall(request);
+}
+----
+
+给这样一个 Advisor 一个低顺序，以便它在另一个 Advisor 和模型之前运行。
+
+== 再次调用链的其余部分
+
+Advisor 可以多次调用链的其余部分，例如重试或循环。
+它必须调用在其之后开始的由 `chain.copy(this)` 制作的链的副本。
+请参阅 xref:advisors/recursive.adoc[递归Advisor]。
+
+== 流式输出
+
+`BaseAdvisor` 为您处理流式输出，如下图所示：
+
+image::spring-ai-advisor-call-stream.svg[How BaseAdvisor runs before() and after(),860,opts=inline]
+
+* `before(...)` 默认运行在 `getScheduler()`、`Schedulers.boundedElastic()` 返回的调度器上，因此可能会阻塞。
+* `after(...)` 仅针对带有结束原因的块运行，通常是最后一个。
+所有其他块都保持不变地通过。
+
+当您自己实现 `StreamAdvisor` 时，不要阻塞传递块的线程。
+将阻塞工作移至另一个调度程序：
+
+[source,java]
+----
+@Override
+public Flux<ChatClientResponse> adviseStream(ChatClientRequest request, StreamAdvisorChain chain) {
+	return Mono.just(request)
+		.publishOn(Schedulers.boundedElastic())
+		.map(this::augment) // may block, for example to query a database
+		.flatMapMany(chain::nextStream)
+		.map(this::inspect); // runs for every chunk
+}
+----
+
+== 最佳实践
+
+* 给每个 Advisor 一项任务，并将 Advisor 组合到链中。
+* 故意选择相对于工具循环和内存的顺序，并让用户更改它。
+* 同时支持 `call()` 和 `stream()`，或记录您的 Advisor 支持哪一种。
+* 使用上下文共享状态，密钥不会与其他 Advisor 的密钥冲突，并且在 Advisor 的字段中不保留调用状态。
+* 使 Advisor 可重复：它可以在每一轮循环中运行，并在应用程序再次发送请求时再次运行。
+* 当 Advisor 阻止请求时，返回使用 `GuardrailRefusal` 构建的拒绝。

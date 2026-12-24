@@ -1,0 +1,924 @@
+= OpenAI 聊天
+:page-aliases: api/chat/openai-chat.adoc
+
+Spring AI 支持来自 OpenAI 的各种 AI 语言模型，OpenAI 是 ChatGPT 背后的公司，由于其创建了行业领先的文本生成模型和嵌入，因此极大地激发了人们对 AI 驱动的文本生成的兴趣。
+
+[NOTE]
+====
+Spring AI 对所有 OpenAI 模型使用官方 `openai-java` SDK。
+如果您要从使用 Spring AI OpenAI 客户端的版本升级，请参阅 xref:upgrading/spring-ai-2-0.adoc#_openai_java_sdk_transition[OpenAI Java SDK Transition]。
+在 https://github.com/spring-projects/spring-ai/issues[Spring AI GitHub Issues] 报告任何问题。
+====
+
+== 先决条件
+
+您需要使用 OpenAI 创建 API 才能访问 ChatGPT 模型。
+
+在 https://platform.openai.com/signup[OpenAI 注册页面 ] 创建帐户，并在 https://platform.openai.com/account/api-keys[API 密钥页面 ] 生成 Token。
+
+Spring AI 项目定义了一个名为 `spring.ai.openai.api-key` 的配置属性，您应将其设置为从 OpenAI.com 获取的 `API Key` 的值。
+
+您可以在 `application.properties` 文件中设置此配置属性：
+
+[source,properties]
+----
+spring.ai.openai.api-key=<your-openai-api-key>
+----
+
+为了增强处理 API 密钥等敏感信息时的安全性，您可以使用 Spring 表达式语言 (SpEL) 来引用自定义环境变量：
+
+[source,yaml]
+----
+# In application.yml
+spring:
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+----
+
+[source,bash]
+----
+# In your environment or .env file
+export OPENAI_API_KEY=<your-openai-api-key>
+----
+
+您还可以在应用程序代码中以编程方式设置此配置：
+
+[source,java]
+----
+// Retrieve API key from a secure source or environment variable
+String apiKey = System.getenv("OPENAI_API_KEY");
+----
+
+=== 连接详情
+
+基本 URL 和 API 密钥通过 `OpenAiConnectionDetails` 类型的 Spring Boot `ConnectionDetails` bean 进行解析。
+默认情况下，bean 由 `spring.ai.openai.base-url` 和 `spring.ai.openai.api-key` 属性支持。
+要针对在容器中运行的 OpenAI 兼容模型服务器（例如通过 Testcontainers 或 Docker Compose）进行开发或测试，请声明您自己的指向容器的 `OpenAiConnectionDetails` bean。
+它取代了这两个属性，而模型级覆盖（例如 `spring.ai.openai.chat.base-url` 和 `spring.ai.openai.chat.api-key`）仍然优先。
+
+[source,java]
+----
+@TestConfiguration(proxyBeanMethods = false)
+class OpenAiContainerConfiguration {
+
+    @Bean
+    OpenAiConnectionDetails openAiConnectionDetails(GenericContainer<?> modelServer) {
+        return new OpenAiConnectionDetails() {
+
+            @Override
+            public String getBaseUrl() {
+                return "http://" + modelServer.getHost() + ":" + modelServer.getFirstMappedPort() + "/v1";
+            }
+
+            @Override
+            public String getApiKey() {
+                return "";
+            }
+
+        };
+    }
+
+}
+----
+
+空的 API 密钥将禁用身份验证，这是大多数本地 OpenAI 兼容服务器所期望的。
+
+=== 添加存储库和 BOM
+
+Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
+
+为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
+
+== 自动配置
+
+Spring AI 为 OpenAI ChatClient提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 聊天属性
+
+==== 重试属性
+
+OpenAI 模块不使用 `spring.ai.retry` 属性。
+OpenAI Java SDK 会重试失败的请求本身：为所有 OpenAI 模型设置 `spring.ai.openai.max-retries`（默认 `3`），或仅为此模型设置 `spring.ai.openai.chat.max-retries`。
+有关使用 Spring AI 重试的提供程序，请参阅 xref:resilience/retry.adoc[Retry]。
+
+==== 连接属性
+
+前缀 `spring.ai.openai` 用作允许您连接到 OpenAI 的属性前缀。
+
+[cols="3,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.OpenAI.base-url | spring.AI.OpenAI.base-url |要连接的 URL |  https://api.openai.com
+| 弹簧.AI.OpenAI.API-钥匙| API 钥匙 |  -
+| spring.AI.OpenAI.组织 ID |或者，您可以指定用于 API 请求的组织。 |  -
+| spring.AI.OpenAI.超时| OpenAI 客户端的请求超时。 |  60 秒。
+| spring.AI.OpenAI.最大重试次数 | OpenAI 客户端的最大重试次数。 |  3
+| 弹簧.AI.OpenAI.proxy | OpenAI 客户端的代理设置。 |  -
+| spring.AI.OpenAI.自定义标头 |添加到 OpenAI 客户端请求的自定义 HTTP 标头。 |  空的
+| spring.AI.OpenAI.连接池指标启用|是否为底层OkHttp客户端启用连接池指标。 |  错误的
+|====
+
+TIP: 对于属于多个组织的用户（或通过旧用户 API 密钥访问其项目），您可以选择指定用于 API 请求的组织和项目。
+这些 API 请求的使用情况将计为指定组织和项目的使用情况。
+
+==== 用户代理标头
+
+Spring AI 自动将 `User-Agent: spring-ai` 标头与所有请求一起发送到 OpenAI。
+这有助于 OpenAI 识别源自 Spring AI 的请求，以用于分析和支持目的。
+该标头是自动发送的，不需要 Spring AI 用户进行配置。
+
+如果您是构建 OpenAI 兼容服务的 API 提供商，则可以通过从服务器上的传入请求读取 `User-Agent` HTTP 标头来跟踪 Spring AI 使用情况。
+
+==== 配置属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.chat` 的顶级属性来配置聊天自动配置的启用和禁用。
+
+要启用， spring.AI.model.chat=OpenAI （默认启用）
+
+要禁用， spring.AI.model.chat=none （或任何与 OpenAI 不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.openai.chat` 是属性前缀，可让您为 OpenAI 配置聊天模型实现。
+
+[cols="3,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.model.chat |启用 OpenAI 聊天模型。  | OpenAI
+| 弹簧.AI.OpenAI.聊天.API | `ChatModel` bean 使用的 OpenAI 端点：`chat-completions` 创建 `OpenAiChatModel`，`responses` 创建 `OpenAiResponsesChatModel`（请参阅 xref:integrations/models/openai/responses.adoc[Responses API]）。 | `chat-completions`
+| spring.AI.OpenAI.chat.base-url | spring.AI.OpenAI.chat.base-url | `spring.ai.openai.base-url` 属性的可选覆盖以提供特定于聊天的 URL。 |  -
+| spring.AI.OpenAI.chat.API-key | `spring.ai.openai.api-key` 的可选覆盖以提供特定于聊天的 API 密钥。 |  -
+| spring.AI.OpenAI.chat.organization-id | spring.AI.OpenAI.chat.organization-id |或者，您可以指定用于 API 请求的组织。 |  -
+| 弹簧.AI.OpenAI.chat.model |要使用的 OpenAI 聊天模型的名称。您可以选择以下模型：`gpt-5.4-mini`、`gpt-5.4`、`gpt-6-luna` 等。请参阅 https://platform.openai.com/docs/models[models] 页面了解更多信息。 | `gpt-5.4-mini`
+| spring.AI.OpenAI.chat.温度|用于控制生成完成的明显创造力的采样温度。较高的值将使输出更加随机，而较低的值将使结果更加集中和确定。不建议针对相同的完成请求修改 `temperature` 和 `top_p`，因为这两个设置的交互很难预测。 | -
+| spring.AI.OpenAI.chat.频率惩罚 | -2.0 和 2.0 之间的数字。正值根据新的 Token 迄今为止在文本中的现有频率对它们进行惩罚，从而降低模型逐字重复同一行的可能性。 | -
+| spring.AI.OpenAI.chat.logit-bias | spring.AI.OpenAI.chat.logit-bias |修改指定 Token 出现在补全中的可能性。 | -
+| spring.AI.OpenAI.chat.logprobs | spring.AI.OpenAI.chat.logprobs |是否返回输出 Token 的对数概率。 | -
+| spring.AI.OpenAI.chat.top-logprobs | spring.AI.OpenAI.chat.top-logprobs |最有可能在每个 Token 位置返回的 Token 数量（介于 0 到 20 之间），每个位置都有其对数概率。需要 `logprobs=true`。 | -
+| spring.AI.OpenAI.chat.max-Token | spring.AI.OpenAI.chat.max-Token |聊天完成时生成的 Token 的最大数量。输入 Token 和生成的 Token 的总长度受到模型上下文长度的限制。 OpenAI 已弃用它，转而使用 `max-completion-tokens`。 *不能与推理模型一起使用*。 *与 maxCompletionTokens 互斥* - 设置两者将导致 API 错误。 | -
+| spring.AI.OpenAI.chat.max-completion-Token | spring.AI.OpenAI.chat.max-completion-Token |可以为完成生成的 Token 数量的上限，包括可见输出 Token 和推理 Token。 *推理模型所需*，包括当前的 GPT-5 和 GPT-6 模型。 *与 maxTokens 互斥* - 设置两者将导致 API 错误。 | -
+| spring.AI.OpenAI.chat.n |为每条输入消息生成多少个聊天完成选项。请注意，您将根据所有选项生成的 Token 数量付费。将 `n` 保留为 1 以最小化成本。 | -
+| spring.AI.OpenAI.chat.store |是否存储此聊天完成请求的输出以在我们的模型中使用 | -
+| 弹簧.AI.OpenAI.聊天.元数据 |开发人员定义的标签和值，用于在聊天完成仪表板中过滤完成情况 |空地图
+| spring.AI.OpenAI.chat.输出模式 | spring.AI.OpenAI.chat.output-modalities您希望模型为此请求生成的输出类型。大多数模型都能够生成文本，这是默认的。
+`gpt-audio-1.5` 模型也可用于生成音频。要请求该模型生成文本和音频响应，
+您可以使用：`text`、`audio`。不支持流式输出。 | -
+| spring.AI.OpenAI.chat.输出音频 |用于音频生成的音频参数。当使用 `output-modalities` 请求音频输出时需要：`audio`。
+需要 `gpt-audio-1.5` 模型，不支持流式输出补全。 | -
+| spring.AI.OpenAI.chat.presence-penalty | spring.AI.OpenAI.chat.presence-penalty | -2.0 和 2.0 之间的数字。正值根据新的 Token 到目前为止是否出现在文本中来惩罚它们，从而增加模型谈论新主题的可能性。 | -
+| spring.AI.OpenAI.chat.response-format.type | spring.AI.OpenAI.chat.response-format.type | `JSON_OBJECT` 类型启用 JSON 模式，这保证模型生成的消息是有效的 JSON。
+`JSON_SCHEMA` 类型启用 link:https://platform.openai.com/docs/guides/structured-outputs[Structured Outputs]，这保证模型与您提供的 JSON 架构相匹配。 `JSON_SCHEMA` 类型还需要设置 `response-format.json-schema` 属性。 | -
+| spring.AI.OpenAI.chat.response-format.JSON-schema | spring.AI.OpenAI.chat.response-format.JSON-schema |响应格式 JSON 模式。仅适用于`response-format.type=JSON_SCHEMA` | -
+| spring.AI.OpenAI.chat.response-format.strict | spring.AI.OpenAI.chat.response-format.strict |响应格式 JSON 模式遵守严格性。仅适用于`response-format.type=JSON_SCHEMA` | `true`
+| 春天.AI.OpenAI.chat.seed |此功能处于测试阶段。如果指定，我们的系统将尽最大努力进行确定性采样，以便使用相同种子和参数的重复请求应返回相同的结果。 | -
+| spring.AI.OpenAI.chat.stop | API 将停止生成更多 Token 的最多 4 个序列。 | -
+| spring.AI.OpenAI.chat.stream-options.include-usage | spring.AI.OpenAI.chat.stream-options.include-usage | 流式输出响应是否报告 Token 使用情况。当未设置 `stream-options` 属性时，流式输出请求包含用法；一旦设置，未设置的标志将计为 `false`。 | -
+| spring.AI.OpenAI.chat.stream-options.include-obfuscation | spring.AI.OpenAI.chat.stream-options.include-obfuscation | spring.AI.OpenAI.chat.stream-options.include-obfuscation | 流式输出响应是否携带 OpenAI 添加的混淆字段以规范有效负载大小。 | -
+| spring.AI.OpenAI.chat.top-p | spring.AI.OpenAI.chat.top-p |温度采样的替代方法称为核采样，其中模型考虑具有 `top_p` 概率质量的 Token 的结果。因此 0.1 表示仅考虑包含前 10% 概率质量的 Token。我们通常建议更改此值或 `temperature`，但不要同时更改两者。 | -
+| spring.AI.OpenAI.chat.工具选择|控制模型调用哪个函数（如果有）。 `none` 表示模型不会调用函数，而是生成消息。 `auto` 表示模型可以在生成消息或调用函数之间进行选择。通过 `{"type: "function", "function": {"name": "my_function"}}` 指定特定函数会强制模型调用该函数。当不存在任何功能时，`none` 是默认值。如果存在函数，`auto` 是默认值。 | -
+| spring.AI.OpenAI.chat.user |代表您的最终用户的唯一标识符，可以帮助 OpenAI 监控和检测滥用行为。 | -
+| spring.AI.OpenAI.chat.并行工具调用 | spring.AI.OpenAI.chat.parallel-tool-calls是否启用工具使用过程中link:https://developers.openai.com/api/docs/guides/function-calling#parallel-function-calling[并行功能调用]。 | -
+| spring.AI.OpenAI.chat.reasoning-effort | spring.AI.OpenAI.chat.reasoning-effort | spring.AI.OpenAI.chat.reasoning-effort |控制支持它的模型的推理工作。该值被转发到 OpenAI 聊天完成 API；仅使用所选模型支持的值。对于启用推理时不支持函数工具的模型，请将其设置为 `none` 或使用兼容的 API/模型组合。 | -
+| spring.AI.OpenAI.chat.verbosity | spring.AI.OpenAI.chat.verbosity |对于支持响应的模型（例如 GPT-5：`low`、`medium` 或 `high`），限制响应的详细程度。 | -
+| spring.AI.OpenAI.chat.提示词-缓存密钥 | spring.AI.OpenAI.chat.提示词-缓存密钥OpenAI 使用的缓存键来优化类似请求的缓存命中率。改善延迟并降低成本。出于缓存目的替换已弃用的 `user` 字段。 link:https://platform.openai.com/docs/guides/prompt-caching[了解更多]。 | -
+| spring.AI.OpenAI.chat.custom-headers | spring.AI.OpenAI.chat.custom-headers |要添加到聊天完成请求中的可选 HTTP 标头。要覆盖 `api-key`，您需要使用 `Authorization` 标头键，并且必须在键值前添加 `Bearer` 前缀。 | -
+| spring.AI.OpenAI.chat.service-tier | spring.AI.OpenAI.chat.service-tier | spring.AI.OpenAI.chat.service-tier指定用于服务请求的 link:https://platform.openai.com/docs/api-reference/responses/create#responses_create-service_tier[处理类型]。 | -
+| spring.AI.OpenAI.chat.extra-body | spring.AI.OpenAI.chat.extra-body |要包含在请求中的其他参数。接受展平到 JSON 请求顶层的任何键值对。旨在与支持超出标准 OpenAI API 参数的 OpenAI 兼容服务器（vLLM、Ollama 等）一起使用。官方的OpenAI API拒绝未知参数并出现400错误。有关详细信息，请参阅 xref:integrations/models/openai-compatible/index.adoc[在 OpenAI 兼容服务器上使用额外参数]。 | -
+| spring.AI.OpenAI.chat.replay-reasoning-content | spring.AI.OpenAI.chat.replay-reasoning-content |是否将上一条辅助消息的推理内容作为下一次请求的`reasoning_content`属性发回。 OpenAI 兼容的推理端点（例如 DeepSeek 的思维模式）需要该属性并拒绝没有该属性的请求，而其他人（例如 Groq）则拒绝该属性本身。后者设置为 `false`。默认为只要存在就重播。 | -
+|====
+
+[NOTE]
+====
+当使用公开 OpenAI 兼容 API 的本地 Docker Model Runner 时，如果服务器需要，您可能需要将 `/v1` 附加到基本 URL。
+例如：`spring.ai.openai.chat.base-url=http://localhost:12434/engines/v1` 而不是 `http://localhost:12434/engines`。
+====
+
+[NOTE]
+====
+GPT-5.2 和 GPT-5.4 模型（包括默认的 `gpt-5.4-mini`）仅通过推理努力接受 `temperature`、`top-p` 和 `logprobs`，`none` 是它们的默认值。
+对于任何其他推理工作，设置它们的请求都会失败。
+GPT-6.2 模型不支持它们，`gpt-5`、`gpt-5-mini` 和 `gpt-5-nano` 也不支持。
+其他模型请参见link:https://developers.openai.com/api/docs/models[OpenAI模型]列表中的模型页面。
+====
+
+NOTE: 您可以为 `ChatModel` 和 `EmbeddingModel` 实现覆盖常见的 `spring.ai.openai.base-url` 和 `spring.ai.openai.api-key`。
+`spring.ai.openai.chat.base-url` 和 `spring.ai.openai.chat.api-key` 属性（如果设置）优先于通用属性。
+如果您想对不同的模型和不同的模型端点使用不同的 OpenAI 帐户，这非常有用。
+
+TIP: 通过将请求特定的 <<chat-options>> 添加到 `Prompt` 调用，可以在运行时覆盖所有以 `spring.ai.openai.chat` 为前缀的属性。
+
+=== Token 限制参数：特定于模型的用法
+
+OpenAI 提供了两个互斥的参数来控制 Token 生成限制：
+
+[cols="2,3,3", stripes=even]
+|====
+| 参数|使用案例|兼容模型
+
+| `maxTokens` |已被 OpenAI 弃用；不适合推理模型|旧模型以及不接受 `max_completion_tokens` 的 OpenAI 兼容服务器
+| `maxCompletionTokens` |推理模型|当前模型，例如 gpt-5.4-mini、gpt-5.4 和 gpt-6-luna
+|====
+
+IMPORTANT: 这些参数**互斥**。
+设置两者都会导致 OpenAI 出现 API 错误。
+
+==== 使用示例
+
+**对于当前模型，即推理模型：**
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Solve this complex math problem step by step: ...",
+        OpenAiChatOptions.builder()
+            .model("gpt-5.4-mini")
+            .maxCompletionTokens(1000)  // Use maxCompletionTokens for reasoning models
+        .build()
+    ));
+----
+
+仅将 `maxTokens` 与不接受 `max_completion_tokens` 的模型或 OpenAI 兼容服务器一起使用。
+
+**构建器模式验证：**
+`OpenAiChatOptions` 构建器永远不会保留两者：`maxCompletionTokens` 获胜，以两者中先设置者为准：
+
+[source,java]
+----
+// maxCompletionTokens clears maxTokens and logs a warning
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+    .maxTokens(100)
+    .maxCompletionTokens(200)
+    .build();
+
+// maxTokens is ignored, with a warning, once maxCompletionTokens is set
+OpenAiChatOptions sameOptions = OpenAiChatOptions.builder()
+    .maxCompletionTokens(200)
+    .maxTokens(100)
+    .build();
+
+// Both: maxTokens = null, maxCompletionTokens = 200
+----
+
+== 运行时选项 [[聊天选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatOptions.java[OpenAiChatOptions.java] 类提供模型配置，例如要使用的模型、温度、频率损失等。
+
+启动时，可以使用 `OpenAiChatModel.builder().options(...)` 或 `spring.ai.openai.chat.*` 属性配置默认选项。
+
+在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
+例如，要覆盖特定请求的默认模型和温度：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate the names of 5 famous pirates.",
+        OpenAiChatOptions.builder()
+            .model("gpt-5.4-mini")
+        .build()
+    ));
+----
+
+TIP: 除了特定于模型的 https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatOptions.java[OpenAiChatOptions] 之外，您还可以使用使用 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/DefaultChatOptionsBuilder.java[ChatOptions#builder()] 创建的便携式 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/ChatOptions.java[ChatOptions] 实例。
+
+== 速率限制元数据
+
+OpenAI 在 https://developers.openai.com/api/docs/guides/rate-limits/#rate-limits-in-headers[速率限制响应标头] 中报告您当前的请求和 Token 预算。
+Spring AI 通过标准 `ChatResponseMetadata#getRateLimit()` 访问器公开它们，该访问器返回从这些标头填充的 `OpenAiRateLimit`。
+
+[source,java]
+----
+ChatResponse response = chatModel.call(prompt);
+
+RateLimit rateLimit = response.getMetadata().getRateLimit();
+rateLimit.getRequestsLimit();      // overall request ceiling
+rateLimit.getRequestsRemaining();  // requests left in the current window
+rateLimit.getRequestsReset();      // time until the request window resets
+
+rateLimit.getTokensLimit();        // overall token ceiling
+rateLimit.getTokensRemaining();    // tokens left in the current window
+rateLimit.getTokensReset();        // time until the token window resets
+----
+
+如果响应不携带速率限制标头，则 `getRateLimit()` 返回 `EmptyRateLimit` 实例。
+
+NOTE: 速率限制元数据仅填充在 `call(Prompt)` 上。
+在 `stream(Prompt)` 上读取它需要 SDK 的阻塞流式输出响应，这将为整个流保留一个工作线程，因此 `stream(Prompt)` 报告 `EmptyRateLimit`。
+
+== 工具调用
+
+`OpenAiChatModel` 支持工具调用。
+该模型可以请求工具执行，但本身不运行工具 - Spring AI 处理执行。
+
+对于大多数应用程序，将 `ChatClient` 与自动注册的 `ToolCallingAdvisor` 一起使用 — 请参阅 xref:tools/index.adoc[Tool Calling]。
+对于您自己驱动循环的低级控制，请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ]。
+
+== 多式联运
+
+多模态是指模型同时理解和处理来自各种来源（包括文本、图像、音频和其他数据格式）的信息的能力。
+OpenAI 支持文本、视觉和音频输入方式。
+
+=== 想象
+
+目前的OpenAI 聊天模型，如`gpt-5.4-mini`，接受图像输入。
+有关详细信息，请参阅 link:https://platform.openai.com/docs/guides/vision[Vision] 指南。
+
+OpenAI link:https://platform.openai.com/docs/api-reference/chat/create#chat-create-messages[用户消息 API] 可以将 Base64 编码图像或图像 URL 的列表与消息合并。
+Spring AI 的 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/messages/Message.java[Message] 接口通过引入 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-commons/src/main/java/org/springframework/ai/content/Media.java[Media] 类型来促进多模式 AI 模型。
+这种类型包含有关消息中媒体附件的数据和详细信息，利用 Spring 的 `org.springframework.util.MimeType` 和 `org.springframework.core.io.Resource` 作为原始媒体数据。
+
+下面是摘自 link:https://github.com/spring-projects/spring-ai/blob/c9a3e66f90187ce7eae7eb78c462ec622685de6c/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/OpenAiChatModelIT.java#L293[OpenAiChatModelIT.java] 的代码示例，说明了使用 `gpt-4o` 模型将用户文本与图像融合。
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain what do you see on this picture?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, imageResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OpenAiChatOptions.builder().model("gpt-5.4-mini").build()));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .text("Explain what do you see on this picture?")
+    .media(new Media(MimeTypeUtils.IMAGE_PNG, imageResource))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OpenAiChatOptions.builder().model("gpt-5.4-mini").build()));
+----
+======
+
+用户消息的内容部分按照其xref:models/chat.adoc#message-parts[消息部分]的顺序发送，因此文本和图像可以交织。
+使用 `UserMessage.builder().part(TextPart.of("Look at ")).part(MediaPart.of(image)).part(TextPart.of("this."))` 构建的消息以文本、图像、文本的形式到达模型。
+使用构造函数或 `text(...)` 和 `media(...)` 设置器构建的消息保持文本然后媒体的顺序。
+
+或等效的图像 URL：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain what do you see on this picture?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG,
+            URI.create("https://docs.spring.io/spring-ai/reference/_images/multimodal.test.png"))))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OpenAiChatOptions.builder().model("gpt-5.4-mini").build()));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .text("Explain what do you see on this picture?")
+    .media(new Media(MimeTypeUtils.IMAGE_PNG,
+            URI.create("https://docs.spring.io/spring-ai/reference/_images/multimodal.test.png")))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OpenAiChatOptions.builder().model("gpt-5.4-mini").build()));
+----
+======
+
+TIP: 您也可以传递多个图像。
+
+该示例显示了一个以 `multimodal.test.png` 图像作为输入的模型：
+
+image::multimodal.test.png[Multimodal Test Image, 200, 200, align="left"]
+
+以及文本消息“解释一下你在这张图片上看到了什么？”，并生成如下响应：
+
+----
+This is an image of a fruit bowl with a simple design. The bowl is made of metal with curved wire edges that
+create an open structure, allowing the fruit to be visible from all angles. Inside the bowl, there are two
+yellow bananas resting on top of what appears to be a red apple. The bananas are slightly overripe, as
+indicated by the brown spots on their peels. The bowl has a metal ring at the top, likely to serve as a handle
+for carrying. The bowl is placed on a flat surface with a neutral-colored background that provides a clear
+view of the fruit inside.
+----
+
+=== 声音的
+
+提供输入音频多模式支持的 OpenAI 模型包括 `gpt-audio-1.5`。
+有关详细信息，请参阅 link:https://platform.openai.com/docs/guides/audio[Audio] 指南。
+
+OpenAI link:https://platform.openai.com/docs/api-reference/chat/create#chat-create-messages[用户消息API]可以将base64编码的音频文件列表与消息合并。
+Spring AI 的 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/messages/Message.java[Message] 接口通过引入 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-commons/src/main/java/org/springframework/ai/content/Media.java[Media] 类型来促进多模式 AI 模型。
+这种类型包含有关消息中媒体附件的数据和详细信息，利用 Spring 的 `org.springframework.util.MimeType` 和 `org.springframework.core.io.Resource` 作为原始媒体数据。
+目前，OpenAI 仅支持以下媒体类型：`audio/mp3` 和 `audio/wav`。
+
+下面是摘自 link:https://github.com/spring-projects/spring-ai/blob/c9a3e66f90187ce7eae7eb78c462ec622685de6c/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/OpenAiChatModelIT.java#L442[OpenAiChatModelIT.java] 的代码示例，说明了使用 `gpt-audio-1.5` 模型将用户文本与音频文件融合。
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var audioResource = new ClassPathResource("speech1.mp3");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("What is this recording about?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.parseMimeType("audio/mp3"), audioResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage),
+        OpenAiChatOptions.builder().model("gpt-audio-1.5").build()));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var audioResource = new ClassPathResource("speech1.mp3");
+
+var userMessage = UserMessage.builder()
+    .text("What is this recording about?")
+    .media(new Media(MimeTypeUtils.parseMimeType("audio/mp3"), audioResource))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage),
+        OpenAiChatOptions.builder().model("gpt-audio-1.5").build()));
+----
+======
+
+TIP: 您也可以传递多个音频文件。
+
+=== 输出音频
+
+提供输入音频多模式支持的 OpenAI 模型包括 `gpt-audio-1.5`。
+有关详细信息，请参阅 link:https://platform.openai.com/docs/guides/audio[Audio] 指南。
+
+OpenAI link:https://platform.openai.com/docs/api-reference/chat/create#chat-create-messages[Assistant Message API] 可以包含带有消息的 Base64 编码音频文件列表。
+Spring AI 的 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/messages/Message.java[Message] 接口通过引入 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-commons/src/main/java/org/springframework/ai/content/Media.java[Media] 类型来促进多模式 AI 模型。
+这种类型包含有关消息中媒体附件的数据和详细信息，利用 Spring 的 `org.springframework.util.MimeType` 和 `org.springframework.core.io.Resource` 作为原始媒体数据。
+目前，OpenAI 仅支持以下音频类型：`audio/mp3` 和 `audio/wav`。
+
+下面是一个代码示例，说明了使用 `gpt-audio-1.5` 模型的用户文本和音频字节数组的响应：
+
+[source,java]
+----
+var userMessage = new UserMessage("Tell me joke about Spring Framework");
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage),
+        OpenAiChatOptions.builder()
+            .model("gpt-audio-1.5")
+            .outputModalities(List.of("text", "audio"))
+            .outputAudio(new AudioParameters(Voice.ALLOY, AudioResponseFormat.WAV))
+            .build()));
+
+String text = response.getResult().getOutput().getText(); // audio transcript
+
+byte[] waveAudio = response.getResult().getOutput().getMedia().get(0).getDataAsByteArray(); // audio data
+----
+
+您必须在 `OpenAiChatOptions` 中指定 `audio` 模态才能生成音频输出。
+`AudioParameters` 类提供音频输出的语音和音频格式。
+
+== 消息部分 [[消息部分]]
+
+响应的每个选择都是一个 `Generation`，其中 `AssistantMessage` 保存按顺序排列的选择 xref:models/chat.adoc#message-parts[消息部分]：
+
+[cols="1,2", stripes=even]
+|====
+| 聊天完成字段 |留言部分
+
+| `reasoning_content` 或 `reasoning`（仅限 OpenAI 兼容服务器）| `ReasoningPart` 带有推理文本且无负载
+| `content` | `TextPart`
+| `function` 工具调用 | `ToolCallPart`；工具调用的额外字段（如果有）是其 `OpaquePayload`（请参阅 xref:integrations/models/openai-compatible/index.adoc#tool-call-additional-properties[Tool 调用 OpenAI 兼容提供程序的附加属性]）
+| `audio` | `MediaPart`
+|====
+
+这些部分遵循以下顺序：推理、文本、工具调用、音频。
+没有内容的选择没有 `TextPart`，但 `getText()` 仍然像往常一样返回空字符串。
+
+当发回辅助消息时，其各部分会折叠成单个聊天完成消息，因为 API 无法交错它们：
+
+* 文本部分连接成`content`；
+* 推理部分被加入到 `reasoning_content` 中，除非另一个提供商签署了其中的一些内容（例如 Anthropic 思考），在这种情况下不会发送任何推理，或者除非关闭重播（请参阅 xref:integrations/models/openai-compatible/index.adoc#replay-reasoning-content[ 在多轮对话中重播推理内容]）；
+* `ToolCallPart` 变为 `tool_calls`，其额外字段已恢复；
+* 不发送媒体和任何其他部分。
+
+NOTE: 没有有效负载的推理部分可以重播给任何提供者，因此当历史记录重播到 `OpenAiChatModel` 时，推理生成的另一个没有签名的聊天模型会作为 `reasoning_content` 发送。
+一个例子是 `OpenAiResponsesChatModel` 回合的推理文本，其推理项不携带加密内容，因为开放权重模型（例如响应兼容服务器后面的 `gpt-oss`）返回它。
+如果您的目标服务器拒绝该字段，请将 `replayReasoningContent` 设置为 `false`（请参阅 xref:integrations/models/openai-compatible/index.adoc#replay-reasoning-content[在多轮对话中重播推理内容]）。
+
+当流式输出时，每个块的推理和文本增量是带有合成索引的部分部分，因此`MessageAggregator`重建一个`ReasoningPart`和一个`TextPart`。
+当工具调用流时，其每个参数增量都会立即作为部分 `ToolCallPart` 到达，这仅用于显示，而不是工具调用（请参阅 xref:tools/loop.adoc#streaming-tool-call-arguments[Streaming 工具调用参数]）。
+一旦模型完成其工具调用，另一块将它们作为完整的 `ToolCallPart` 进行携带，其索引与其增量相同，并且只有那些由 `getToolCalls()` 返回。
+
+== 结构化输出
+
+OpenAI 提供自定义 https://platform.openai.com/docs/guides/structured-outputs[ 结构化输出] API，确保您的模型生成严格符合您提供的 `JSON Schema` 的响应。
+除了现有的 Spring AI 模型无关的 xref:structured-output/index.adoc[结构化输出] 之外，这些 API 还提供增强的控制和精度。
+
+NOTE: 目前，OpenAI 支持 JSON 模式语言 ] 格式的 link:https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas[ 子集。
+
+=== 配置
+
+Spring AI 允许您使用 `OpenAiChatOptions` 构建器以编程方式或通过应用程序属性来配置响应格式。
+
+==== 使用聊天选项生成器
+
+您可以使用 `OpenAiChatOptions` 构建器以编程方式设置响应格式，如下所示：
+
+[source,java]
+----
+String jsonSchema = """
+        {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "explanation": { "type": "string" },
+                            "output": { "type": "string" }
+                        },
+                        "required": ["explanation", "output"],
+                        "additionalProperties": false
+                    }
+                },
+                "final_answer": { "type": "string" }
+            },
+            "required": ["steps", "final_answer"],
+            "additionalProperties": false
+        }
+        """;
+
+Prompt prompt = new Prompt("how can I solve 8x + 7 = -23",
+        OpenAiChatOptions.builder()
+            .model("gpt-5.4-mini")
+            .responseFormat(ResponseFormat.builder()
+                .type(ResponseFormat.Type.JSON_SCHEMA)
+                .jsonSchema(jsonSchema)
+                .build())
+            .build());
+
+ChatResponse response = openAiChatModel.call(prompt);
+----
+
+NOTE: 遵循 JSON 架构语言 ] 格式的 OpenAI link:https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas[ 子集。
+
+==== 与 BeanOutputConverter 实用程序集成
+
+您可以利用现有的 xref:structured-output/converters.adoc#_bean_output_converter[BeanOutputConverter] 实用程序从域对象自动生成 JSON 架构，然后将结构化响应转换为特定于域的实例：
+
+--
+[tabs]
+======
+Java::
++
+[source,java]
+----
+record MathReasoning(
+    @JsonProperty(required = true, value = "steps") Steps steps,
+    @JsonProperty(required = true, value = "final_answer") String finalAnswer) {
+
+    record Steps(
+        @JsonProperty(required = true, value = "items") Items[] items) {
+
+        record Items(
+            @JsonProperty(required = true, value = "explanation") String explanation,
+            @JsonProperty(required = true, value = "output") String output) {
+        }
+    }
+}
+
+var outputConverter = new BeanOutputConverter<>(MathReasoning.class);
+
+var jsonSchema = outputConverter.getJsonSchema();
+
+Prompt prompt = new Prompt("how can I solve 8x + 7 = -23",
+        OpenAiChatOptions.builder()
+            .model("gpt-5.4-mini")
+            .responseFormat(ResponseFormat.builder()
+                .type(ResponseFormat.Type.JSON_SCHEMA)
+                .jsonSchema(jsonSchema)
+                .build())
+            .build());
+
+ChatResponse response = openAiChatModel.call(prompt);
+String content = response.getResult().getOutput().getText();
+
+MathReasoning mathReasoning = outputConverter.convert(content);
+----
+Kotlin::
++
+[source,kotlin]
+----
+data class MathReasoning(
+	val steps: Steps,
+	@get:JsonProperty(value = "final_answer") val finalAnswer: String) {
+
+	data class Steps(val items: Array<Items>) {
+
+		data class Items(
+			val explanation: String,
+			val output: String)
+	}
+}
+
+val outputConverter = BeanOutputConverter(MathReasoning::class.java)
+
+val jsonSchema = outputConverter.jsonSchema;
+
+val prompt = Prompt("how can I solve 8x + 7 = -23",
+	OpenAiChatOptions.builder()
+		.model("gpt-5.4-mini")
+		.responseFormat(ResponseFormat.builder()
+			.type(ResponseFormat.Type.JSON_SCHEMA)
+			.jsonSchema(jsonSchema)
+			.build())
+		.build())
+
+val response = openAiChatModel.call(prompt)
+val content = response.getResult().getOutput().getText()
+
+val mathReasoning = outputConverter.convert(content)
+----
+======
+--
+
+NOTE: 尽管这对于 JSON 模式是可选的，但 OpenAI link:https://developers.openai.com/api/docs/guides/structured-outputs#all-fields-must-be-required[要求] 为结构化响应正确运行所需的字段。
+Kotlin 反射用于根据类型的可空性和参数的默认值来推断哪些属性是必需的或不需要的，因此对于大多数用例来说不需要 `@get:JsonProperty(required = true)`。
+`@get:JsonProperty(value = "custom_name")` 对于自定义属性名称非常有用。
+确保使用此 `@get:` 语法在相关 getter 上生成注释，请参阅 link:https://kotlinlang.org/docs/annotations.html#annotation-use-site-targets[ 相关文档]。
+
+==== 通过应用程序属性进行配置
+
+或者，当使用 OpenAI 自动配置时，您可以通过以下应用程序属性配置所需的响应格式：
+
+[source,application.properties]
+----
+spring.ai.openai.api-key=YOUR_API_KEY
+spring.ai.openai.chat.model=gpt-5.4-mini
+
+spring.ai.openai.chat.response-format.type=JSON_SCHEMA
+spring.ai.openai.chat.response-format.json-schema={"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"explanation":{"type":"string"},"output":{"type":"string"}},"required":["explanation","output"],"additionalProperties":false}},"final_answer":{"type":"string"}},"required":["steps","final_answer"],"additionalProperties":false}
+spring.ai.openai.chat.response-format.strict=true
+----
+
+== 样品控制器
+
+https://start.spring.io/[Create] 一个新的 Spring Boot 项目并将 `spring-ai-starter-model-openai` 添加到您的 pom（或 Gradle）依赖项中。
+
+在`src/main/resources`目录下添加`application.properties`文件来启用和配置OpenAI 聊天模型：
+
+[source,application.properties]
+----
+spring.ai.openai.api-key=YOUR_API_KEY
+spring.ai.openai.chat.model=gpt-5.4-mini
+----
+
+TIP: 将 `api-key` 替换为您的 OpenAI 凭据。
+
+这将创建一个 `OpenAiChatModel` 实现，您可以将其注入到您的类中。
+下面是一个简单的 `@RestController` 类的示例，该类使用聊天模型进行文本生成。
+
+[source,java]
+----
+@RestController
+public class ChatController {
+
+    private final OpenAiChatModel chatModel;
+
+    @Autowired
+    public ChatController(OpenAiChatModel chatModel) {
+        this.chatModel = chatModel;
+    }
+
+    @GetMapping("/ai/generate")
+    public Map<String,String> generate(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        return Map.of("generation", this.chatModel.call(message));
+    }
+
+    @GetMapping("/ai/generateStream")
+	public Flux<ChatResponse> generateStream(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        Prompt prompt = new Prompt(new UserMessage(message));
+        return this.chatModel.stream(prompt);
+    }
+}
+----
+
+== 手动配置
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatModel.java[OpenAiChatModel] 实现了 `ChatModel` 和 `StreamingChatModel` 并使用官方的 OpenAI Java SDK 连接到 OpenAI 服务。
+
+将 `spring-ai-openai` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-openai</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-openai'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+接下来，创建一个 `OpenAiChatModel` 并将其用于文本生成：
+
+[source,java]
+----
+var chatModel = OpenAiChatModel.builder()
+    .options(OpenAiChatOptions.builder()
+        .apiKey(System.getenv("OPENAI_API_KEY"))
+        .model("gpt-5.4-mini")
+        .maxCompletionTokens(200)
+        .build())
+    .build();
+
+ChatResponse response = this.chatModel.call(
+    new Prompt("Generate the names of 5 famous pirates."));
+
+// Or with streaming responses
+Flux<ChatResponse> response = this.chatModel.stream(
+    new Prompt("Generate the names of 5 famous pirates."));
+----
+
+`OpenAiChatOptions` 提供聊天请求的配置信息。
+`OpenAiChatOptions.Builder` 是一个流畅的聊天配置选项构建器。
+
+== API 密钥管理
+
+Spring AI 通过 `ApiKey` 接口及其实现提供灵活的 API 密钥管理。
+默认实现 `SimpleApiKey` 适用于大多数用例，但您也可以为更复杂的场景创建自定义实现。
+
+=== 默认配置
+
+默认情况下，Spring Boot 自动配置将使用 `spring.ai.openai.api-key` 属性创建 API 密钥 bean：
+
+[source,properties]
+----
+spring.ai.openai.api-key=your-api-key-here
+----
+
+=== 自定义 API 按键配置
+
+您可以使用构建器模式使用您自己的 `ApiKey` 实现创建 `OpenAiChatModel` 的自定义实例：
+
+[source,java]
+----
+ApiKey customApiKey = new ApiKey() {
+    @Override
+    public String getValue() {
+        // Custom logic to retrieve API key
+        return "your-api-key-here";
+    }
+};
+
+// Create a chat model with the custom API key
+OpenAiChatModel chatModel = OpenAiChatModel.builder()
+    .options(OpenAiChatOptions.builder()
+        .apiKey(customApiKey.getValue())
+        .build())
+    .build();
+// Build the ChatClient using the custom chat model
+ChatClient openAiChatClient = ChatClient.builder(chatModel).build();
+----
+
+当您需要执行以下操作时，这很有用：
+
+* 从安全密钥存储中检索 API 密钥
+* 动态旋转 API 键
+* 实现自定义 API 键选择逻辑
+
+== 可观察性
+
+对于每个 OpenAI 调用，Spring AI 在两层发出微米观测值：
+
+* **聊天模型层。** `gen_ai.client.operation` 观察包装了对 `OpenAiChatModel.call(...)` 或 `.stream(...)` 的每次调用，携带请求参数、响应元数据和 Token 用法。
+有关完整的标签和指标集，请参阅 xref:observability/index.adoc[observability 参考 ]。
+* **HTTP 层。** `okhttp.requests` 观察将每个 HTTP 尝试包装到 OpenAI API，携带 HTTP 方法、URI、状态代码和异常标记。
+每个请求还将 `traceparent` 在线传播到任何下游服务（AI 网关、OpenAI 兼容的推理服务器、代理）。
+
+在具有 `spring-boot-starter-actuator` 和跟踪桥（`micrometer-tracing-bridge-otel` 或 `micrometer-tracing-bridge-brave`）的 Spring Boot 应用中，两个层都会自动连接 - 无需选择加入。
+对于非引导应用程序，将 `ObservationRegistry` 传递到 `OpenAiChatModel.builder()`：
+
+[source,java]
+----
+OpenAiChatModel chatModel = OpenAiChatModel.builder()
+    .options(...)
+    .observationRegistry(observationRegistry)
+    .build();
+----
+
+=== 连接池指标（选择加入）
+
+Spring AI 还可以将 OkHttp 连接池仪表（`okhttp.pool.connection.count` 与 `state=active|idle` 和 `client.kind=sync|async`）绑定到应用程序的 `MeterRegistry`。
+这些是辅助遥测 - 对于容量调整很有用，但对于跟踪或每个请求延迟不需要 - 因此默认情况下禁用它们。
+
+要在 Spring Boot 应用程序中启用它们：
+
+[source,properties]
+----
+spring.ai.openai.chat.connection-pool-metrics-enabled=true
+----
+
+对于非 Boot 应用程序，将 `MeterRegistry` 直接传递给构建器；只要提供注册表，仪表就会绑定：
+
+[source,java]
+----
+OpenAiChatModel chatModel = OpenAiChatModel.builder()
+    .options(...)
+    .observationRegistry(observationRegistry)
+    .meterRegistry(meterRegistry)
+    .build();
+----
+
+=== HTTP调度执行器（高级）
+
+默认情况下，Spring AI 管理 OkHttp 调度程序的执行器——一个无限的平台线程池，复制 SDK 的库存行为。
+对于具有高 HTTP 并发性的工作负载，或者要利用 Java 21+ 虚拟线程，您可以提供自己的 `ExecutorService`：
+
+[source,java]
+----
+OpenAiChatModel chatModel = OpenAiChatModel.builder()
+    .options(...)
+    .httpClientBuilderCustomizer(httpClient -> httpClient
+        .dispatcherExecutorService(Executors.newVirtualThreadPerTaskExecutor()))
+    .build();
+----
+
+同一个执行器支持同步和异步（流式输出）客户端。
+当您提供自己的执行器时，您就拥有了它的生命周期 - Spring AI 永远不会在其上调用 `shutdown()`。
+当省略时，内部执行器将被自动创建和清理。
+
+[IMPORTANT]
+====
+**流式输出 HTTP 观察结果不属于聊天模型观察结果**
+
+对于同步调用，`okhttp.requests` 范围正确嵌套在 `gen_ai.client.operation` 范围下 — 完整的跟踪树按预期形成。
+
+对于流式输出调用，`okhttp.requests` 范围触发并记录在注册表中，计时器记录在 `MeterRegistry` 中，并且 `traceparent` 仍然在出站请求上传播 - 但该范围**不**嵌套在聊天模型范围下。
+这是因为 OpenAI SDK 的异步流式输出实现在调用 Spring AI 的 HTTP 客户端之前跳转到 `ForkJoinPool.commonPool()`，从而在该边界处删除调用线程的观察上下文。
+Spring AI 无法从其 HTTP 客户端包装器中恢复上下文。
+
+如果您需要将流式输出 HTTP 跨度与其跟踪 UI 中的父聊天模型跨度关联，请按跨度名称 `okhttp.requests` 与主机 `api.openai.com` 进行筛选，并按跟踪 ID 或时间戳范围加入到相应的 `gen_ai.client.operation` 跨度。
+流式输出的内置父链接正在 OpenAI Java SDK 的上游进行。
+====
+
+include::partial$openai/openai-http-client-customization.adoc[]

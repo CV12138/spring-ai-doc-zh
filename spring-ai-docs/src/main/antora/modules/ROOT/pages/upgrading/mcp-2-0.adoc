@@ -1,0 +1,113 @@
+= MCP Spring AI 2.0 的变化
+
+从 **Spring AI 2.0** 开始，Spring 特定的 MCP 传输实现（`mcp-spring-webflux` 和 `mcp-spring-webmvc`）不再由 MCP Java SDK 提供。
+它们已被移至 Spring AI 项目本身。
+这是一项重大更改，需要对直接引用这些传输工件或类的应用程序进行依赖项和导入更新。
+
+== Maven 依赖组 ID 更改
+
+`mcp-spring-webflux` 和 `mcp-spring-webmvc` 工件已从 `io.modelcontextprotocol.sdk` 组移至 `org.springframework.ai`。
+
+.之前（MCP Java SDK < 1.0.x 且 Spring AI < 2.0.x）
+[source,xml]
+----
+<dependency>
+    <groupId>io.modelcontextprotocol.sdk</groupId>
+    <artifactId>mcp-spring-webflux</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>io.modelcontextprotocol.sdk</groupId>
+    <artifactId>mcp-spring-webmvc</artifactId>
+</dependency>
+----
+
+.之后（MCP Java SDK >= 1.0.x 且 Spring AI >= 2.0.x）
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>mcp-spring-webflux</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>mcp-spring-webmvc</artifactId>
+</dependency>
+----
+
+NOTE: 使用 `spring-ai-bom` 或 Spring AI 启动器依赖项（`spring-ai-starter-mcp-server-webflux`、`spring-ai-starter-mcp-server-webmvc`、`spring-ai-starter-mcp-client-webflux`）时 **不需要显式版本** — BOM 会自动管理它。
+
+== Java 包搬迁
+
+所有传输类别已重新定位到 `org.springframework.ai` 包。
+
+.服务器传输类
+|===
+|类别 |旧封装 (ZZT1​​ZZ SDK) |新封装 (Spring AI)
+
+|`WebFluxSseServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebFluxStreamableServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebFluxStatelessServerTransport`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebMvcSseServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+
+|`WebMvcStreamableServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+
+|`WebMvcStatelessServerTransport`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+|===
+
+.客户端传输类
+|===
+|类别 |旧封装 (ZZT1​​ZZ SDK) |新封装 (Spring AI)
+
+|`WebFluxSseClientTransport`
+|`io.modelcontextprotocol.client.transport`
+|`org.springframework.ai.mcp.client.webflux.transport`
+
+|`WebClientStreamableHttpTransport`
+|`io.modelcontextprotocol.client.transport`
+|`org.springframework.ai.mcp.client.webflux.transport`
+|===
+
+.导入更新示例
+[source,java]
+----
+// Before
+import io.modelcontextprotocol.server.transport.WebFluxSseServerTransportProvider;
+import io.modelcontextprotocol.server.transport.WebMvcSseServerTransportProvider;
+import io.modelcontextprotocol.client.transport.WebFluxSseClientTransport;
+import io.modelcontextprotocol.client.transport.WebClientStreamableHttpTransport;
+
+// After
+import org.springframework.ai.mcp.server.webflux.transport.WebFluxSseServerTransportProvider;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcSseServerTransportProvider;
+import org.springframework.ai.mcp.client.webflux.transport.WebFluxSseClientTransport;
+import org.springframework.ai.mcp.client.webflux.transport.WebClientStreamableHttpTransport;
+----
+
+== MCP SDK 版本要求
+
+Spring AI 2.0 需要 **MCP Java SDK 1.0.0**（RC1 或更高版本）。
+SDK 版本已从 `0.18.x` 升级到 `1.0.x` 发行系列。
+相应地更新您的 BOM 或显式版本。
+
+== Spring Boot 自动配置用户
+
+如果您通过 Spring AI 启动器**完全依赖 Spring Boot 自动配置**，则**不需要**需要更改任何 Java 代码。
+自动配置已在内部更新以引用新包。
+仅如上所述更新您的 `pom.xml`/`build.gradle` 依赖坐标​​。

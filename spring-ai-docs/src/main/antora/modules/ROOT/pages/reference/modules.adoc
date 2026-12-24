@@ -1,0 +1,626 @@
+[[modules]]
+= 模块和启动器
+
+本页列出了 Spring AI 发布的模块，全部在 `org.springframework.ai` 组下。
+导入 `spring-ai-bom` 以管理其版本，如 xref:get-started/project-setup.adoc#dependency-management[ 依赖项管理] 中所述。
+
+== 核心模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-bom`
+| Spring AI 模块的物料清单 POM (BOM)
+
+| `spring-ai-client-chat`
+| Spring AI ChatClient AI 编程
+
+| `spring-ai-commons`
+| Spring AI 中使用的通用类
+
+| `spring-ai-model`
+| Spring AI 的核心模型接口和类
+
+| `spring-ai-rag`
+| 检索增强生成（RAG） 支持 Spring AI
+
+| `spring-ai-retry`
+| Spring AI 实用程序项目帮助远程调用重试
+
+| `spring-ai-session`
+| Spring AI 会话记忆：具有压缩功能的仅附加对话日志
+
+| `spring-ai-spring-boot-docker-compose`
+| Spring AI Docker 撰写
+
+| `spring-ai-spring-boot-testcontainers`
+| Spring AI Testcontainers
+
+| `spring-ai-template-st`
+| Spring AI 模板的 StringTemplate 实现
+
+| `spring-ai-test`
+| 对 AI 编程的测试支持
+
+| `spring-ai-tool-search-tool`
+| 工具搜索工具的 API 类型：ToolIndex 接口和相关模型类
+
+| `spring-ai-vector-store`
+| Spring AI 的常见向量存储功能
+
+|===
+
+== 模型模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-anthropic`
+| Anthropic模型支持
+
+| `spring-ai-bedrock`
+| 亚马逊 Bedrock 模型支持
+
+| `spring-ai-bedrock-converse`
+| Amazon Bedrock 模型支持使用 Converse API
+
+| `spring-ai-deepseek`
+| DeepSeek 支持
+
+| `spring-ai-elevenlabs`
+| ElevenLabs 文本转语音模型支持
+
+| `spring-ai-google-genai`
+| Google GenAI Gemini 模型支持
+
+| `spring-ai-google-genai-decision`
+| Google GenAI 决策模型支持
+
+| `spring-ai-google-genai-embedding`
+| Google GenAI Gemini 嵌入模型支持
+
+| `spring-ai-google-genai-image`
+| Google GenAI图像生成模型支持
+
+| `spring-ai-google-genai-transcription`
+| Google GenAI 转录模型支持
+
+| `spring-ai-google-genai-tts`
+| Google GenAI (Gemini-TTS) 文本转语音模型支持
+
+| `spring-ai-mistral-ai`
+| Mistral AI 模型支持
+
+| `spring-ai-ollama`
+| Ollama模型支持
+
+| `spring-ai-openai`
+| OpenAI模型支持
+
+| `spring-ai-postgresml`
+| PostgresML 模型支持
+
+| `spring-ai-stability-ai`
+| Stability AI 机型支持
+
+| `spring-ai-systemone`
+| System One 决策模型支持和 /v1/systemone 协议的客户端
+
+| `spring-ai-transformers`
+| ONNX Transformers 模型支持
+
+| `spring-ai-vertex-ai-embedding`
+| Vertex AI 嵌入模型支持
+
+|===
+
+== 向量存储模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-azure-store`
+| Spring AI 向量存储 - Azure AI 搜索
+
+| `spring-ai-bedrock-knowledgebase-store`
+| Spring AI 亚马逊 Bedrock 知识库向量存储
+
+| `spring-ai-cassandra-store`
+| Spring AI 向量存储适用于 Apache Cassandra
+
+| `spring-ai-chroma-store`
+| Spring AI Chroma 向量存储
+
+| `spring-ai-coherence-store`
+| Oracle Coherence 24.09+ 中的 AI 矢量搜索作为 Spring AI 向量存储
+
+| `spring-ai-couchbase-store`
+| Spring AI Couchbase向量存储
+
+| `spring-ai-elasticsearch-store`
+| Spring AI Elasticsearch 向量存储
+
+| `spring-ai-gemfire-store`
+| Spring AI GemFire 向量存储
+
+| `spring-ai-mariadb-store`
+| Spring AI MariaDB 向量存储
+
+| `spring-ai-milvus-store`
+| Spring AI 向量存储 - Milvus
+
+| `spring-ai-mongodb-atlas-store`
+| Spring AI 向量存储 - MongoDB 图集
+
+| `spring-ai-neo4j-store`
+| Spring AI Neo4j 向量存储
+
+| `spring-ai-opensearch-store`
+| Spring AI 开放搜索向量存储
+
+| `spring-ai-oracle-store`
+| Oracle Database 23ai+ 中的 AI 矢量搜索为 Spring AI 向量存储
+
+| `spring-ai-pgvector-store`
+| Spring AI PGVector 向量存储
+
+| `spring-ai-pinecone-store`
+| Spring AI 向量存储 - Pinecone
+
+| `spring-ai-qdrant-store`
+| Spring AI 向量存储 - Qdrant
+
+| `spring-ai-redis-semantic-cache`
+| 用于 Spring AI 聊天响应的基于 Redis 的语义缓存
+
+| `spring-ai-redis-store`
+| Spring AI 向量存储 - Redis
+
+| `spring-ai-s3-vector-store`
+| Spring AI 向量存储 - AWS S3
+
+| `spring-ai-typesense-store`
+| Spring AI Typesense 向量存储
+
+| `spring-ai-weaviate-store`
+| Spring AI 向量存储 - Weaviate
+
+|===
+
+== Advisor 模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-session-advisor`
+| 在 Spring AI 会话中保持对话的ChatClient Advisor
+
+| `spring-ai-tool-search-advisor`
+| ChatClient工具搜索 Advisor 为 Spring AI
+
+| `spring-ai-vector-store-advisor`
+| Spring AI 的ChatClient Advisor
+
+|===
+
+== 会话和聊天记忆存储库
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-model-chat-memory-repository-cassandra`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Apache Cassandra 聊天记忆存储库实施
+
+| `spring-ai-model-chat-memory-repository-jdbc`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI JDBC 聊天记忆实施
+
+| `spring-ai-model-chat-memory-repository-mongodb`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI MongoDB 聊天记忆实施
+
+| `spring-ai-model-chat-memory-repository-neo4j`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Neo4j 聊天记忆存储库实施
+
+| `spring-ai-model-chat-memory-repository-redis`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。基于 Redis 的 Spring AI ChatMemoryRepository 接口的持久实现
+
+| `spring-ai-session-jdbc`
+| Spring AI JDBC 会话存储库
+
+|===
+
+== 文档阅读器模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-jsoup-document-reader`
+| Spring AI HTML 文档阅读器
+
+| `spring-ai-markdown-document-reader`
+| Spring AI Markdown 文档阅读器
+
+| `spring-ai-pdf-document-reader`
+| Spring AI PDF文档阅读器
+
+| `spring-ai-tika-document-reader`
+| Spring AI Tika文档阅读器
+
+|===
+
+== MCP 模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `mcp-spring-webflux`
+| SSE 和 Streamable HTTP 客户端和服务器传输的 WebFlux 实现
+
+| `mcp-spring-webmvc`
+| SSE 和 Streamable HTTP 服务器传输的 Web MVC 实现
+
+| `spring-ai-mcp`
+| 模型上下文协议（MCP） 的 Spring Framework 集成，为 MCP 客户端和 MCP 服务器提供 Spring AI 函数调用功能和 Spring 友好的抽象
+
+| `spring-ai-mcp-annotations`
+| MCP 服务器和客户端处理程序的注释（`@McpTool`、`@McpResource`、`@McpPrompt` 等）
+
+|===
+
+== Spring Boot 启动器
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-starter-mcp-client`
+| Spring AI MCP 客户端 Spring Boot 启动器
+
+| `spring-ai-starter-mcp-client-webflux`
+| Spring AI MCP 客户端 WebFlux Spring Boot 启动器
+
+| `spring-ai-starter-mcp-server`
+| Spring AI MCP 服务器 Spring Boot 启动器
+
+| `spring-ai-starter-mcp-server-webflux`
+| Spring AI MCP 服务器 WebFlux Spring Boot 入门版
+
+| `spring-ai-starter-mcp-server-webmvc`
+| Spring AI MCP 服务器 WebMvc Spring Boot 启动器
+
+| `spring-ai-starter-model-anthropic`
+| Spring AI Anthropic Spring Boot 起动机
+
+| `spring-ai-starter-model-bedrock`
+| Spring AI Bedrock AI Spring Boot 起动机
+
+| `spring-ai-starter-model-bedrock-converse`
+| Spring AI Bedrock Converse API Spring Boot 入门款
+
+| `spring-ai-starter-model-chat-memory`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。具有内存中聊天记忆存储库的 Spring AI 聊天记忆入门程序
+
+| `spring-ai-starter-model-chat-memory-repository-cassandra`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Cassandra 聊天记忆存储库启动器
+
+| `spring-ai-starter-model-chat-memory-repository-jdbc`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI JDBC 聊天记忆存储库启动器
+
+| `spring-ai-starter-model-chat-memory-repository-mongodb`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI MongoDB 聊天记忆起动机
+
+| `spring-ai-starter-model-chat-memory-repository-neo4j`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Neo4j 聊天记忆存储库启动器
+
+| `spring-ai-starter-model-chat-memory-repository-redis`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Redis 聊天记忆存储库启动器
+
+| `spring-ai-starter-model-deepseek`
+| Spring AI DeepSeek Spring Boot 起动机
+
+| `spring-ai-starter-model-elevenlabs`
+| Spring AI ElevenLabs 自动配置
+
+| `spring-ai-starter-model-google-genai`
+| Spring AI Google 杰奈 Spring Boot 起动机
+
+| `spring-ai-starter-model-google-genai-decision`
+| Spring AI Google Genai Decision Spring Boot 启动器
+
+| `spring-ai-starter-model-google-genai-embedding`
+| Spring AI Google 杰奈嵌入 Spring Boot 起动机
+
+| `spring-ai-starter-model-google-genai-image`
+| Spring AI Google Genai 图像 Spring Boot 入门版
+
+| `spring-ai-starter-model-google-genai-transcription`
+| Spring AI Google Genai 转录 Spring Boot 入门版
+
+| `spring-ai-starter-model-google-genai-tts`
+| Spring AI Google 杰奈文本转语音 Spring Boot 起动机
+
+| `spring-ai-starter-model-mistral-ai`
+| Spring AI MistralAI Spring Boot 启动器
+
+| `spring-ai-starter-model-ollama`
+| Spring AI Ollama Spring Boot 起动机
+
+| `spring-ai-starter-model-openai`
+| Spring AI 开路 AI Spring Boot 启动器
+
+| `spring-ai-starter-model-postgresml-embedding`
+| Spring PostgresML 嵌入 Spring Boot 启动器
+
+| `spring-ai-starter-model-session-jdbc`
+| Spring AI JDBC 会话启动器
+
+| `spring-ai-starter-model-stability-ai`
+| Spring AI 稳定性 Spring Boot 启动器
+
+| `spring-ai-starter-model-systemone`
+| Spring AI 系统一 Spring Boot 启动器
+
+| `spring-ai-starter-model-transformers`
+| Spring AI 变压器嵌入 Spring Boot 启动器
+
+| `spring-ai-starter-model-vertex-ai-embedding`
+| Spring AI 顶点嵌入 AI Spring Boot 启动器
+
+| `spring-ai-starter-tool-search-advisor`
+| Spring AI 工具搜索启动器 Advisor，通过搜索索引实现动态工具发现
+
+| `spring-ai-starter-vector-store-aws-opensearch`
+| Spring AI AWS OpenSearch 向量存储入门版
+
+| `spring-ai-starter-vector-store-azure`
+| Spring AI Azure 向量存储起动机
+
+| `spring-ai-starter-vector-store-bedrock-knowledgebase`
+| Spring AI 亚马逊 Bedrock 知识库向量存储入门版
+
+| `spring-ai-starter-vector-store-cassandra`
+| Spring AI Apache Cassandra 向量存储入门版
+
+| `spring-ai-starter-vector-store-chroma`
+| Spring AI Chroma 向量存储起动机
+
+| `spring-ai-starter-vector-store-couchbase`
+| Spring AI Couchbase 商店自动配置
+
+| `spring-ai-starter-vector-store-elasticsearch`
+| Spring AI Elasticsearch 商店启动器
+
+| `spring-ai-starter-vector-store-gemfire`
+| Spring AI GemFire 向量存储入门版
+
+| `spring-ai-starter-vector-store-mariadb`
+| Spring AI MariaDB 向量存储入门版
+
+| `spring-ai-starter-vector-store-milvus`
+| Spring AI Milvus 向量存储自动配置
+
+| `spring-ai-starter-vector-store-mongodb-atlas`
+| Spring AI MongoDB 阿特拉斯商店启动器
+
+| `spring-ai-starter-vector-store-neo4j`
+| Spring AI Neo4j 向量存储起动机
+
+| `spring-ai-starter-vector-store-opensearch`
+| Spring AI OpenSearch 商店自动配置
+
+| `spring-ai-starter-vector-store-oracle`
+| Spring AI Oracle 向量存储自动配置
+
+| `spring-ai-starter-vector-store-pgvector`
+| Spring AI PGVector 向量存储启动器
+
+| `spring-ai-starter-vector-store-pinecone`
+| Spring AI Pinecone 向量存储自动配置
+
+| `spring-ai-starter-vector-store-qdrant`
+| Spring AI Qdrant 向量存储自动配置
+
+| `spring-ai-starter-vector-store-redis`
+| Spring AI Redis 向量存储起动机
+
+| `spring-ai-starter-vector-store-s3`
+| Spring AI S3 向量存储起动机
+
+| `spring-ai-starter-vector-store-typesense`
+| Spring AI Typesense 自动配置
+
+| `spring-ai-starter-vector-store-weaviate`
+| Spring AI Weaviate 向量存储自动配置
+
+|===
+
+== Spring Boot 自动配置模块
+
+[cols="2,3", options="header"]
+|===
+| 神器|描述
+
+| `spring-ai-autoconfigure-mcp-client-common`
+| Spring AI MCP 客户端通用自动配置
+
+| `spring-ai-autoconfigure-mcp-client-httpclient`
+| Spring AI MCP 客户端 (HttpClient) 自动配置
+
+| `spring-ai-autoconfigure-mcp-client-webflux`
+| Spring AI MCP WebFlux 客户端自动配置
+
+| `spring-ai-autoconfigure-mcp-server-common`
+| Spring AI MCP STDIO、SSE 和 Streamable-HTTP 服务器通用自动配置
+
+| `spring-ai-autoconfigure-mcp-server-webflux`
+| Spring AI MCP 服务器 WebFlux 自动配置
+
+| `spring-ai-autoconfigure-mcp-server-webmvc`
+| Spring AI MCP 服务器 WebMVC 自动配置
+
+| `spring-ai-autoconfigure-model-anthropic`
+| Spring AI Anthropic 自动配置
+
+| `spring-ai-autoconfigure-model-audio-observation`
+| Spring AI 音频观察自动配置
+
+| `spring-ai-autoconfigure-model-bedrock-ai`
+| Spring AI Bedrock 自动配置
+
+| `spring-ai-autoconfigure-model-chat-client`
+| Spring AI ChatClient自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI 聊天记忆自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory-redis`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 artifactId 已弃用，并将在未来版本中删除。请改用 spring-AI-autoconfigure-model-chat-memory-repository-Redis 。
+
+| `spring-ai-autoconfigure-model-chat-memory-repository-cassandra`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Apache Cassandra 聊天记忆存储库自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory-repository-jdbc`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring JDBC AI 聊天记忆存储库自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory-repository-mongodb`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI MongoDB 聊天记忆自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory-repository-neo4j`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring Neo4j AI 聊天记忆存储库自动配置
+
+| `spring-ai-autoconfigure-model-chat-memory-repository-redis`
+| 旧版，自 2.1.0 起已弃用：使用 xref:memory/session/index.adoc[Session Memory]。 Spring AI Redis 聊天记忆存储库自动配置
+
+| `spring-ai-autoconfigure-model-chat-observation`
+| Spring AI 聊天观察自动配置
+
+| `spring-ai-autoconfigure-model-decision-observation`
+| Spring AI 决策观察自动配置
+
+| `spring-ai-autoconfigure-model-deepseek`
+| Spring AI DeepSeek 自动配置
+
+| `spring-ai-autoconfigure-model-elevenlabs`
+| Spring AI ElevenLabs 自动配置
+
+| `spring-ai-autoconfigure-model-embedding-observation`
+| Spring AI 嵌入观察自动配置
+
+| `spring-ai-autoconfigure-model-google-genai`
+| Spring AI Google GenAI 自动配置
+
+| `spring-ai-autoconfigure-model-image-observation`
+| Spring AI 图像观察自动配置
+
+| `spring-ai-autoconfigure-model-mistral-ai`
+| Spring AI Mistral 自动配置
+
+| `spring-ai-autoconfigure-model-ollama`
+| Spring AI Ollama 自动配置
+
+| `spring-ai-autoconfigure-model-openai`
+| Spring AI OpenAI 自动配置
+
+| `spring-ai-autoconfigure-model-postgresml-embedding`
+| Spring AI PostgresML 自动配置
+
+| `spring-ai-autoconfigure-model-session`
+| Spring AI 会话服务的自动配置
+
+| `spring-ai-autoconfigure-model-session-jdbc`
+| JDBC 会话存储库的 Spring AI 自动配置
+
+| `spring-ai-autoconfigure-model-stability-ai`
+| Spring AI Stability AI 自动配置
+
+| `spring-ai-autoconfigure-model-systemone`
+| Spring AI 系统一自动配置
+
+| `spring-ai-autoconfigure-model-tool`
+| Spring AI 工具调用自动配置
+
+| `spring-ai-autoconfigure-model-transformers`
+| Spring AI ONNX 变压器自动配置
+
+| `spring-ai-autoconfigure-model-vertex-ai`
+| Spring AI Vertex AI 自动配置
+
+| `spring-ai-autoconfigure-retry`
+| Spring AI 重试自动配置
+
+| `spring-ai-autoconfigure-tool-search-advisor`
+| Spring AI 工具搜索 Advisor 自动配置
+
+| `spring-ai-autoconfigure-vector-store-azure`
+| Spring AI Azure 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-bedrock-knowledgebase`
+| Spring AI Amazon Bedrock 知识库自动配置向量存储
+
+| `spring-ai-autoconfigure-vector-store-cassandra`
+| Spring AI Apache Cassandra 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-chroma`
+| Spring AI Chroma 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-couchbase`
+| Spring AI Couchbase 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-elasticsearch`
+| Spring AI Elasticsearch 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-gemfire`
+| Spring AI Gemfire 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-mariadb`
+| Spring AI MariaDB 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-milvus`
+| Spring AI Milvus 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-mongodb-atlas`
+| Spring AI MongoDB Atlas 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-neo4j`
+| Spring AI Neo4j 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-observation`
+| Spring AI 向量存储观察的自动配置
+
+| `spring-ai-autoconfigure-vector-store-opensearch`
+| Spring AI Opensearch 自动配置向量存储
+
+| `spring-ai-autoconfigure-vector-store-oracle`
+| Spring AI Oracle 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-pgvector`
+| Spring AI Postgres 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-pinecone`
+| Spring AI Pinecone 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-qdrant`
+| Spring AI Qdrant 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-redis`
+| Spring AI Redis 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-redis-semantic-cache`
+| Spring AI Redis 语义缓存自动配置
+
+| `spring-ai-autoconfigure-vector-store-s3`
+| Spring AI S3 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-typesense`
+| Spring AI Typesense 向量存储自动配置
+
+| `spring-ai-autoconfigure-vector-store-weaviate`
+| Spring AI Weaviate 向量存储自动配置
+
+|===

@@ -1,0 +1,119 @@
+[[tutorial-rag]]
+= 与您的文档聊天
+
+本教程使用检索增强生成（RAG） (ZZT1​​ZZ) 构建一个应用程序来回答您自己的文档中的问题。
+您将文档加载到向量存储一次，对于每个问题，Spring AI 都会检索相关段落并将它们添加到提示词中。
+
+它基于 xref:get-started/quickstart.adoc[Quickstart] 的应用程序构建。
+
+== 添加依赖项
+
+快速入门中的 OpenAI 启动器提供了聊天模型和嵌入模型。
+添加包含 `QuestionAnswerAdvisor` 的模块：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-vector-store-advisor</artifactId>
+</dependency>
+----
+
+== 创建一个向量存储
+
+向量存储保留文档的嵌入并查找与问题最相似的文档。
+本教程使用内存中的 `SimpleVectorStore`，它不需要基础设施：
+
+[source,java]
+----
+@Configuration
+class RagConfiguration {
+
+    @Bean
+    VectorStore vectorStore(EmbeddingModel embeddingModel) {
+        return SimpleVectorStore.builder(embeddingModel).build();
+    }
+}
+----
+
+WARNING: `SimpleVectorStore` 用于测试和演示。
+对于其他任何内容，请选择 xref:integrations/vector-stores/index.adoc[向量存储集成] 之一。
+本教程中的其余代码不会更改。
+
+== 加载文档
+
+将文本文件（例如 `handbook.txt`）放入 `src/main/resources` 中。
+然后读取它，将其分割成块，并在应用程序启动时将块添加到向量存储中：
+
+[source,java]
+----
+@Bean
+ApplicationRunner loadDocuments(VectorStore vectorStore,
+        @Value("classpath:handbook.txt") Resource handbook) {
+    return args -> {
+        List<Document> documents = new TextReader(handbook).read();
+        List<Document> chunks = TokenTextSplitter.builder().build().apply(documents);
+        vectorStore.add(chunks);
+    };
+}
+----
+
+`add` 方法计算每个块的嵌入并存储它。
+拆分很重要，因为问题与块相匹配，并且块必须适合提示词。
+
+要阅读其他格式（例如 PDF 或 Markdown），请参阅 xref:integrations/document-readers/index.adoc[ 文档阅读器]。
+
+== 回答文档中的问题
+
+将 `QuestionAnswerAdvisor` 添加到 `ChatClient`。
+对于每个请求，它都会在向量存储中搜索与问题相关的块，并将它们附加到用户文本中：
+
+[source,java]
+----
+@RestController
+class HandbookController {
+
+    private final ChatClient chatClient;
+
+    HandbookController(ChatClient.Builder chatClientBuilder, VectorStore vectorStore) {
+        this.chatClient = chatClientBuilder
+            .defaultAdvisors(QuestionAnswerAdvisor.builder(vectorStore).build())
+            .build();
+    }
+
+    @GetMapping("/ask")
+    String ask(@RequestParam String question) {
+        return this.chatClient.prompt()
+            .user(question)
+            .call()
+            .content();
+    }
+}
+----
+
+== 运行和测试
+
+启动应用程序并询问一些只有您的文档才能回答的问题：
+
+[source,shell]
+----
+curl 'http://localhost:8080/ask?question=How+many+vacation+days+do+I+get'
+----
+
+== 调整检索
+
+Advisor 接受 `SearchRequest` 来控制检索多少块以及它们必须有多相似：
+
+[source,java]
+----
+var qaAdvisor = QuestionAnswerAdvisor.builder(vectorStore)
+    .searchRequest(SearchRequest.builder().similarityThreshold(0.8d).topK(6).build())
+    .build();
+----
+
+== 下一步
+
+* xref:rag/index.adoc[检索增强生成]详细描述了Advisor，包括通过元数据进行过滤。
+* xref:rag/modules.adoc[Modular RAG] 展示了如何重写查询、组合检索器和后处理结果。
+* xref:rag/etl/index.adoc[ETL Pipeline] 涵盖读取、转换和写入文档。
+* xref:rag/vector-store/filters.adoc[元数据过滤器] 将搜索限制为部分数据。

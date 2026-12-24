@@ -1,0 +1,182 @@
+[[getting-started]]
+= 项目设置
+:page-aliases: getting-started.adoc
+
+本页展示如何将 Spring AI 添加到 Maven 或 Gradle 构建：工件存储库、Spring AI BOM 以及您使用的组件的模块。
+
+NOTE: Spring AI 2.1.x 需要 Java 17 或更高版本以及 Spring Boot 4.2.x。
+
+[[spring-initializr]]
+== 春季初始化
+
+前往 https://start.spring.io/[start.spring.io] 并选择您想要在新应用程序中使用的 AI 模型和向量存储。
+
+[[artifact-repositories]]
+== 工件存储库
+
+=== 发布 - 使用 Maven Central
+
+Spring AI 工件可在 Maven Central 中找到。
+不需要额外的存储库配置。
+只需确保您的构建文件中启用了 Maven Central 即可。
+
+[tabs]
+======
+Maven::
++
+[source,xml,indent=0,subs="verbatim,quotes"]
+----
+<!-- Maven Central is included by default in Maven builds.
+     You usually don’t need to configure it explicitly,
+     but it's shown here for clarity. -->
+<repositories>
+    <repository>
+        <id>central</id>
+        <url>https://repo.maven.apache.org/maven2</url>
+    </repository>
+</repositories>
+----
+
+Gradle::
++
+[source,groovy,indent=0,subs="verbatim,quotes"]
+----
+repositories {
+    mavenCentral()
+}
+----
+======
+
+
+=== 快照 - 添加快照存储库
+
+要使用最新的开发版本（例如 `2.1.1-SNAPSHOT`），您需要在构建文件中添加以下快照存储库。
+
+将以下存储库定义添加到 Maven 或 Gradle 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml,indent=0,subs="verbatim,quotes"]
+----
+  <repositories>
+    <repository>
+      <id>spring-snapshots</id>
+      <name>Spring Snapshots</name>
+      <url>https://repo.spring.io/snapshot</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+    </repository>
+    <repository>
+      <name>Central Portal Snapshots</name>
+      <id>central-portal-snapshots</id>
+      <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+      <snapshots>
+        <enabled>true</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+----
+
+Gradle::
++
+[source,groovy,indent=0,subs="verbatim,quotes"]
+----
+repositories {
+  mavenCentral()
+  maven { url 'https://repo.spring.io/milestone' }
+  maven { url 'https://repo.spring.io/snapshot' }
+  maven {
+    name = 'Central Portal Snapshots'
+    url = 'https://central.sonatype.com/repository/maven-snapshots/'
+  }  
+}
+----
+======
+
+**注意：** 将 Maven 与 Spring AI 快照一起使用时，请注意您的 Maven 镜像配置。
+如果您在 `settings.xml` 中配置了镜像，如下所示：
+
+[source,xml]
+----
+<mirror>
+    <id>my-mirror</id>
+    <mirrorOf>*</mirrorOf>
+    <url>https://my-company-repository.com/maven</url>
+</mirror>
+----
+
+通配符 `*` 会将所有存储库请求重定向到您的镜像，从而阻止访问 Spring 快照存储库。
+要解决此问题，请修改 `mirrorOf` 配置以排除 Spring 存储库：
+
+[source,xml]
+----
+<mirror>
+    <id>my-mirror</id>
+    <mirrorOf>*,!spring-snapshots,!central-portal-snapshots</mirrorOf>
+    <url>https://my-company-repository.com/maven</url>
+</mirror>
+----
+
+此配置允许 Maven 直接访问 Spring 快照存储库，同时仍将您的镜像用于其他依赖项。
+
+
+[[dependency-management]]
+== 依赖管理
+
+Spring AI 物料清单 (BOM) 声明了给定版本的 Spring AI 使用的所有依赖项的推荐版本。
+这是仅 BOM 的版本，它仅包含依赖项管理，没有插件声明或对 Spring 或 Spring Boot 的直接引用。
+您可以使用 Spring Boot 父 POM，或使用 Spring Boot (`spring-boot-dependencies`) 中的 BOM 来管理 Spring Boot 版本。
+
+将 BOM 添加到您的项目中：
+
+[tabs]
+======
+Maven::
++
+[source,xml,indent=0,subs="verbatim,quotes"]
+----
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-bom</artifactId>
+            <version>2.1.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+----
+
+Gradle::
++
+[source,groovy,indent=0,subs="verbatim,quotes"]
+----
+dependencies {
+  implementation platform("org.springframework.ai:spring-ai-bom:2.1.0")
+  // Replace the following with the specific module dependencies (e.g., spring-ai-openai) or starter modules (e.g., spring-ai-starter-model-openai) that you wish to use
+  implementation 'org.springframework.ai:spring-ai-openai'
+}
+----
++
+Gradle 用户还可以通过利用 Gradle 对使用 Maven BOM 声明依赖关系约束的本机支持来使用 Spring AI BOM。
+这是通过将“平台”依赖项处理程序方法添加到 Gradle 构建脚本的依赖项部分来实现的。
+======
+
+[[add-dependencies]]
+== 添加特定组件的依赖项
+
+xref:reference/modules.adoc[Modules 和 Starters] 列出了 Spring AI 发布的每个模块和 Spring Boot 启动器。
+每个集成的页面都会显示其所需的启动器或模块：
+
+* xref:integrations/models/index.adoc[模型提供商]
+* xref:integrations/vector-stores/index.adoc[向量存储]
+* xref:integrations/stores/index.adoc[会话与记忆存储]
+* xref:integrations/document-readers/index.adoc[文档阅读器]
+* xref:mcp/index.adoc[模型上下文协议]

@@ -1,0 +1,484 @@
+[[agent-as-a-graph]]
+= 代理作为图
+
+include::partial$incubating-note.adoc[]
+
+`ModelGraphAgent` 是 xref:agents/foundations.adoc[`Agent<I, O>`]，其线束是图表。
+该页面逐个构建，从单个类型的节点到在崩溃后幸存下来并等待数天等待人的答案的运行。
+
+它的例子是一个旅行助手：给定一个`Trip`，它借助工具预测天气，询问一个人是否继续，然后写一个`PackingList`：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+record Trip(String city, int days) {}
+record Forecast(String summary, boolean rainExpected) {}
+record Approval(boolean approved, String comment) {}
+record PackingList(List<String> items) {}
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+data class Trip(val city: String, val days: Int)
+data class Forecast(val summary: String, val rainExpected: Boolean)
+data class Approval(val approved: Boolean, val comment: String)
+data class PackingList(val items: List<String>)
+----
+======
+
+[[why-a-graph]]
+== 为什么要用图表
+
+最简单的代理是循环模型。
+模型回答或请求工具，工具运行并将其结果返回到模型，循环重新开始，直到模型回答而不请求任何工具。
+这是非常强大的，对于没有人可以预测步骤的开放式问题，这正是您想要的。
+
+image::agents/control-vs-autonomy.svg[A model in a loop versus a graph]
+
+当应用程序需要更多控制时，麻烦就开始了：
+
+* 第一步应该始终是给定的工具调用，因为跳过它永远是不对的。
+* 最终答案应在离开系统之前进行检查。
+* 在任何有副作用的事情发生之前，一个人应该得到批准。
+* 一个阶段应该使用更便宜的模型，另一个阶段应该使用更严格的提示词。
+
+在普通循环中，每一个都是对模型提出的请求，希望它遵循它。
+图表将作品的形状变成你写下来的东西。
+节点完成工作：模型调用、工具执行、简单的 Java 函数或整个其他代理。
+边缘决定接下来发生什么，并且可以查看前一个节点的输出来执行此操作。
+循环是允许的，因为工具调用循环本身是一个具有一个循环的图，并且受到迭代预算的限制。
+该模型仍然在您邀请它进入的节点内做它擅长的事情。
+
+图表带来了一些其他方式很难得到的东西：
+
+* 由编译器检查的连线：由于节点和边是类型化的，连接两个不合适的东西是一个编译错误，而不是生产中的意外。
+* 进展的自然单位：两个节点之间的边界是一个明确定义的位置，用于保存状态、暂停某人、发出事件或在失败后恢复。
+* 您可以看到的结构：图表既是数据又是代码，因此可以绘制、审查和讨论。
+
+TIP: 图表并不总是答案。
+如果控制流不是问题的难点，那么带有 `ChatClient`]（其循环由模型驱动）的 xref:agents/chat-client.adoc[agent 会更简单，您应该更喜欢它。
+
+[[one-model-at-every-scale]]
+== 各种规模的模型
+
+图表在两个截然不同的尺度上有帮助。
+
+在大规模上，工作流程会协调多个代理：对请求进行分类、预测、预订。
+每个步骤都是一个具有自己的模型和工具的代理，并且图决定了顺序、分支以及并行运行的内容。
+`GraphAgent` 是此作业的代理：它没有自己的模型，只有节点，请参阅 xref:agents/subagents.adoc#graph-agent[GraphAgent]。
+
+在小规模上，该图是围绕单个模型的线束：工具调用循环、对答案的验证、向人提出的问题。
+这就是 `ModelGraphAgent` 的本质：它拥有一个模型及其工具，它的图决定每个模型调用和每个工具执行。
+
+image::agents/big-and-small.svg[The same graph model at three scales]
+
+这不是两种不同的技术：它们使用相同的 `Node`、`Graph`、执行上下文和功能。
+工作流步骤可以是子代理，子代理本身就是一个图，其自己的步骤包括子图，子图也是一个图，就像工具调用循环一样。
+你在一个级别学到的东西适用于另一个级别。
+本页的其余部分是通过 `ModelGraphAgent` 介绍下面的概念，它使用了所有这些概念。
+
+[[model-graph-agent]]
+== 模型图代理
+
+代理是一个 `Agent<I, O>`：它接受一个 `I` 并生成一个 `O`，它通常应该是丰富的域类型。
+不是字符串或聊天消息列表，而是 `Trip` 和 `Forecast`。
+
+`ModelGraphAgent` 拥有模型、工具和指令，其图形通过需要它们的节点来使用它们。
+`ToolCallLoop` 是一个现成的图，它运行工具调用循环，并以转换为输出类型的模型答案结束：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Graph<Trip, Forecast> forecast = ToolCallLoop.builder()
+    .inputType(Trip.class, trip -> "Forecast the weather in %s for %d days".formatted(trip.city(), trip.days()))
+    .outputType(Forecast.class)
+    .build();
+
+Agent<Trip, Forecast> forecaster = ModelGraphAgent.builder(forecast, chatModel)
+    .instructions("You are a weather forecaster")
+    .tools(new WeatherTools())
+    .build();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val forecast = toolCallLoop<Trip, Forecast> { "Forecast the weather in ${it.city} for ${it.days} days" }
+
+val forecaster = modelGraphAgent<Trip, Forecast>(chatModel) {
+    instructions("You are a weather forecaster")
+    tools(WeatherTools())
+    start then subgraph("forecast", forecast) then end
+}
+----
+======
+
+`forecaster` 的调用者永远不会看到提示词。
+与模型的对话仍然存在，但它保留在运行的侧通道中，`ExecutionContext.getConversation()`。
+与模型对话的节点读取并扩展它，而沿边缘流动的数据保留您自己的类型。
+图的边缘承载着可以测试、序列化和推理的业务数据，而对话则是模型的工作内存。
+
+[[anatomy-of-a-graph]]
+== 图的剖析
+
+图由节点和节点之间的边组成，从 `start` 到 `end`。
+`Node<I, O>` 将 `I` 转换为 `O`，而 `Graph<I, O>` 本身是由 `start` 进入的内容和 `end` 输出的内容构成的。
+
+image::agents/graph-anatomy.svg[Anatomy of a typed graph]
+
+边也是类型化的：仅当类型适合时，节点的输出才会连接到另一个节点的输入。
+将 `forecast` 直接连接到 `pack` 无法编译，因为 `Forecast` 不是 `Approval`。
+当两个节点不太适合时，变换边会沿途转换值。
+
+节点声明它需要的上下文，运行图的代理提供它：
+
+* 普通节点不需要任何东西。
+* 读取或写入运行数据的节点需要 `ExecutionContext`。
+* 与模型对话的节点请求 `ModelExecutionContext`。
+
+没有模型的 `GraphAgent` 会拒绝构建，如果其节点之一需要 `ModelExecutionContext`，因此错误会在构建代理时出现，而不是在运行过程中出现。
+
+[[wiring-nodes]]
+== 接线节点
+
+对于直线，`Graph.sequence(..)` 就足够了。
+旅行助手的图将工具调用循环作为子图运行，这是一个记住预测的节点、一个批准步骤，然后是装箱单：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Graph<Trip, PackingList> graph = Graph.sequence(AgentNodes.subgraph("forecast", forecast))
+    .then(remember)
+    .then(approve)
+    .then(pack)
+    .build();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val graph = graph<Trip, PackingList> {
+    start then AgentNodes.subgraph("forecast", forecast) then remember then approve then pack then end
+}
+----
+======
+
+对于具有分支或循环的任何内容，`Graph.builder()` 显式添加每条边。
+始终采用普通边，仅当其节点的输出匹配时才采用条件边，并且按照添加节点的顺序测试节点的传出边。
+这足以说明“如果答案被拒绝，请返回并重新起草”，而 `ToolCallLoop` 正是按照这样的方式构建的。
+
+循环受到迭代预算的限制：默认情况下，代理在执行 100 个节点（包括子图和子代理）后停止，因此失控循环以错误而不是账单结束。
+可以调整代理的预算，或降低子代理的预算。
+
+[[passing-data]]
+== 传递数据
+
+大多数时候，数据从一个节点流向下一个节点，一个节点的输出是另一个节点的输入。
+这是首选方式：它是键入的、在图表中可见并且易于测试。
+
+有时需要进一步向下传递一个值，经过一些与之无关的节点，例如预测，在批准步骤后需要再次编写装箱单。
+为此，每个上下文都有一个类型化存储，由类型化键索引：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+static final Key<Forecast> FORECAST = Key.of("forecast", Forecast.class);
+
+Node<Forecast, Forecast> remember = AgentNodes.builder("remember")
+    .inputType(Forecast.class)
+    .outputType(Forecast.class)
+    .action((weather, ctx) -> {
+        ctx.getStorage().set(FORECAST, weather);
+        return weather;
+    })
+    .build();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val FORECAST = storageKey<Forecast>("forecast")
+
+val remember = AgentNodes.builder("remember")
+    .inputType<Forecast>()
+    .outputType<Forecast>()
+    .action { weather, ctx ->
+        ctx.storage.set(FORECAST, weather)
+        weather
+    }
+    .build()
+----
+======
+
+存储保存运行本身产生的内容，并且是运行状态的一部分：它与检查点一起保存并在恢复时恢复，这就是为什么它的值必须可序列化为 JSON。
+
+它的对应部分是属性：提供给运行的对象，例如租户、经过身份验证的调用者或跟踪 ID。
+属性由嵌套上下文继承，一旦设置就不可变，并且不序列化，因为它们在恢复时再次设置，因此它们可以保存活动对象。
+根据经验，如果节点生成了它，它就会进入存储，如果它被交给运行，它就是一个属性。
+
+[[talking-to-the-model]]
+== 与模特交谈
+
+`ModelGraphAgent` 添加到图中的主要内容是一件事：它的节点可以请求 `ModelExecutionContext`，这让它们可以调用模型并执行工具，而无需公开模型或工具本身：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Node<Approval, PackingList> pack = AgentNodes.builder("pack")
+    .inputType(Approval.class)
+    .outputType(PackingList.class)
+    .actionWithModel((approval, ctx) -> ctx.callStructured(
+            new UserMessage("Packing list for " + ctx.getStorage().get(FORECAST)), PackingList.class).value())
+    .build();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val pack = AgentNodes.builder("pack")
+    .inputType<Approval>()
+    .outputType<PackingList>()
+    .actionWithModel { _, ctx ->
+        ctx.callStructured<PackingList>(UserMessage("Packing list for ${ctx.storage.get(FORECAST)}")).value()
+    }
+    .build()
+----
+======
+
+模型调用将代理的指令作为系统消息发送，然后发送对话快照。
+调用发生在对话的任何锁定之外，并且当模型应答时，请求和回复将在一次更新中附加在一起。
+即使图的多个分支同时使用，这也可以保持对话的一致性。
+
+相同的上下文提供 `call(..)` 用于普通模型调用，`callStructured(..)` 用于获取键入的答案，以及 `executeToolCalls(..)` 用于运行模型所需的工具调用。
+因运行时异常而失败的工具不会导致运行失败：它的消息将作为调用结果传回模型，以便模型可以恢复。
+
+`AgentNodes` 提供现成的节点，大多数图都将其与自己的逻辑结合起来：
+
+* `builder(..)` 从函数创建节点，如 `remember` 和 `pack`。
+* `callModel(..)`、`callModelStructured(..)` 和 `executeToolCalls(..)` 是自定义循环的构建块。
+* `subgraph(..)`嵌入了一个图，它共享代理的模型、工具和对话。
+* `interrupt(..)` 暂停运行，直到有人回答为止，请参阅 <<durability>>。
+* `subAgent(..)` 和 `parallel(..)` 经营其他代理和分支机构，请参阅 <<composition>> 和 <<parallel>>。
+
+[[tool-call-loop]]
+== 工具调用循环是一个图
+
+上面使用的 `ToolCallLoop` 并不是代理内部的特殊机制：它是一个简单的图，由三个现成的节点构建。
+
+image::agents/tool-loop-graph.svg[The tool call loop as a graph]
+
+`nodeSendInput` 使用输入调用模型。
+如果模型需要工具，`nodeExecuteTool` 运行它们，`nodeSendToolResult` 发回结果，这可能需要更多工具，依此类推。
+当模型在不要求工具的情况下回答时，图表将以该答案结束，并转换为输出类型。
+
+因为它是一个图，所以它是一个构建块：
+
+* 用作代理图，它给出了经典循环。
+* 就像在旅行助手中一样，它作为子图嵌入，只是其中的一个步骤。
+* 由于下一个节点会看到前一个节点的完整输出，因此循环后的护栏是一个在最终答案成为运行输出之前检查最终答案的节点。
+对于模型流式输出，事件的使用者已经收到了其增量，这是预览版。
+
+如果您需要循环不执行的操作，请将其写入具有 `call(..)` 和 `executeToolCalls(..)` 的节点中，并以相同的方式组合它。
+
+[[execution-context]]
+== 执行上下文
+
+当尝试运行代理开始时创建 `ExecutionContext`，并以该尝试结束。
+它包含运行共享的所有内容：运行标识、对话、存储、属性以及发布事件和运行 <<durability,features>> 的管道。
+
+上下文形成一棵树：
+
+image::agents/context-tree.svg[Tree of execution contexts]
+
+* 根上下文属于顶级代理。
+* 子图具有嵌套上下文：作为同一代理的片段，它共享其父级的对话，并具有自己的存储。
+* 子代理也获得一个嵌套上下文，但它的对话是它自己的，根据其 xref:agents/subagents.adoc#subagent-conversation[propagation] 从其父代理派生。
+* 每个并行分支在其自己的线程上的嵌套上下文中运行，默认情况下，对话从其父分支中分叉出来，或者是隔离的，并且永远不会合并回来。
+
+每个上下文都知道其父级及其从根开始的路径，例如 `forecast/` 或 `reviews[security]/`。
+事件遵循这条路径，因此您始终可以知道树中的哪个位置发生了事件。
+
+[[composition]]
+== 三种作曲方法
+
+图以三种方式与其他图和代理组合。
+
+image::agents/composition.svg[Three ways to compose]
+
+* 图作为子图：`AgentNodes.subgraph(name, graph)` 嵌入 `Graph<A, B>` 作为另一个图的节点。
+它是同一代理的一部分，并使用其模型、工具、指令和对话，就像旅行助手的工具调用循环一样。
+* 代理作为子代理：`AgentNodes.subAgent(name, agent)` 嵌入 `Agent<A, B>` 作为节点。
+它是另一个代理，具有自己的模型、工具和指令，其对话由其传播设置，请参阅 xref:agents/subagents.adoc#graph-agent[GraphAgent]。
+* 作为工具的代理：`AgentTools.asToolCallback(agent)` 将 `Agent<A, B>` 暴露给模型，模型决定是否以及何时使用它选择的参数调用它，请参阅 xref:agents/subagents.adoc#subagents-as-tools[Agent 作为 Tool]。
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Node<Trip, Forecast> viaSubgraph = AgentNodes.subgraph("forecast", forecast);
+Node<Trip, Forecast> viaSubagent = AgentNodes.subAgent("forecast", forecaster);
+ToolCallback asTool = AgentTools.asToolCallback(forecaster);
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val viaSubgraph: Node<Trip, Forecast> = AgentNodes.subgraph("forecast", forecast)
+val viaSubagent: Node<Trip, Forecast> = AgentNodes.subAgent("forecast", forecaster)
+val asTool: ToolCallback = AgentTools.asToolCallback(forecaster)
+----
+======
+
+[[parallel]]
+== 并行分支
+
+图形只有一个游标，因此并行性是一个与其他节点一样的节点。
+`AgentNodes.parallel(..)` 同时运行多个节点，并在其分支完成时返回。
+分支可以是任何节点，包括子图或子代理。
+
+什么算作已完成由 `SelectionPolicy` 决定：等待所有分支、取得第一个成功并取消其他分支、要求超时内达到法定人数或您自己的策略。
+然后，组合器可以将输出（甚至不同类型的分支的输出）转换为节点的单个输出。
+
+每个分支都在自己的线程上运行，在 Java 21 及更高版本上是虚拟的，在嵌套上下文中，默认情况下具有分叉对话，或者是独立的对话。
+为了持久性，并行节点是原子的：在一个节点中间中断的运行通过再次执行整个节点来恢复。
+
+[[durability]]
+== 耐用性和人性化循环
+
+与图无关的所有内容都通过 xref:agents/foundations.adoc#features[features] 进入上下文的管道：钩子、拦截器和侦听器。
+该图不知道它们，并且顶级代理上启用的功能也会观察其子代理。
+
+`CheckpointFeature` 在节点上安装拦截器：每个节点完成后，它会保存一个检查点，其中包含运行位置、对话和存储。
+这就是跑步持久的原因。
+如果进程崩溃，则使用相同的运行标识再次运行代理会在最后完成的节点之后将其拾取，而无需再次执行已完成节点的模型调用和工具。
+它可以在子图和子代理内部的任何深度工作，并且运行的检查点在完成后将被删除。
+
+image::agents/crash-recovery.svg[Crash recovery with checkpoints]
+
+这也使得人类在循环中成为可能，而无需进一步的机器。
+`AgentNodes.interrupt(..)` 带着问题暂停运行。
+当问题等待答案时，什么也不会运行，这可能需要几分钟或几天的时间，即使使用 `FileCheckpointStore` 等持久存储重新启动应用程序也是如此。
+接听后将从中断处继续运行。
+
+image::agents/human-in-the-loop.svg[Human in the loop]
+
+完整的旅行助手，及其批准步骤和 `CheckpointFeature`：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+static final Key<Forecast> FORECAST = Key.of("forecast", Forecast.class);
+
+Graph<Trip, Forecast> forecast = ToolCallLoop.builder()
+    .inputType(Trip.class, trip -> "Forecast the weather in %s for %d days".formatted(trip.city(), trip.days()))
+    .outputType(Forecast.class)
+    .build();
+
+Node<Forecast, Forecast> remember = AgentNodes.builder("remember")
+    .inputType(Forecast.class)
+    .outputType(Forecast.class)
+    .action((weather, ctx) -> {
+        ctx.getStorage().set(FORECAST, weather);
+        return weather;
+    })
+    .build();
+
+Node<Forecast, Approval> approve = AgentNodes.interrupt("approve", Forecast.class, Approval.class,
+        weather -> "Go ahead with this forecast: %s?".formatted(weather.summary()));
+
+Node<Approval, PackingList> pack = AgentNodes.builder("pack")
+    .inputType(Approval.class)
+    .outputType(PackingList.class)
+    .actionWithModel((approval, ctx) -> ctx.callStructured(
+            new UserMessage("Packing list for " + ctx.getStorage().get(FORECAST)), PackingList.class).value())
+    .build();
+
+Graph<Trip, PackingList> graph = Graph.sequence(AgentNodes.subgraph("forecast", forecast))
+    .then(remember)
+    .then(approve)
+    .then(pack)
+    .build();
+
+Agent<Trip, PackingList> agent = ModelGraphAgent.builder(graph, chatModel)
+    .instructions("You help travelers plan trips")
+    .tools(new WeatherTools())
+    .enable(new CheckpointFeature(checkpointStore))
+    .build();
+
+try {
+    agent.result(new Trip("Lisbon", 4));
+}
+catch (InteractionRequiredException ex) {
+    // ex.getPayload() is the question, shown to a person whenever it suits them
+    PackingList packingList = agent.resumeResult(ex.getRunId(), new Approval(true, "Looks good")).output();
+}
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val FORECAST = storageKey<Forecast>("forecast")
+
+val agent = modelGraphAgent<Trip, PackingList>(chatModel) {
+    instructions("You help travelers plan trips")
+    tools(WeatherTools())
+    enable(CheckpointFeature(checkpointStore))
+    val forecast = subgraph("forecast", toolCallLoop<Trip, Forecast> { "Forecast the weather in ${it.city} for ${it.days} days" })
+    val remember = node<Forecast, Forecast>("remember") { weather, ctx ->
+        ctx.storage.set(FORECAST, weather)
+        weather
+    }
+    val approve = interrupt<Forecast, Approval>("approve") { weather -> "Go ahead with this forecast: ${weather.summary}?" }
+    val pack = node<Approval, PackingList>("pack") { _, ctx ->
+        ctx.callStructured<PackingList>(UserMessage("Packing list for ${ctx.storage.get(FORECAST)}")).value()
+    }
+    start then forecast then remember then approve then pack then end
+}
+
+try {
+    agent.result(Trip("Lisbon", 4))
+}
+catch (ex: InteractionRequiredException) {
+    // ex.payload is the question, shown to a person whenever it suits them
+    val packingList = agent.resumeResult(ex.runId, Approval(true, "Looks good")).output()
+}
+----
+======
+
+当运行恢复时，不会再次调用模型进行预测：运行从最后一个检查点继续，再次运行 `approve` 步骤，这次会收到答案。
+由于图在恢复时再次从最后一个完成的节点的输出开始遵循其边，因此其边的条件必须是该输出的纯函数。
+
+[[learn-more]]
+== 了解更多
+
+* https://spring.io/blog/2026/12/09/spring-ai-modelgraphagent[Inside ModelGraphAgent：您的代理作为图 ]，此页面基于博客文章。
+* https://github.com/spring-projects-experimental/spring-ai-agent/blob/main/DESIGN.md[设计文件`Agent<I, O>`的]。
+* https://github.com/spring-projects-experimental/spring-ai-agent[repository] 的集成测试，全部使用脚本模型离线运行，如 `HumanInTheLoopTests`、`ParallelTests` 和 `TripPlannerTests`。

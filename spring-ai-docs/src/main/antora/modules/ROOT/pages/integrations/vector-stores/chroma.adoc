@@ -1,0 +1,343 @@
+= Chroma
+:page-aliases: api/vectordbs/chroma.adoc
+
+本节将引导您完成设置 Chroma VectorStore 来存储文档嵌入并执行相似性搜索。
+
+link:https://docs.trychroma.com/[Chroma] 是开源嵌入数据库。
+它为您提供了存储文档嵌入、内容和元数据以及搜索这些嵌入的工具，包括元数据过滤。
+
+== 先决条件
+
+1. 访问 ChromaDB。
+与 link:https://trychroma.com/signup[Chroma Cloud] 或 <<_run_chroma_locally, 兼容设置本地 ChromaDB>> 附录中显示了如何使用 Docker 容器在本地设置数据库。
+   - 对于 Chroma 云：您需要 Chroma 云仪表板中的 API 密钥、租户名称和数据库名称。
+   - 对于本地 ChromaDB：除了启动容器之外不需要其他配置。
+
+2. 用于计算文档嵌入的 `EmbeddingModel` 实例。
+有多种选择：
+- 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `ChromaVectorStore` 存储的嵌入。
+
+启动时，`ChromaVectorStore` 会查找其集合。
+将 `initialize-schema` 设置为 `true` 时，它会在租户、数据库和集合丢失时创建它们。
+否则，丢失的集合会导致启动失败。
+
+== 自动配置
+
+Spring AI 为 Chroma 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-chroma</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-chroma'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+
+
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+这是所需 bean 的示例：
+
+[source,java]
+----
+@Bean
+public EmbeddingModel embeddingModel() {
+    // Can be any other EmbeddingModel implementation.
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+要连接到 Chroma，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 _application.properties_ 提供简单的配置，
+
+[source,properties]
+----
+# Chroma Vector Store connection properties
+spring.ai.vectorstore.chroma.client.host=<your Chroma instance host>  // for Chroma Cloud: api.trychroma.com
+spring.ai.vectorstore.chroma.client.port=<your Chroma instance port> // for Chroma Cloud: 443
+spring.ai.vectorstore.chroma.client.key-token=<your access token (if configure)> // for Chroma Cloud: use the API key
+spring.ai.vectorstore.chroma.client.username=<your username (if configure)>
+spring.ai.vectorstore.chroma.client.password=<your password (if configure)>
+
+# Chroma Vector Store tenant and database properties (required for Chroma Cloud)
+spring.ai.vectorstore.chroma.tenant-name=<your tenant name> // default: SpringAiTenant
+spring.ai.vectorstore.chroma.database-name=<your database name> // default: SpringAiDatabase
+
+# Chroma Vector Store collection properties
+spring.ai.vectorstore.chroma.initialize-schema=<true or false>
+spring.ai.vectorstore.chroma.collection-name=<your collection name>
+
+# Chroma Vector Store configuration properties
+
+# OpenAI API key if the OpenAI auto-configuration is used.
+spring.ai.openai.api-key=<OpenAI Api-key>
+----
+
+请查看向量存储的 xref:#_configuration_properties[配置参数] 列表，了解默认值和配置选项。
+
+现在您可以在应用程序中自动连接 Chroma 向量存储并使用它
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+=== 配置属性
+
+您可以在 Spring Boot 配置中使用以下属性来自定义向量存储。
+
+[stripes=even]
+|===
+|物业|描述 |默认值
+
+|`spring.ai.vectorstore.chroma.client.host`|服务器连接主机| http://localhost[http://localhost]
+|`spring.ai.vectorstore.chroma.client.port`|服务器连接端口| `8000`
+|`spring.ai.vectorstore.chroma.client.key-token`|访问 Token（如果配置）| -
+|`spring.ai.vectorstore.chroma.client.username`|访问用户名（如果配置）| -
+|`spring.ai.vectorstore.chroma.client.password`|访问密码（如果已配置）| -
+|`spring.ai.vectorstore.chroma.tenant-name`|租户（Chroma 云所需）| `SpringAiTenant`
+|`spring.ai.vectorstore.chroma.database-name`|数据库名称（Chroma 云需要）| `SpringAiDatabase`
+|`spring.ai.vectorstore.chroma.collection-name`|收藏名称 | `SpringAiCollection`
+|`spring.ai.vectorstore.chroma.initialize-schema`|是否初始化所需的架构（如果不存在则创建租户/数据库/集合）| `false`
+|===
+
+[NOTE]
+====
+对于使用静态 API Token 身份验证保护的 ChromaDB，请使用 `ChromaApi#withKeyToken(<Your Token Credentials>)` 方法来设置您的凭据。
+查看 `TokenSecuredChromaWhereIT` 的示例。
+
+对于使用基本身份验证保护的 ChromaDB，请使用 `ChromaApi#withBasicAuthCredentials(<your user>, <your password>)` 方法来设置您的凭据。
+查看 `BasicAuthChromaWhereIT` 的示例。
+====
+
+=== Chroma 云配置
+
+对于 Chroma 云，您需要提供 Chroma 云实例中的租户和数据库名称。
+这是一个配置示例：
+
+[source,properties]
+----
+# Chroma Cloud connection
+spring.ai.vectorstore.chroma.client.host=api.trychroma.com
+spring.ai.vectorstore.chroma.client.port=443
+spring.ai.vectorstore.chroma.client.key-token=<your-chroma-cloud-api-key>
+
+# Chroma Cloud tenant and database (required)
+spring.ai.vectorstore.chroma.tenant-name=<your-tenant-id>
+spring.ai.vectorstore.chroma.database-name=<your-database-name>
+
+# Collection configuration
+spring.ai.vectorstore.chroma.collection-name=my-collection
+spring.ai.vectorstore.chroma.initialize-schema=true
+----
+
+[NOTE]
+====
+对于 Chroma 云：
+- 主机应该是`api.trychroma.com`
+- 端口应为 `443` (HTTPS)
+- 您必须通过 `key-token` 提供您的 API 密钥
+- 租户和数据库名称必须与您的 Chroma 云配置匹配
+- 设置 `initialize-schema=true` 以在集合不存在时自动创建集合（它不会重新创建现有租户/数据库）
+====
+
+== 元数据过滤
+
+您还可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 ChromaVector 存储结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+                    SearchRequest.builder()
+                            .query("The World")
+                            .topK(TOP_K)
+                            .similarityThreshold(SIMILARITY_THRESHOLD)
+                            .filterExpression("author in ['john', 'jill'] && article_type == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+                    .query("The World")
+                    .topK(TOP_K)
+                    .similarityThreshold(SIMILARITY_THRESHOLD)
+                    .filterExpression(b.and(
+                            b.in("author", "john", "jill"),
+                            b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为专有的 Chroma `where` link:https://docs.trychroma.com/docs/querying-collections/metadata-filtering[ 过滤器表达式]。
+
+例如，这个便携式过滤器表达式：
+
+``SQL
+作者在 ['john', 'jill'] &&article_type == 'blog'
+```
+
+转换为专有的 Chroma 格式
+
+``JSON
+{“$和”：[
+	{"author": {"$in": ["john", "jill"]}},
+	{“article_type”：{“$eq”：“博客”}}]
+}
+```
+
+
+== 更新插入支持
+
+`ChromaVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换现有文档，因此使用稳定的 id 重新运行不会创建重复项。
+Chroma 从它看到的第一个嵌入修复新集合的向量大小，无论是写入还是用作搜索查询。
+存储从集合中读取该大小，因此它只能在第一次写入或搜索后检查向量大小。
+确保发送到空集合的第一个向量具有正确的大小，因为 Chroma 保留它并随后拒绝其他大小。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+Chroma 无法在单次写入中替换文档的元数据。
+存储首先读取已为每个 id 存储的密钥，然后删除新元数据在写入过程中遗漏的密钥。
+如果两个写入者同时更新插入相同的 id，则最后写入的文本和嵌入获胜，但另一个写入者添加的元数据密钥可以保留。
+不同id的upsert不受影响。
+
+== 手动配置
+
+如果您希望手动配置 Chroma 向量存储，可以通过在 Spring Boot 应用程序中创建 `ChromaVectorStore` bean 来实现。
+
+将这些依赖项添加到您的项目中：
+* Chroma 向量存储。
+
+[source,xml]
+----
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-chroma-store</artifactId>
+</dependency>
+----
+
+* OpenAI：计算嵌入时需要。
+您可以使用任何其他嵌入模型实现。
+
+[source,xml]
+----
+<dependency>
+ <groupId>org.springframework.ai</groupId>
+ <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 示例代码
+
+使用正确的 ChromaDB 授权配置创建 `RestClient.Builder` 实例，并使用它来创建 `ChromaApi` 实例：
+
+[source,java]
+----
+@Bean
+public RestClient.Builder builder() {
+    return RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory());
+}
+
+
+@Bean
+public ChromaApi chromaApi(RestClient.Builder restClientBuilder) {
+   return ChromaApi.builder()
+       .baseUrl("http://localhost:8000")
+       .restClientBuilder(restClientBuilder)
+       .build();
+}
+----
+
+通过将 Spring Boot OpenAI 启动器添加到您的项目中，与 OpenAI 的嵌入集成。
+这为您提供了嵌入客户端的实现：
+
+[source,java]
+----
+@Bean
+public VectorStore chromaVectorStore(EmbeddingModel embeddingModel, ChromaApi chromaApi) {
+ return ChromaVectorStore.builder(chromaApi, embeddingModel)
+    .tenantName("your-tenant-name") // default: SpringAiTenant
+    .databaseName("your-database-name") // default: SpringAiDatabase
+    .collectionName("TestCollection")
+    .initializeSchema(true)
+    .build();
+}
+----
+
+在您的主代码中，创建一些文档：
+
+[source,java]
+----
+List<Document> documents = List.of(
+ new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+ new Document("The World is Big and Salvation Lurks Around the Corner"),
+ new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+----
+
+将文档添加到您的向量存储：
+
+[source,java]
+----
+vectorStore.add(documents);
+----
+
+最后，检索类似于查询的文档：
+
+[source,java]
+----
+List<Document> results = vectorStore.similaritySearch("Spring");
+----
+
+如果一切顺利，您应该检索包含文本“Spring AIrocks!!”的文档。
+
+
+=== 本地运行 Chroma
+
+````外壳
+Docker 运行-it --rm --name Chroma -p 8000:8000 ghcr.io/Chroma-core/Chroma:1.0.0
+```
+
+这将在 http://localhost:8000. 处启动 Chroma 服务器
+`ChromaApi` 调用其 `/api/v2` 端点。

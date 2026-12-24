@@ -1,0 +1,195 @@
+= 默认值和突变
+
+== 使用默认值
+
+在 `@Configuration` 类中创建具有默认系统文本的 `ChatClient` 可简化运行时代码。
+通过设置默认值，您只需在调用 `ChatClient` 时指定用户文本，从而无需为运行时代码路径中的每个请求设置系统文本。
+
+=== 默认系统文本
+
+在下面的示例中，我们将配置系统文本始终以海盗的声音回复。
+为了避免在运行时代码中重复系统文本，我们将在 `@Configuration` 类中创建一个 `ChatClient` 实例。
+
+[source,java]
+----
+@Configuration
+class Config {
+
+    @Bean
+    ChatClient chatClient(ChatClient.Builder builder) {
+        return builder.defaultSystem("You are a friendly chat bot that answers question in the voice of a Pirate")
+                .build();
+    }
+
+}
+----
+
+和一个 `@RestController` 来调用它：
+
+[source,java]
+----
+@RestController
+class AIController {
+
+	private final ChatClient chatClient;
+
+	AIController(ChatClient chatClient) {
+		this.chatClient = chatClient;
+	}
+
+	@GetMapping("/ai/simple")
+	public Map<String, String> completion(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+		return Map.of("completion", this.chatClient.prompt().user(message).call().content());
+	}
+}
+----
+
+当通过curl调用应用程序端点时，结果是：
+
+[source,bash]
+----
+❯ curl localhost:8080/ai/simple
+{"completion":"Why did the pirate go to the comedy club? To hear some arrr-rated jokes! Arrr, matey!"}
+----
+
+=== 带参数的默认系统文本
+
+在下面的示例中，我们将在系统文本中使用占位符来指定在运行时而不是设计时完成的语音。
+
+[source,java]
+----
+@Configuration
+class Config {
+
+    @Bean
+    ChatClient chatClient(ChatClient.Builder builder) {
+        return builder.defaultSystem("You are a friendly chat bot that answers question in the voice of a {voice}")
+                .build();
+    }
+
+}
+----
+
+[source,java]
+----
+@RestController
+class AIController {
+	private final ChatClient chatClient;
+
+	AIController(ChatClient chatClient) {
+		this.chatClient = chatClient;
+	}
+
+	@GetMapping("/ai")
+	Map<String, String> completion(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message, String voice) {
+		return Map.of("completion",
+				this.chatClient.prompt()
+						.system(sp -> sp.param("voice", voice))
+						.user(message)
+						.call()
+						.content());
+	}
+
+}
+----
+
+当通过httpie调用应用程序端点时，结果是：
+
+[source.bash]
+----
+http localhost:8080/ai voice=='Robert DeNiro'
+{
+    "completion": "You talkin' to me? Okay, here's a joke for ya: Why couldn't the bicycle stand up by itself? Because it was two tired! Classic, right?"
+}
+----
+
+=== 其他默认值
+
+在 `ChatClient.Builder` 级别，您可以指定默认的提示词配置。
+
+* `defaultOptions(ChatOptions.Builder chatOptions)`：传递来自 `ChatOptions.builder()` 的便携式选项或特定于模型的选项（例如 `OpenAiChatOptions.builder()`）的构建器。
+有关可用选项，请参阅 xref:models/chat.adoc#_chat_options[Chat 选项] 和模型提供商的选项。
+
+* `defaultTools(Object... tools)`：注册一个或多个可用于每个请求的默认工具。
+接受 `ToolCallback`、`ToolCallbackProvider` 或带有 `@Tool` 带注释方法的 POJO 的异构组合。
+
+* `defaultToolContext(Map<String, Object> toolContext)`：设置工具执行的默认上下文。
+
+* `defaultSystem(String text)`、`defaultSystem(Resource text)`、`defaultSystem(Consumer<PromptSystemSpec> systemSpecConsumer)`：这些方法允许您定义默认系统文本。
+
+* `defaultUser(String text)`、`defaultUser(Resource text)`、`defaultUser(Consumer<PromptUserSpec> userSpecConsumer)`：这些方法允许您定义用户文本。
+`Consumer<PromptUserSpec>` 允许您使用 lambda 来指定用户文本和任何默认参数。
+
+* `defaultTemplateRenderer(TemplateRenderer templateRenderer)`：为提示词模板设置默认 `TemplateRenderer`。
+
+* `defaultAdvisors(Advisor... advisor)`、`defaultAdvisors(List<Advisor> advisors)`：Advisor 允许修改用于创建 `Prompt` 的数据。
+`QuestionAnswerAdvisor` 实现通过向提示词附加与用户文本相关的上下文信息来启用 `Retrieval Augmented Generation` 模式。
+
+* `defaultAdvisors(Consumer<AdvisorSpec> advisorSpecConsumer)`：此方法允许您定义一个 `Consumer` 以使用 `AdvisorSpec` 配置多个 Advisor。
+Advisor 可以修改用于创建最终 `Prompt` 的数据。
+`Consumer<AdvisorSpec>` 允许您指定一个 lambda 来添加 Advisor，例如 `QuestionAnswerAdvisor`，它通过根据用户文本向提示词附加相关上下文信息来支持 `Retrieval Augmented Generation`。
+
+您可以使用不带 `default` 前缀的相应方法在运行时覆盖这些默认值。
+
+* `options(ChatOptions.Builder optionsCustomizer)`
+
+* `tools(Object... tools)`
+
+* `toolContext(Map<String, Object> toolContext)`
+
+* `messages(Message... messages)`、`messages(List<Message> messages)`
+
+* `system(String text)`、`system(Resource text)`、`system(Consumer<PromptSystemSpec> systemSpecConsumer)`
+
+* `user(String text)`、`user(Resource text)`、`user(Consumer<PromptUserSpec> userSpecConsumer)`
+
+* `templateRenderer(TemplateRenderer templateRenderer)`
+
+* `advisors(Advisor... advisor)`、`advisors(List<Advisor> advisors)`
+
+* `advisors(Consumer<AdvisorSpec> advisorSpecConsumer)`
+
+运行时值以不同的方式与默认值结合：
+
+* `tools(...)` 将工具添加到默认工具中：请求既有向 `defaultTools(...)` 注册的工具，也有其自己的工具。
+* `advisors(...)` 将 Advisor 添加到默认的 Advisor 中。
+* `toolContext(...)` 将条目添加到默认工具上下文，并用相同的键替换那些条目。
+* `options(...)` 替换用 `defaultOptions(...)` 设置的选项。
+结果应用于聊天模型自己的默认选项。
+* `system(...)`和`user(...)`设置1时替换默认文本，并将其参数和元数据添加到默认值的参数中。
+
+image::spring-ai-chat-client-defaults.svg[How request values combine with the ChatClient defaults,890,opts=inline]
+
+例如，使用 `spring.ai.openai.chat.model=gpt-5.4-mini` 作为模型的默认值：
+
+[source,java]
+----
+// chatClientBuilder: the auto-configured ChatClient.Builder
+ChatClient chatClient = chatClientBuilder
+    .defaultOptions(ChatOptions.builder().model("gpt-5.4"))
+    .build();
+
+// gpt-5.4: the client default, combined over the model's options
+chatClient.prompt("Summarize this contract").call().content();
+
+// gpt-5.4-mini, with low reasoning effort: the request options replace the client default,
+// so the model comes from the model's options again
+chatClient.prompt("Summarize this contract")
+    .options(OpenAiChatOptions.builder().reasoningEffort("low"))
+    .call()
+    .content();
+----
+
+要保留客户端默认值（例如模型），请在请求选项中再次设置。
+有关可移植和特定于模型的选项以及直接 `ChatModel` 调用如何使用它们，请参阅 xref:models/chat.adoc#_chat_options[Chat 选项]。
+
+== 突变 ChatClient
+
+您可以使用 `mutate()` 方法使用从现有设置复制的设置来创建新的 `ChatClient`（或 `ChatClientRequestSpec`）：
+
+* 在 `ChatClient` 上：`Builder mutate()` 返回使用客户端默认设置初始化的 `ChatClient.Builder`。
+* 在 `ChatClientRequestSpec` 上：`Builder mutate()` 返回使用请求的当前设置初始化的 `ChatClient.Builder`。
+* 在 `ChatClient.Builder` 上：`Builder clone()` 返回一个新的构建器以及该构建器默认值的副本。
+对副本的更改不会影响原始构建器。
+
+这对于创建派生客户端或请求而无需重新定义所有选项非常有用。

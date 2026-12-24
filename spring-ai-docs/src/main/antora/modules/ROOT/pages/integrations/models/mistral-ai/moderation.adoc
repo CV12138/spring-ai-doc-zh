@@ -1,0 +1,193 @@
+= 内容审核
+:page-aliases: api/moderation/mistral-ai-moderation.adoc
+
+== 介绍
+
+Spring AI 支持由 Mistral AI 引入并由 Mistral 审核模型提供支持的新审核服务。
+它可以沿着多个策略维度检测有害文本内容。
+请关注此 https://docs.mistral.ai/capabilities/guardrailing/[link]，了解有关 Mistral AI 审核模型的更多信息。
+
+== 先决条件
+
+. 创建Mistral AI账户并获取API密钥。
+您可以在 https://auth.mistral.ai/ui/registration[Mistral AI 注册页面 ] 进行注册，并在 https://console.mistral.ai/api-keys/[API 密钥页面 ] 上生成 API 密钥。
+. 将 `spring-ai-mistral-ai` 依赖项添加到项目的构建文件中。
+有关详细信息，请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖项管理] 部分。
+
+
+== 自动配置
+
+Spring AI 为 Mistral AI 审核模型提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-mistral-ai</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-mistral-ai'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+== 内容审核属性
+
+=== 连接属性
+前缀 spring.AI.mistralai 用作属性前缀，可让您连接到 Mistral AI。
+[cols="3,3,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.mistralai.base-url |要连接的 URL |  https://api.mistral.ai
+| spring.AI.mistralai.API-key | API 钥匙 |  -
+|====
+
+=== 配置属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.moderation` 的顶级属性来配置启用和禁用审核自动配置。
+
+要启用， spring.AI.model.moderation=Mistral （默认启用）
+
+要禁用， spring.AI.model.moderation=none （或任何与 Mistral 不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 spring.AI.mistralai.moderation 用作配置 Mistral AI 审核模型的属性前缀。
+[cols="3,5,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.model.moderation | spring.AI.model.moderation |启用审核模型 |  Mistral
+| spring.AI.mistralai.moderation.base-url | spring.AI.mistralai.moderation.base-url |要连接的 URL |  https://api.mistral.ai
+| spring.AI.mistralai.moderation.API-key | API 钥匙 |  -
+| spring.AI.mistralai.moderation.model |用于审核的模型的 ID。 | Mistral-审核-最新
+|====
+
+NOTE: 您可以覆盖常见的 `spring.ai.mistralai.base-url`、`spring.ai.mistralai.api-key` 属性。
+`spring.ai.mistralai.moderation.base-url`、`spring.ai.mistralai.moderation.api-key` 属性（如果设置）优先于通用属性。
+如果您想对不同模型和不同模型端点使用不同的 Mistral AI 帐户，这非常有用。
+
+TIP: 所有以 `spring.ai.mistralai.moderation` 为前缀的属性都可以在运行时被覆盖。
+
+== 运行时选项
+MistralAiModerationOptions 类提供发出审核请求时要使用的选项。
+启动时，使用 spring.AI.mistralai.moderation 指定的选项，但您可以在运行时覆盖这些选项。
+
+例如：
+
+[source,java]
+----
+MistralAiModerationOptions moderationOptions = MistralAiModerationOptions.builder()
+    .model("mistral-moderation-latest")
+    .build();
+
+ModerationPrompt moderationPrompt = new ModerationPrompt("Text to be moderated", this.moderationOptions);
+ModerationResponse response = mistralAiModerationModel.call(this.moderationPrompt);
+
+// Access the moderation results
+Moderation moderation = response.getResult().getOutput();
+
+// Print general information
+System.out.println("Moderation ID: " + moderation.getId());
+System.out.println("Model used: " + moderation.getModel());
+
+// Access the moderation results (there's usually only one, but it's a list)
+for (ModerationResult result : moderation.getResults()) {
+    System.out.println("\nModeration Result:");
+    System.out.println("Flagged: " + result.isFlagged());
+
+    // Access categories
+    Categories categories = result.getCategories();
+    System.out.println("\nCategories:");
+    System.out.println("Law: " + categories.isLaw());
+    System.out.println("Financial: " + categories.isFinancial());
+    System.out.println("PII: " + categories.isPii());
+    System.out.println("Sexual: " + categories.isSexual());
+    System.out.println("Hate: " + categories.isHate());
+    System.out.println("Harassment: " + categories.isHarassment());
+    System.out.println("Self-Harm: " + categories.isSelfHarm());
+    System.out.println("Sexual/Minors: " + categories.isSexualMinors());
+    System.out.println("Hate/Threatening: " + categories.isHateThreatening());
+    System.out.println("Violence/Graphic: " + categories.isViolenceGraphic());
+    System.out.println("Self-Harm/Intent: " + categories.isSelfHarmIntent());
+    System.out.println("Self-Harm/Instructions: " + categories.isSelfHarmInstructions());
+    System.out.println("Harassment/Threatening: " + categories.isHarassmentThreatening());
+    System.out.println("Violence: " + categories.isViolence());
+
+    // Access category scores
+    CategoryScores scores = result.getCategoryScores();
+    System.out.println("\nCategory Scores:");
+    System.out.println("Law: " + scores.getLaw());
+    System.out.println("Financial: " + scores.getFinancial());
+    System.out.println("PII: " + scores.getPii());
+    System.out.println("Sexual: " + scores.getSexual());
+    System.out.println("Hate: " + scores.getHate());
+    System.out.println("Harassment: " + scores.getHarassment());
+    System.out.println("Self-Harm: " + scores.getSelfHarm());
+    System.out.println("Sexual/Minors: " + scores.getSexualMinors());
+    System.out.println("Hate/Threatening: " + scores.getHateThreatening());
+    System.out.println("Violence/Graphic: " + scores.getViolenceGraphic());
+    System.out.println("Self-Harm/Intent: " + scores.getSelfHarmIntent());
+    System.out.println("Self-Harm/Instructions: " + scores.getSelfHarmInstructions());
+    System.out.println("Harassment/Threatening: " + scores.getHarassmentThreatening());
+    System.out.println("Violence: " + scores.getViolence());
+}
+
+----
+
+== 手动配置
+
+将 `spring-ai-mistral-ai` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-mistral-ai</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-mistral-ai'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+接下来，创建一个 MistralAiModerationModel：
+
+[source,java]
+----
+MistralAiModerationApi mistralAiModerationApi = MistralAiModerationApi.builder()
+    .apiKey(System.getenv("MISTRAL_AI_API_KEY"))
+    .build();
+
+MistralAiModerationModel mistralAiModerationModel = MistralAiModerationModel.builder()
+    .mistralAiModerationApi(mistralAiModerationApi)
+    .build();
+
+MistralAiModerationOptions moderationOptions = MistralAiModerationOptions.builder()
+    .model("mistral-moderation-latest")
+    .build();
+
+ModerationPrompt moderationPrompt = new ModerationPrompt("Text to be moderated", this.moderationOptions);
+ModerationResponse response = this.mistralAiModerationModel.call(this.moderationPrompt);
+----
+
+== 示例代码
+`MistralAiModerationModelIT` 测试提供了一些如何使用该库的一般示例。
+更详细的使用示例可以参考这个测试。

@@ -1,0 +1,231 @@
+= Oracle Database 23ai - AI 矢量搜索
+:page-aliases: api/vectordbs/oracle.adoc
+
+Oracle Database 23ai (23.4+) 的 link:https://docs.oracle.com/en/database/oracle/oracle-database/23/vecse/overview-ai-vector-search.html[AI 矢量搜索] 功能可用作 Spring AI `VectorStore`，帮助您存储文档嵌入并执行相似性搜索。
+当然，所有其他功能也可用。
+
+TIP: <<Run Oracle Database 23ai locally,本地运行 Oracle Database 23ai>> 附录展示了如何使用轻量级 Docker 容器启动数据库。
+
+== 自动配置
+
+首先将 Oracle 向量存储启动启动器依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-starter-vector-store-oracle</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-oracle'
+}
+----
+
+如果您需要此向量存储来初始化架构，那么您需要在适当的构造函数中为 `initializeSchema` 布尔参数传递 true 或通过在 `application.properties` 文件中设置 `...initialize-schema=true` 。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+向量存储还需要 `EmbeddingModel` 实例来计算文档的嵌入。
+您可以选择可用的 xref:models/embeddings.adoc#available-implementations[EmbeddingModel 实现 ] 之一。
+
+例如，要使用 xref:integrations/models/openai/embeddings.adoc[OpenAI EmbeddingModel]，请将以下依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+要连接并配置 `OracleVectorStore`，您需要提供数据库的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置
+
+[yml]
+----
+spring:
+  datasource:
+    url: jdbc:oracle:thin:@//localhost:1521/freepdb1
+    username: mlops
+    password: mlops
+  ai:
+	vectorstore:
+	  oracle:
+		index-type: IVF
+		distance-type: COSINE
+		dimensions: 1536
+----
+
+TIP: 检查 xref:#oracle-properties[配置参数] 列表以了解默认值和配置选项。
+
+现在您可以在应用程序中自动连接 `OracleVectorStore` 并使用它：
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List<Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Oracle Vector Store
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[oracle-properties]]
+=== 配置属性
+
+您可以在 Spring Boot 配置中使用以下属性来自定义 `OracleVectorStore`。
+
+[cols="2,5,1",stripes=even]
+|===
+|物业|描述 |默认值
+
+|`spring.ai.vectorstore.oracle.index-type`|  最近邻搜索索引类型。选项包括 `NONE` - 精确最近邻搜索，`IVF` - 倒排平面文件索引。与 HNSW 相比，它的构建时间更快，使用的内存更少，但查询性能较低（在速度与调用权衡方面）。 `HNSW` - 创建多层图。与 IVF 相比，它的构建时间更慢并且使用更多的内存，但具有更好的查询性能（在速度与调用权衡方面）。 |体外受精
+|`spring.ai.vectorstore.oracle.distance-type`|在 `COSINE`（默认）、`DOT`、`EUCLIDEAN`、`EUCLIDEAN_SQUARED` 和 `MANHATTAN` 中搜索距离类型。
+
+注意：如果矢量已标准化，您可以使用 `DOT` 或 `COSINE` 以获得最佳性能。余弦
+|`spring.ai.vectorstore.oracle.forced-normalization`|允许在插入之前启用向量归一化（如果为 true）并进行相似性搜索。
+
+注意：将此设置为 true 是允许 xref:rag/vector-store/index.adoc#api-overview[搜索请求相似性阈值] 的要求。
+
+注意：如果矢量已标准化，您可以使用 `DOT` 或 `COSINE` 以获得最佳性能。 |假的
+|`spring.ai.vectorstore.oracle.dimensions`| 嵌入尺寸。
+默认值 `-1` 创建没有固定大小的嵌入列 (ZZT1​​ZZ)，最多接受 65535 个维度。
+创建表时，维度设置为嵌入列。
+如果更改维度，则还必须重新创建表。 | -1
+|`spring.ai.vectorstore.oracle.remove-existing-vector-store-table` |启动时删除现有表。  |假的
+|`spring.ai.vectorstore.oracle.initialize-schema` |是否初始化所需的架构。 |假的
+|`spring.ai.vectorstore.oracle.search-accuracy` |表示存在索引时所请求的精度目标。默认禁用。您需要提供 [1,100] 范围内的整数来覆盖默认索引精度 (95)。使用较低的准确度可以在速度与准确度之间进行近似相似性搜索的权衡。 | -1（`DEFAULT_SEARCH_ACCURACY`）
+
+|===
+
+== 元数据过滤
+
+您可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 `OracleVectorStore` 结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression("author in ['john', 'jill'] && article_type == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("author","john", "jill"),
+        b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些过滤器表达式被转换为等效的 `OracleVectorStore` 过滤器。
+
+== 手动配置
+
+您可以手动配置 `OracleVectorStore`，而不是使用 Spring Boot 自动配置。
+为此，您需要将 Oracle JDBC 驱动程序和 `JdbcTemplate` 自动配置依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.boot</groupId>
+	<artifactId>spring-boot-starter-jdbc</artifactId>
+</dependency>
+
+<dependency>
+	<groupId>com.oracle.database.jdbc</groupId>
+	<artifactId>ojdbc11</artifactId>
+	<scope>runtime</scope>
+</dependency>
+
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-oracle-store</artifactId>
+</dependency>
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+要在应用程序中配置 `OracleVectorStore`，您可以使用以下设置：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(JdbcTemplate jdbcTemplate, EmbeddingModel embeddingModel) {
+    return OracleVectorStore.builder(jdbcTemplate, embeddingModel)
+        .tableName("my_vectors")
+        .indexType(OracleVectorStoreIndexType.IVF)
+        .distanceType(OracleVectorStoreDistanceType.COSINE)
+        .dimensions(1536)
+        .searchAccuracy(95)
+        .initializeSchema(true)
+        .build();
+}
+----
+
+== 本地运行 Oracle Database 23ai
+
+----
+docker run --rm --name oracle23ai -p 1521:1521 -e APP_USER=mlops -e APP_USER_PASSWORD=mlops -e ORACLE_PASSWORD=mlops gvenzl/oracle-free:23-slim
+----
+
+然后您可以使用以下方式连接到数据库：
+
+----
+sql mlops/mlops@localhost/freepdb1
+----
+
+== 访问本机客户端
+
+Oracle 向量存储实现通过 `getNativeClient()` 方法提供对底层 `JdbcTemplate` 的访问：
+
+[source,java]
+----
+OracleVectorStore vectorStore = context.getBean(OracleVectorStore.class);
+Optional<JdbcTemplate> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    JdbcTemplate jdbcTemplate = nativeClient.get();
+    // Use the native client for Oracle-specific operations
+}
+----
+
+本机客户端使您可以访问可能无法通过 `VectorStore` 接口公开的 Oracle 特定功能和操作。

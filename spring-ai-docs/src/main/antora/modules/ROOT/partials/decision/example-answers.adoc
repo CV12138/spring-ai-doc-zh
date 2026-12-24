@@ -1,0 +1,3 @@
+布尔缺陷 = response.getYesNo("缺陷").isYes();
+String topic = response.getChoice("topic").getValue();
+int 满意度 = response.getScore("satisfaction").getNearestLevel();

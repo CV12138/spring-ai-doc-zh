@@ -1,0 +1,72 @@
+= 蒂卡（DOCX、PPTX、HTML...）
+`TikaDocumentReader` 使用 Apache Tika 从各种文档格式（例如 PDF、DOC/DOCX、PPT/PPTX 和 HTML）中提取文本。
+有关支持格式的完整列表，请参阅 https://tika.apache.org/docs/4.0.x/formats.html[Tika 文档]。
+
+== 依赖关系
+使用 Maven 或 Gradle 将依赖项添加到您的项目中。
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-tika-document-reader</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-tika-document-reader'
+}
+----
+======
+
+== 例子
+
+[source,java]
+----
+@Component
+class MyTikaDocumentReader {
+
+    private final Resource resource;
+
+    MyTikaDocumentReader(@Value("classpath:/word-sample.docx")
+                            Resource resource) {
+        this.resource = resource;
+    }
+
+    List<Document> loadText() {
+        TikaDocumentReader tikaDocumentReader = new TikaDocumentReader(this.resource);
+        return tikaDocumentReader.read();
+    }
+}
+----
+
+== 限制提取的文本
+
+提取的文本保存在内存中，因此读取器最多提取每个文档 `TikaDocumentReader.DEFAULT_MAX_CHARACTERS` (10,000,000) 个字符，如果文档超出该限制，则抛出 `IllegalStateException`。
+这可以防止大文档耗尽 JVM 堆。
+
+该限制是绝对上限，补充了 Apache Tika 本身应用的防护措施。
+Tika 会拒绝提取的文本与其输入不成比例的文档，但该防护与输入的大小相关，因此足够大的输入仍然可以扩展到任意数量的文本而不会绊倒它。
+
+传递明确的限制以读取较大的文档，或通过 `-1` 完全禁用该限制。
+由于提取的文本保存在内存中，因此禁用该限制仅对于来自可信来源的文档是安全的。
+
+[source,java]
+----
+List<Document> loadText() {
+    TikaDocumentReader tikaDocumentReader = new TikaDocumentReader(this.resource, 20_000_000,
+            ExtractedTextFormatter.defaults());
+    return tikaDocumentReader.read();
+}
+----
+
+该限制限制了提取的文本，而不是输入的大小。
+当文档来自不受信任的来源时，还要限制输入本身的大小，例如使用 `spring.servlet.multipart.max-file-size` 属性进行上传。

@@ -1,0 +1,37 @@
+= 向量存储
+
+这些是 `VectorStore` 接口的可用实现：
+
+* xref:integrations/vector-stores/azure.adoc[Azure AI 搜索] - https://learn.microsoft.com/en-us/azure/search/vector-search-overview[Azure] 向量存储。
+* xref:integrations/vector-stores/apache-cassandra.adoc[Apache Cassandra] - https://cassandra.apache.org/doc/latest/cassandra/vector-search/overview.html[Apache Cassandra] 向量存储。
+* xref:integrations/vector-stores/bedrock-knowledge-base.adoc[Amazon Bedrock 知识库] - https://aws.amazon.com/bedrock/knowledge-bases/[Amazon Bedrock 知识库] 向量存储（仅限相似性搜索）。
+* xref:integrations/vector-stores/chroma.adoc[Chroma 向量存储] - https://www.trychroma.com/[Chroma] 向量存储。
+* xref:integrations/vector-stores/coherence.adoc[Oracle Coherence 向量存储] - https://coherence.community/[Oracle Coherence] 向量存储。
+* xref:integrations/vector-stores/couchbase.adoc[Couchbase 向量存储] - https://www.couchbase.com/[Couchbase] 向量存储。
+* xref:integrations/vector-stores/elasticsearch.adoc[Elasticsearch 向量存储] - https://www.elastic.co/[Elasticsearch] 向量存储。
+* xref:integrations/vector-stores/gemfire.adoc[GemFire 向量存储] - https://tanzu.vmware.com/content/blog/vmware-gemfire-vector-database-extension[GemFire] 向量存储。
+* xref:integrations/vector-stores/mariadb.adoc[MariaDB 向量存储] - https://mariadb.com/[MariaDB] 向量存储。
+* xref:integrations/vector-stores/milvus.adoc[Milvus 向量存储] - https://milvus.io/[Milvus] 向量存储。
+* xref:integrations/vector-stores/mongodb.adoc[MongoDB Atlas 向量存储] - https://www.mongodb.com/atlas/database[MongoDB Atlas] 向量存储。
+* xref:integrations/vector-stores/neo4j.adoc[Neo4j 向量存储] - https://neo4j.com/[Neo4j] 向量存储。
+* xref:integrations/vector-stores/opensearch.adoc[OpenSearch 向量存储] - https://opensearch.org/platform/search/vector-database.html[OpenSearch] 向量存储。
+* xref:integrations/vector-stores/oracle.adoc[Oracle 向量存储] - https://docs.oracle.com/en/database/oracle/oracle-database/23/vecse/overview-ai-vector-search.html[Oracle 数据库] 向量存储。
+* xref:integrations/vector-stores/pgvector.adoc[PgVector Store] - https://github.com/pgvector/pgvector[PostgreSQL/PGVector] 向量存储。
+* xref:integrations/vector-stores/pinecone.adoc[Pinecone向量存储] - https://www.pinecone.io/[Pinecone] 向量存储。
+* xref:integrations/vector-stores/qdrant.adoc[Qdrant 向量存储] - https://www.qdrant.tech/[Qdrant] 向量存储。
+* xref:integrations/vector-stores/redis.adoc[Redis 向量存储] - https://redis.io/[Redis] 向量存储。
+* xref:integrations/vector-stores/typesense.adoc[Typesense 向量存储] - https://typesense.org/docs/27.1/api/vector-search.html[Typesense] 向量存储。
+* xref:integrations/vector-stores/weaviate.adoc[Weaviate 向量存储] - https://weaviate.io/[Weaviate] 向量存储。
+* xref:integrations/vector-stores/s3-vector-store.adoc[S3 向量存储] - https://aws.amazon.com/s3/features/vectors/[AWS S3] 向量存储。
+* link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/SimpleVectorStore.java[SimpleVectorStore] - 向量存储的简单实现，仅适用于测试目的。
+
+NOTE: Azure Cosmos DB 向量存储支持可作为 Azure Cosmos DB 团队维护的外部模块提供。
+请参阅 https://azurecosmosdb.github.io/spring-ai/docs/index.html 了解更多信息。
+
+WARNING: `SimpleVectorStore` 实现并非设计用于生产用途，而只能用于测试或演示目的。
+
+未来版本可能会支持更多实现。
+
+如果您有一个需要 Spring AI 支持的矢量数据库，请在 GitHub 上提出问题，或者更好的是，提交带有实现的拉取请求。
+
+有关每个 `VectorStore` 实现的信息可以在本章的小节中找到。

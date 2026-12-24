@@ -1,0 +1,295 @@
+= Couchbase
+:page-aliases: api/vectordbs/couchbase.adoc
+
+本节将引导您完成设置 `CouchbaseSearchVectorStore` 来存储文档嵌入并使用 Couchbase 执行相似性搜索。
+
+link:https://docs.couchbase.com/server/current/vector-search/vector-search.html[Couchbase] 是一个分布式 JSON 文档数据库，具有关系 DBMS 所需的所有功能。
+除其他功能外，它还允许用户使用基于向量的存储和检索来查询信息。
+
+== 先决条件
+
+
+正在运行的 Couchbase 实例。
+可以使用以下选项：
+Couchbase
+* link:https://hub.docker.com/_/couchbase/[Docker]
+* link:https://cloud.couchbase.com/[Capella - Couchbase 即服务]
+* link:https://www.couchbase.com/downloads/?family=couchbase-server[本地安装 Couchbase]
+* link:https://www.couchbase.com/downloads/?family=open-source-kubernetes[Couchbase Kubernetes 操作员]
+
+== 自动配置
+
+Spring AI 为 Couchbase 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-couchbase</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-couchbase'
+}
+----
+NOTE: Couchbase 矢量搜索需要 Couchbase Server 7.6 或更高版本以及 Java SDK 3.6.0 或更高版本。
+
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Milestone 和/或 Snapshot Repositories 添加到您的构建文件中。
+
+向量存储实现可以使用默认选项为您初始化配置的存储桶、范围、集合和搜索索引，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+请查看向量存储的 <<couchbasevector-properties, 配置参数 >> 列表，了解默认值和配置选项。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+
+现在，您可以在应用程序中将 `CouchbaseSearchVectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Couchbase
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[couchbasevector-properties]]
+=== 配置属性
+
+要连接到 Couchbase 并使用 `CouchbaseSearchVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.properties` 提供配置：
+
+[source,properties]
+----
+spring.ai.openai.api-key=<key>
+spring.couchbase.connection-string=<conn_string>
+spring.couchbase.username=<username>
+spring.couchbase.password=<password>
+----
+
+如果您更喜欢将环境变量用于密码或 API 密钥等敏感信息，您有多种选择：
+
+==== 选项 1：使用 Spring 表达式语言 (SpEL)
+
+您可以使用自定义环境变量名称并使用 SpEL 在应用程序配置中引用它们：
+
+[source,yaml]
+----
+# In application.yml
+spring:
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+  couchbase:
+    connection-string: ${COUCHBASE_CONN_STRING}
+    username: ${COUCHBASE_USER}
+    password: ${COUCHBASE_PASSWORD}
+----
+
+[source,bash]
+----
+# In your environment or .env file
+export OPENAI_API_KEY=<api-key>
+export COUCHBASE_CONN_STRING=<couchbase connection string like couchbase://localhost>
+export COUCHBASE_USER=<couchbase username>
+export COUCHBASE_PASSWORD=<couchbase password>
+----
+
+==== 选项 2：以编程方式访问环境变量
+
+或者，您可以在 Java 代码中访问环境变量：
+
+[source,java]
+----
+String apiKey = System.getenv("OPENAI_API_KEY");
+----
+
+这种方法使您可以灵活地命名环境变量，同时将敏感信息保留在应用程序配置文件之外。
+
+NOTE: 如果您选择创建 shell 脚本以方便将来的工作，请务必在启动应用程序之前通过“获取”文件（即 `source <your_script_name>.sh`）来运行它。
+
+Couchbase 集群的 Spring Boot 的自动配置功能将创建一个由 `CouchbaseSearchVectorStore` 使用的 bean 实例。
+
+以 `spring.couchbase.*` 开头的 Spring Boot 属性用于配置 Couchbase 集群实例：
+
+|===
+|物业 |描述 |默认值
+
+| `spring.couchbase.connection-string` |Couchbase连接字符串 | `couchbase://localhost`
+| `spring.couchbase.password` |用于 Couchbase 身份验证的密码。 | -
+| `spring.couchbase.username` |用于 Couchbase 身份验证的用户名。| -
+| `spring.couchbase.env.io.minEndpoints` |每个节点的最小套接字数。| 1
+| `spring.couchbase.env.io.maxEndpoints` |每个节点的最大套接字数。| 12
+| `spring.couchbase.env.io.idleHttpConnectionTimeout` | HTTP 连接在关闭并从池中删除之前可以保持空闲状态的时间长度。 1秒
+| `spring.couchbase.env.ssl.enabled` |是否启用SSL支持。如果提供“捆绑包”，则自动启用，除非另有说明。| -
+| `spring.couchbase.env.ssl.bundle` | SSL 捆绑包名称。| -
+| `spring.couchbase.env.timeouts.connect` |桶连接超时。| 10秒
+| `spring.couchbase.env.timeouts.disconnect` |存储桶断开连接超时。| 10秒
+| `spring.couchbase.env.timeouts.key-value` |对特定键值的操作超时。| 2500毫秒
+| `spring.couchbase.env.timeouts.key-value` |对具有持久性级别的特定键值进行操作的超时。 10秒
+| `spring.couchbase.env.timeouts.key-value-durable` |对具有持久性级别的特定键值进行操作的超时。 10秒
+| `spring.couchbase.env.timeouts.query` | | SQL++ 查询操作超时。 75秒
+| `spring.couchbase.env.timeouts.view` |常规和地理空间视图操作超时。| 75秒
+| `spring.couchbase.env.timeouts.search` |搜索服务超时。| 75秒
+| `spring.couchbase.env.timeouts.analytics` |分析服务超时。| 75秒
+| `spring.couchbase.env.timeouts.management` |管理操作超时。| 75秒
+|===
+
+以 `spring.ai.vectorstore.couchbase.*` 前缀开头的属性用于配置 `CouchbaseSearchVectorStore`。
+
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.couchbase.index-name` |存储向量的索引的名称。 |弹簧-AI-文档索引
+|`spring.ai.vectorstore.couchbase.bucket-name` | Couchbase 存储桶的名称，范围的父级。 |默认
+|`spring.ai.vectorstore.couchbase.scope-name` |Couchbase 范围的名称，集合的父项。搜索查询将在范围上下文中执行。| _默认_
+|`spring.ai.vectorstore.couchbase.collection-name` |用于存储文档的 Couchbase 集合的名称。 | _默认_
+|`spring.ai.vectorstore.couchbase.dimensions` |向量的维数。如果未设置，则从现有搜索索引中读取大小，或在存储创建索引时从嵌入模型中获取大小。 | -
+|`spring.ai.vectorstore.couchbase.similarity` |要使用的相似度函数。 | `dot_product`
+|`spring.ai.vectorstore.couchbase.optimization` |要使用的相似度函数。 | `recall`
+|`spring.ai.vectorstore.couchbase.initialize-schema`|是否初始化所需的模式| `false`
+|===
+
+可以使用以下相似度函数：
+
+* l2_范数
+* 点积
+
+可以使用以下索引优化：
+
+* 回忆
+* 延迟
+
+有关每个内容的更多详细信息，请参阅有关矢量搜索的 https://docs.couchbase.com/server/current/search/child-field-options-reference.html[Couchbase 文档 ]。
+
+== 更新插入支持
+
+`CouchbaseSearchVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换整个文档，因此您遗漏的元数据键将被删除。
+向量大小是从配置的`dimensions`中获取或从搜索索引中的`embedding`字段的`dims`中读取，因此不会调用嵌入模型。
+Couchbase 毫无怨言地存储错误大小的向量，并将文档排除在搜索索引之外，因此存储在写入任何内容之前会检查整个批次，并在大小既未配置也不可从索引中读取时拒绝更新插入。
+启用 `initializeSchema` 后，当配置的 `dimensions` 与现有索引的大小不匹配时，启动将失败。
+文档一次只写一个，因此中途失败会留下较早的文档。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 元数据过滤
+
+您可以将通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 Couchbase 商店结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .filterExpression("author in ['john', 'jill'] && article_type == 'blog'")
+    .build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .filterExpression(b.and(
+        b.in("author","john", "jill"),
+        b.eq("article_type", "blog")).build())
+    .build());
+----
+
+NOTE: 这些过滤器表达式将转换为等效的 Couchbase SQL++ 过滤器。
+
+
+== 手动配置
+
+您可以手动配置 Couchbase 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-couchbase-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-couchbase-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-couchbase-store'
+}
+----
+
+创建一个 Couchbase `Cluster` bean。
+请阅读 link:https://docs.couchbase.com/java-sdk/current/hello-world/start-using-sdk.html[Couchbase 文档]，了解有关自定义集群实例配置的更多深入信息。
+
+[source,java]
+----
+@Bean
+public Cluster cluster() {
+    return Cluster.connect("couchbase://localhost", "username", "password");
+}
+
+----
+
+然后使用构建器模式创建 `CouchbaseSearchVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore couchbaseSearchVectorStore(Cluster cluster,
+                                              EmbeddingModel embeddingModel,
+                                              Boolean initializeSchema) {
+    return CouchbaseSearchVectorStore
+            .builder(cluster, embeddingModel)
+            .bucketName("test")
+            .scopeName("test")
+            .collectionName("test")
+            .initializeSchema(initializeSchema)
+            .build();
+}
+
+// This can be any EmbeddingModel implementation.
+@Bean
+public EmbeddingModel embeddingModel() {
+    return OpenAiEmbeddingModel.builder()
+            .options(OpenAiEmbeddingOptions.builder().apiKey(this.openaiKey).build())
+            .build();
+}
+----
+
+== 局限性
+
+NOTE: 必须激活以下 Couchbase 服务：数据、查询、索引、搜索。
+虽然数据和搜索就足够了，但查询和索引是支持完整的元数据过滤机制所必需的。

@@ -1,0 +1,118 @@
+= HTML (JSoup)
+
+`JsoupDocumentReader` 处理 HTML 文档，使用 JSoup 库将它们转换为 `Document` 对象的列表。
+
+== 依赖关系
+使用 Maven 或 Gradle 将依赖项添加到您的项目中。
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-jsoup-document-reader</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-jsoup-document-reader'
+}
+----
+======
+
+== 例子
+
+[source,java]
+----
+@Component
+class MyHtmlReader {
+
+    private final Resource resource;
+
+    MyHtmlReader(@Value("classpath:/my-page.html") Resource resource) {
+        this.resource = resource;
+    }
+
+    List<Document> loadHtml() {
+        JsoupDocumentReaderConfig config = JsoupDocumentReaderConfig.builder()
+            .selector("article p") // Extract paragraphs within <article> tags
+            .charset("ISO-8859-1")  // Use ISO-8859-1 encoding
+            .includeLinkUrls(true) // Include link URLs in metadata
+            .metadataTags(List.of("author", "date")) // Extract author and date meta tags
+            .additionalMetadata("source", "my-page.html") // Add custom metadata
+            .build();
+
+        JsoupDocumentReader reader = new JsoupDocumentReader(this.resource, config);
+        return reader.get();
+    }
+}
+----
+
+`JsoupDocumentReaderConfig` 允许您自定义 `JsoupDocumentReader` 的行为：
+
+*   `charset`：指定HTML文档的字符编码（默认为“UTF-8”）。
+*   `selector`：一个 JSoup CSS 选择器，用于指定从中提取文本的元素（默认为“body”）。
+*   `separator`：用于连接多个选定元素中的文本的字符串（默认为“\n”）。
+*   `allElements`：如果是 `true`，则从 `<body>` 元素中提取所有文本，忽略 `selector`（默认为 `false`）。
+*   `groupByElement`：如果是 `true`，则为 `selector` 匹配的每个元素创建一个单独的 `Document`（默认为 `false`）。
+*   `includeLinkUrls`：如果是 `true`，则提取绝对链接 URL 并将其添加到元数据（默认为 `false`）。
+*   `metadataTags`：从中提取内容的 `<meta>` 标签名称列表（默认为 `["description", "keywords"]`）。
+*   `additionalMetadata`：允许您将自定义元数据添加到所有创建的 `Document` 对象。
+
+== 示例文档：my-page.html
+
+[source,html]
+----
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My Web Page</title>
+    <meta name="description" content="A sample web page for Spring AI">
+    <meta name="keywords" content="spring, ai, html, example">
+    <meta name="author" content="John Doe">
+    <meta name="date" content="2024-01-15">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Welcome to My Page</h1>
+    </header>
+    <nav>
+        <ul>
+            <li><a href="/">Home</a></li>
+            <li><a href="/about">About</a></li>
+        </ul>
+    </nav>
+    <article>
+        <h2>Main Content</h2>
+        <p>This is the main content of my web page.</p>
+        <p>It contains multiple paragraphs.</p>
+        <a href="https://www.example.com">External Link</a>
+    </article>
+    <footer>
+        <p>&copy; 2024 John Doe</p>
+    </footer>
+</body>
+</html>
+----
+
+行为：
+
+`JsoupDocumentReader` 处理 HTML 内容并根据配置创建 `Document` 对象：
+
+*   `selector` 确定哪些元素用于文本提取。
+*   如果 `allElements` 是 `true`，则 `<body>` 内的所有文本都将提取到单个 `Document` 中。
+*   如果 `groupByElement` 是 `true`，则与 `selector` 匹配的每个元素都会创建一个单独的 `Document`。
+*   如果 `allElements` 和 `groupByElement` 都不是 `true`，则使用 `separator` 连接所有与 `selector` 匹配的元素中的文本。
+*   文档标题、指定 `<meta>` 标签的内容和（可选）链接 URL 将添加到 `Document` 元数据。
+*   用于解析相对链接的基本 URI 将从 URL 资源中提取。
+
+阅读器保留所选元素的文本内容，但删除其中的任何 HTML 标签。

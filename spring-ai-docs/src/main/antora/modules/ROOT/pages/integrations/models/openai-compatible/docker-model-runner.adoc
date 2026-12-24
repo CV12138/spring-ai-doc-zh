@@ -1,0 +1,70 @@
+[[docker-model-runner]]
+= Docker 模特跑步者聊天
+:page-aliases: api/chat/dmr-chat.adoc
+
+https://docs.docker.com/ai/model-runner/[Docker Model Runner] 在您自己的计算机上运行来自 https://hub.docker.com/u/ai[Docker Hub] 的模型，并通过 OpenAI 兼容的 API 提供它们。
+Spring AI 通过 xref:integrations/models/openai/chat.adoc[OpenAI 聊天模型 ] 使用它：您将 OpenAI 模块指向模型运行器并选择一个模型。
+
+== 配置
+
+在 Docker 桌面中启用 Model Runner，并通过端口 12434 进行 TCP 访问：
+
+[source,shell]
+----
+docker desktop enable model-runner --tcp 12434
+----
+
+添加 OpenAI 启动器：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+然后设置基本 URL 和模型。
+Model Runner 不会检查 API 密钥，但 OpenAI 模块需要一个，因此设置任意值：
+
+[source,properties]
+----
+spring.ai.openai.base-url=http://localhost:12434/engines/v1
+spring.ai.openai.api-key=unused
+spring.ai.openai.chat.model=ai/gemma3
+----
+
+OpenAI 模块将基本 URL 按原样传递给 OpenAI SDK，因此它必须包含 `/v1` 路径。
+
+所有其他属性和选项均为 OpenAI 聊天模型的属性和选项，请参阅 xref:integrations/models/openai/chat.adoc[OpenAI Chat]。
+
+== 使用Testcontainers
+
+在测试中，Testcontainers 的 `DockerModelRunnerContainer` 可以访问 Docker 主机的 Model Runner。
+它的 `getOpenAIEndpoint()` 返回到 `/engines` 的 URL，因此添加 `/v1`：
+
+[source,java]
+----
+@Container
+static DockerModelRunnerContainer dmr = new DockerModelRunnerContainer("alpine/socat:1.7.4.3-r0");
+
+@Bean
+OpenAiChatModel chatModel() {
+	return OpenAiChatModel.builder()
+		.options(OpenAiChatOptions.builder()
+			.baseUrl(dmr.getOpenAIEndpoint() + "/v1")
+			.apiKey("unused")
+			.model("ai/gemma3")
+			.build())
+		.build();
+}
+----
+
+== 与 OpenAI 的差异
+
+当所选模型支持时，工具调用即可工作。
+OpenAI 的其他功能是否有效取决于模型。
+
+== 例子
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/proxy/DockerModelRunnerWithOpenAiChatModelIT.java[DockerModelRunnerWithOpenAiChatModelIT] 测试使用 Docker Model Runner 显示聊天、流式输出和工具调用。

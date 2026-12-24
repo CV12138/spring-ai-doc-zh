@@ -1,0 +1,195 @@
+[[StructuredOutput]]
+
+= 结构化输出
+:page-aliases: api/structured-output.adoc
+
+大型语言模型是文本输入、文本输出系统。
+当下游代码需要在字段上路由、保留值或在结果上分支时，该文本必须成为类型记录。
+*结构化输出* 弥补了这一差距：模型被引导以生成符合模式的文本，并且应用程序将其解析回类型化对象，代码库的其余部分可以像任何其他域类型一样对待。
+
+Spring AI通过`.entity(...)`直接在xref:chatclient/index.adoc[`ChatClient`]流式API上暴露结构化输出。
+您为想要返回的形状定义一个 Java 类型，Spring AI 负责剩下的工作：根据您的类型生成 JSON 架构，指示模型遵循它，并将响应反序列化为您的类型。
+
+本页涵盖高级 `ChatClient` 路径。
+对于可靠性开关和较低级别的 API，请参阅：
+
+* xref:structured-output/validation.adoc[架构验证和自我纠正]——检测格式错误的输出并使用`validateSchema()`自动重试。
+* xref:structured-output/native.adoc[Provider-本机结构化输出] -- 使用 `useProviderStructuredOutput()` 在提供者 API 级别强制实施架构。
+* xref:structured-output/converters.adoc[输出转换器] - 较低级别的`StructuredOutputConverter` API、内置转换器和定制/非JSON转换器。
+
+== 键入响应
+
+为您想要返回的形状定义 Java 记录：
+
+[source,java]
+----
+record ActorsFilms(String actor, List<String> movies) {}
+----
+
+请 `ChatClient` 填充它。
+不要用 `.content()` 结束调用（返回原始文本回复），而是用 `.entity(...)` 结束并传递您的目标类型：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class);
+----
+
+结果是一个类型化的 `ActorsFilms`，您可以将其传递给代码的其余部分：
+
+[source,java]
+----
+films.actor();     // "Tom Hanks"
+films.movies();    // ["Forrest Gump", "Cast Away", ...]
+----
+
+Spring AI 在幕后做了三件事。
+模式生成器将您的 `ActorsFilms` 记录转换为 JSON 模式。
+具有该模式的格式指令被附加到提示词的用户消息中。
+该模型的 JSON 答案被传递给类型转换器，该转换器将其解析回您的记录中。
+
+image::structured-output-basic.png[Structured Output Basic Flow, width=800, align="center"]
+
+这适用于 Spring AI 支持的每个模型 - 没有任何特定于提供商的内容。
+
+[NOTE]
+====
+`.entity(...)` 仅适用于 `.call()`。
+类型化解析需要完整的响应，因此它在流式输出路径上不可用（`.stream()` 返回文本块，而不是类型化对象）。
+这适用于本页上的每个变体 - `Class`、`ParameterizedTypeReference`、定制转换器，带或不带可靠性开关。
+====
+
+默认的 `.entity(...)` 调用没有任何保证。
+该模型是被_要求_生成与模式匹配的JSON，而不是_被迫_。
+大多数时候它都符合要求；有时它会返回一个额外的字段，省略一个必需的字段，或者将 JSON 包装在散文中，并且解析器会抛出异常。
+下面的两个开关解决了这个问题。
+
+== 通用类型：列表、地图等
+
+`.entity(Class)` 用于具体类。
+对于泛型类型——`List<ActorsFilms>`、`Map<String, ActorsFilms>`——使用`ParameterizedTypeReference`：
+
+[source,java]
+----
+List<ActorsFilms> films = chatClient.prompt()
+    .user("Generate filmographies for three random actors.")
+    .call()
+    .entity(new ParameterizedTypeReference<List<ActorsFilms>>() {});
+----
+
+== 可靠性开关：`EntityParamSpec`
+
+所有 `.entity(...)`（和 `.responseEntity(...)`）重载都接受可选的 `Consumer<EntityParamSpec>`，该 `Consumer<EntityParamSpec>` 启用两个独立的可组合行为。
+
+=== 不要因格式错误的输出而失败：`validateSchema()`
+
+`validateSchema()` 打开自校正重试循环。
+Spring AI 根据实体的架构验证响应。
+如果验证失败，则特定错误将附加到提示词并重新发出调用。
+默认情况下，最多重复调用 3 次，因此模型最多被调用 4 次。
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec.validateSchema());
+----
+
+请参阅 xref:structured-output/validation.adoc[架构验证和自我校正] 了解重试循环的工作原理以及如何自定义它。
+
+=== 更强的上游保证：`useProviderStructuredOutput()`
+
+`useProviderStructuredOutput()` 将模式作为 API 级别约束发送到提供程序，因此提供程序的运行时强制一致性，而不是依赖于提示词指令。
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec.useProviderStructuredOutput());
+----
+
+这就需要底层模型支持原生结构化输出。
+有关支持的提供程序和限制，请参阅 xref:structured-output/native.adoc[Provider-Native Structured Output]。
+
+=== 两者结合
+
+这两个开关解决不同的问题并且自然地组合：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec
+        .useProviderStructuredOutput()
+        .validateSchema());
+----
+
+`useProviderStructuredOutput()` 通过将模型约束在 API 级别来最大限度地减少错误输出的可能性。
+`validateSchema()` 捕获剩余情况——提供者边缘情况、推理模型怪癖——并自动纠正它们。
+当下游代码无法容忍形状漂移时，可以同时使用这两种方法。
+
+== 得到完整的回应
+
+`.entity(...)` 仅返回已解析的对象。
+如果您还需要底层 `ChatResponse` ——用于 Token 的使用、可观察性元数据或实体以外的任何内容 ——请使用 `.responseEntity(...)`：
+
+[source,java]
+----
+ResponseEntity<ChatResponse, ActorsFilms> result = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .responseEntity(ActorsFilms.class);
+
+ActorsFilms films = result.entity();
+ChatResponse raw = result.response();
+long totalTokens = raw.getMetadata().getUsage().getTotalTokens();
+----
+
+它具有与 `.entity(...)` 相同的过载设置 - `Class`、`ParameterizedTypeReference`、定制 `StructuredOutputConverter` 和 `EntityParamSpec` 用户均适用。
+
+== 自定义和非 JSON 输出
+
+当内置的 JSON 解析不够时——模型将 JSON 包装在 markdown 栅栏中，或者您需要非 JSON 格式（例如 YAML 或 CSV）——将您自己的 `StructuredOutputConverter<T>` 传递给 `.entity(...)`。
+请参阅 xref:structured-output/converters.adoc[ 输出转换器]。
+
+== 备忘单
+
+[cols="2,3"]
+|===
+| 你需要|使用
+
+| 默认——适用于每个提供商
+| `.entity(Type.class)`
+
+| 通用类型，如 `List<T>`、`Map<K,V>`
+| `.entity(new ParameterizedTypeReference<...>() {})`
+
+| 不要因格式错误的输出而失败
+| `.entity(Type.class, spec -> spec.validateSchema())`
+
+| 来自供应商的更强有力的上游保证
+| `.entity(Type.class, spec -> spec.useProviderStructuredOutput())`
+
+| 两者——请求约束+响应重试
+| `.entity(Type.class, spec -> spec.useProviderStructuredOutput().validateSchema())`
+
+| Token 用法 / 元数据与实体一起
+| `.responseEntity(...)`（相同的重载）
+
+| 模型将 JSON 包装在 markdown 栅栏中，或非 JSON 格式
+| 实现 xref:structured-output/converters.adoc[`StructuredOutputConverter<T>`] 并将其传递给 `.entity(...)`
+
+| 流式输出回复
+| 不支持 - `.entity(...)` 仅适用于 `.call()`； `.stream()` 返回文本块，而不是键入的对象
+|===
+
+TIP: 结构化输出尽力将模型输出转换为结构化类型。
+不保证模型返回所请求的结构。
+当正确性很重要时，使用 `validateSchema()` 和/或 `useProviderStructuredOutput()`。
+
+NOTE: `StructuredOutputConverter` 不用于大语言模型 xref:tools/index.adoc[Tool Calling]，因为此功能本质上默认提供结构化输出。

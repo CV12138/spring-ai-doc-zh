@@ -1,0 +1,644 @@
+= 升级到2.1
+
+[[upgrading-to-2-1-1]]
+== 升级到2.1.1
+
+=== Google GenAI Java SDK 2.x
+
+Google GenAI 模块现在使用 https://github.com/googleapis/java-genai[Google GenAI Java SDK] 的 2.x 版本（高于 1.x）。
+他们需要 2.7.0 或更高版本的 SDK。
+
+==== 影响
+
+* SDK 现在将 Gemini 开发人员 API 客户端（使用 API 密钥进行身份验证的客户端）的请求发送到 API 的 `v1` 版本，而不是 `v1beta`。
+`v1` 版本是稳定的版本，提供的功能较少。
+在撰写本文时，它拒绝函数调用和 JSON 输出，并且上下文缓存、预览模型和 `-latest` 模型别名仅由 `v1beta` 提供服务。
+* Spring AI 为 Gemini 开发人员 API 构建的客户端继续使用 `v1beta`：自动配置的ChatClient，以及嵌入、图像、文本转语音和转录连接详细信息的客户端。
+他们没有任何变化，Vertex AI 也没有任何变化，它保留了自己的版本。
+如果设置了 SDK 的 `GOOGLE_GENAI_API_VERSION` 环境变量，这些客户端将改用其命名的版本。
+SDK 将该变量应用于每个客户端（包括 Vertex AI 客户端），并按原样使用它命名的版本。
+首选值 `beta`，对于 Gemini 开发器 API 选择 `v1beta`，对于 Vertex AI 选择 `v1beta1`。
+* 您自己构建的 `Client` 将获得 `v1` 默认值。
+如果不进行以下更改，使用工具的聊天调用将失败并显示 `Function calling is not enabled for api version v1`，对预览模型的调用也会失败并显示 `404`。
+
+==== 迁移
+
+在为 Gemini 开发人员 API 构建的客户端上设置 API 版本：
+
+[source,java]
+----
+// Before
+Client genAiClient = Client.builder()
+    .apiKey(System.getenv("GOOGLE_API_KEY"))
+    .build();
+
+// After
+Client genAiClient = Client.builder()
+    .apiKey(System.getenv("GOOGLE_API_KEY"))
+    .httpOptions(HttpOptions.builder().apiVersion("v1beta").build())
+    .build();
+----
+
+SDK 的 `GOOGLE_GENAI_API_VERSION=beta` 环境变量对这些客户端具有相同的效果。
+
+=== Markdown 文档阅读器
+
+==== 更改：`String` 构造函数读取单个资源
+
+`MarkdownDocumentReader` 的 `String` 构造函数现在使用 `DefaultResourceLoader` 解析其位置，就像其他文档读取器一样，而不是 `PathMatchingResourcePatternResolver`。
+
+===== 影响
+
+* 没有模式的位置（例如 `classpath:docs/guide.md`）将像以前一样读取。
+* 位置模式（例如 `classpath:docs/*.md` 或以 `classpath*:` 开头的位置）会被 `IllegalArgumentException` 拒绝。
+
+===== 迁移
+
+要读取与模式匹配的所有资源，请使用 `ResourcePatternResolver` 解析它们并将它们传递给接受 `List<Resource>` 的构造函数：
+
+[source,java]
+----
+// Before
+MarkdownDocumentReader reader = new MarkdownDocumentReader("classpath:docs/*.md", config);
+
+// After
+Resource[] resources = new PathMatchingResourcePatternResolver().getResources("classpath:docs/*.md");
+MarkdownDocumentReader reader = new MarkdownDocumentReader(List.of(resources), config);
+----
+
+=== Redis 向量存储 `searchByText` 过滤器值转义
+
+当传递给 `RedisVectorStore.searchByText` 的过滤表达式具有 `field == 'value'` 形式时，该值现在会在放入 RediSearch TAG 子句之前进行转义，以便它始终按字面匹配。
+
+==== 影响
+
+以前，包含 `-`、`.`、`@` 或 `:` 等字符的值会导致 RediSearch 语法错误，除非手动转义它们。
+手动转义的值现在会进行第二次转义，并且不再与任何文档匹配。
+例如，`tenant == 'tenant\-a'` 现在匹配文字标记值 `tenant\-a` 而不是 `tenant-a`。
+
+值中的 RediSearch 查询语法（例如 `|` 或 `*`）也不再解释。
+
+==== 迁移
+
+删除 `field == 'value'` 过滤表达式中的值的任何手动转义：
+
+[source,java]
+----
+// Before
+vectorStore.searchByText("query", "content", 10, "tenant == 'tenant\\-a'");
+
+// After
+vectorStore.searchByText("query", "content", 10, "tenant == 'tenant-a'");
+----
+
+要使用 RediSearch 查询语法，请传递不带 `==` 简写的原始查询子句，例如 `@tenant:{tenant\-a | tenant\-b}`。
+原始查询子句按原样附加到查询中，并且不得包含不受信任的输入。
+
+[[upgrading-to-2-1-0]]
+== 升级到2.1.0
+
+=== Spring Boot 4.2
+
+Spring AI 2.1 基于 Spring Boot 4.2 构建，Spring AI 2.0 基于 Spring Boot 4.1 构建。
+将您的应用程序与 Spring AI 2.1 一起升级到 Spring Boot 4.2。
+
+=== 2.1 中的新功能
+
+这些功能是新功能，无需迁移：
+
+* `VectorStore.upsert(...)` 将文档与您自己计算的嵌入一起写入，并替换具有相同 id 的文档。
+请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+* `VectorStoreRetriever.similaritySearch(float[], SearchRequest)` 使用您自己计算的查询嵌入进行搜索，而不使用商店的嵌入模型。
+请参阅 xref:rag/vector-store/index.adoc#searching-with-precomputed-embeddings[ 使用用户提供的查询嵌入进行搜索]。
+* 会话记忆将对话（包括工具调用）保留为事件日志，并在其增长时对其进行压缩。
+它取代了已弃用的 `ChatMemory` API，请参阅 <<_chat_memory,Chat Memory>> 和 xref:memory/session/index.adoc[Session Memory]。
+* 工具调用确认会暂停工具调用循环，以便人们可以在工具调用运行之前批准该工具调用。
+请参阅 xref:tools/confirmation.adoc[工具调用确认]。
+* `OpenAiResponsesChatModel` 支持 OpenAI 响应 API，紧邻 `OpenAiChatModel` 的聊天完成 API。
+请参阅 xref:integrations/models/openai/responses.adoc[OpenAI 响应 API]。
+* `DecisionModel` 是新模型 API，将在下一节中介绍。
+
+=== 决策模型
+
+==== 新：`DecisionModel` API
+
+`org.springframework.ai.decision` 中的新 `DecisionModel` API 在一组已知结果中进行选择，例如是或否、多个类别之一或量表中的一个级别，并报告每个结果的可能性。
+它遵循另一模型API的形状：`DecisionPrompt`进去，`DecisionResponse`出来，`DecisionOptions`调谐呼叫。
+可以使用三种实现：
+
+* `OpenAiDecisionModel`，由 OpenAI 决策 API 支持，并由 `spring.ai.openai.decision` 下的 OpenAI 启动器自动配置。
+请参阅 xref:integrations/models/openai/decision.adoc[OpenAI 决策模型]；
+* `OllamaDecisionModel`，通过 `spring-ai-systemone` 的 `SystemOneClient` 由 Ollama `/v1/systemone` 端点支持，并由 `spring.ai.ollama.decision` 下的 Ollama 启动器自动配置，其中 `d1-omni:600m` 作为默认模型，`spring.ai.ollama.init.decision` 在启动时拉取决策模型。
+请参阅 xref:integrations/models/ollama/decision.adoc[Ollama 决策模型]；
+* `SystemOneDecisionModel`，专为`/v1/systemone`端点设计，在`spring-ai-systemone`模块中具有协议的`SystemOneClient`，可与TypeSafe、Laya、llmman、Ollama和其他兼容的推理服务一起使用，由`spring.ai.systemone`下的`spring-ai-starter-model-systemone`启动器自动配置。
+请参阅 xref:integrations/models/systemone.adoc[系统一决策模型]。
+
+决策模型通过 `decision` 操作名称进行观察，新的 `spring-ai-autoconfigure-model-decision-observation` 模块添加了 Token 使用指标。
+请参阅 xref:models/decision.adoc[ 决策模型]。
+
+=== 消息部分
+
+==== 新：在 `AssistantMessage` 和 `UserMessage` 上订购 `MessagePart` 内容
+
+`AssistantMessage` 和 `UserMessage` 现在将其内容保存为 `MessagePart` 条目的有序列表（`TextPart`、`ReasoningPart`、`ToolCallPart`、`ToolResultPart`、`MediaPart`、`UnknownPart`），可通过 `getParts()` 获取。
+`getText()`、`getMedia()`、`getToolCalls()` 和新的 `getReasoning()` 是零件视图。
+请参阅 xref:models/chat.adoc#message-parts[消息部分]。
+
+===== 影响
+
+构造函数和现有的构建器方法继续工作并按顺序文本、工具调用、媒体生成各个部分，因此不需要更改代码。
+
+* `getMedia()` 和 `getToolCalls()` 返回不可修改的列表；通过构建器添加媒体和工具调用，而不是改变返回的列表。
+* 两种消息类型的 `equals()` 和 `hashCode()` 比较各部分，因此媒体现在平等参与； `Media` 获得了 id、MIME 类型和数据的值相等（名称被排除，因为它默认为随机值）。
+* 有部分但没有文本部分的消息具有空文本； `getText()` 是 `null` 仅适用于没有任何部分的消息。
+* 在还保存部件的构建器上，例如由 `mutate()` 返回的部件，旧设置器将替换其类型的部件，而不是添加到其中：`content(...)` 文本部件、`toolCalls(...)` 工具调用部件、`media(...)` 媒体部件，以及 `ToolResponseMessage`、`responses(...)` 上的工具结果部件。
+要保留现有文本部分并在各部分末尾附加新文本部分，请改用 `part(TextPart.of(...))`。
+
+===== 已弃用
+
+以下内容仍为一个版本编写或接受，随后将被删除。
+
+* AbstractMessage 的所有子类的受保护 `textContent` 字段均保留，但应通过 `getText()` 访问
+* `AssistantMessage` 和 `UserMessage` 的受保护 `media` 字段，为读取它的子类保留。
+* `ToolResponseMessage` 的受保护 `responses` 字段，为读取它的子类保留。
+
+
+==== 新：流式输出零件合同
+
+流式块携带索引部分部分 (`StreamingParts`) 和响应 id，`MessageAggregator` 从中重建完整部分。
+只阅读 `getText()` 的原始 `ChatModel.stream()` 订阅者会像以前一样看到文本增量。
+推理增量现在以 `ReasoningPart` 形式携带文本。
+
+===== 影响
+
+流式块永远不会有 `null` 文本，因此 `map(AssistantMessage::getText).collect(Collectors.joining())` 继续工作。
+聊天模型的 API 流工具调用参数（Anthropic、OpenAI 聊天完成和响应、Bedrock Converse、DeepSeek）将每个参数增量作为包含部分 `ToolCallPart` 的块发出，然后像以前一样，在完整调用到达一次之前。
+部分 `ToolCallPart` 不是工具调用：`getToolCalls()` 和 `hasToolCalls()` 会跳过它，因此不会对其执行任何操作，而 `MessageAggregator` 会跳过它，因此聊天记忆永远不会保留它。
+`ChatClient` 传递这些块，以便 UI 可以显示正在进行的调用； `.stream().content()` 不受影响，因为它们不包含任何文本。
+请参阅 xref:tools/loop.adoc#streaming-tool-call-arguments[流工具调用参数]。
+
+在 2.1.0-M1 和 2.1.0-RC1 中，`MessageAggregator` 将部分 `ToolCallPart` 的参数附加到其调用中。
+现在它会跳过它们，因此仅将工具调用流式传输的自定义聊天模型作为部分 `ToolCallPart` 聚合到没有该工具调用的消息。
+这样的聊天模型还必须发出完整的 `ToolCallPart`，其索引与其增量相同，就像内置的聊天模型一样。
+
+=== Anthropic
+
+==== 更改：Anthropic Java SDK 3.x
+
+Anthropic模块现在使用Java SDK `3.8.0`和API版本`2026-10-21`。
+从模型默认值和请求选项中删除 `temperature`、`topP` 和 `topK`，包括显式默认值。
+删除 `spring.ai.anthropic.chat.temperature`、`spring.ai.anthropic.chat.top-p` 和 `spring.ai.anthropic.chat.top-k`，包括其旧版 `.options` 别名。
+自 `2.1.0` 起，保留的 Java 方法和 Boot 属性已弃用；自 `2.0.0` 以来，旧别名仍然已弃用。
+模型默认值和请求选项中的采样值将被丢弃，并记录 `WARN` 消息。
+
+API 密钥现在使用 `Authorization: Bearer` 而不是 `X-Api-Key`。
+更新依赖于先前标头的代理、拦截器和标头白名单。
+有关详细信息，请参阅 xref:upgrading/anthropic-sdk.adoc#anthropic-sdk-3[Anthropic Java SDK 3.x 迁移]。
+
+==== 改变：思维回归为一代人的`ReasoningPart`
+
+`AnthropicChatModel` 将响应的每个内容块按块顺序映射到一个 `MessagePart`：思考和编辑思考成为 `ReasoningPart`，其有效负载携带签名或编辑块数据，而块 Spring AI 尚未建模（服务器工具使用、服务器工具结果、容器上传）成为 `UnknownPart` 而不是被丢弃。
+辅助消息按部分顺序重播到 Anthropic，因此签名的思考块保留在工具前面，称为合理，而服务器工具块则以它们到达时的 JSON 的形式返回；其他提供商制作的推理和 `UnknownPart` 不会重播。
+请参阅 xref:integrations/models/anthropic/chat.adoc#_response_structure[响应结构]。
+
+===== 影响
+
+* 非流式输出响应有一个 `Generation`；独立思考和经过编辑的思考的世代已经过去了。
+阅读 `getResult().getOutput().getReasoning()` 的推理。
+* 包专用的 `AnthropicChatModel.AnthropicAssistantMessage` 与 `anthropicThinkingContents` 元数据条目一起被删除。
+从早期版本编写的聊天记忆恢复的消息在重放时会失去思维障碍。
+* 不再在非流式输出响应上设置 `signature` 和 `data` 元数据键。
+* 经过编辑的思维 `ReasoningPart` 没有文字；其有效负载类型为`AnthropicChatModel.PAYLOAD_REDACTED_THINKING`。
+
+===== 已弃用
+
+流式传输块仍带有一个版本的 `thinking` (ZZT1​​ZZ)、`thinkingText` (`AnthropicChatModel.THINKING_TEXT_METADATA_KEY`)、`signature` 和 `data` 元数据密钥；而是读取块的部分。
+
+=== Google 基因AI
+
+==== 更改：每个候选人一个 `Generation`，带有有序的消息部分
+
+`GoogleGenAiChatModel` 现在为每个响应候选者返回一个 `Generation`，其消息按顺序保存 Gemini 部分：思想为 `ReasoningPart`，文本为 `TextPart`，函数调用为 `ToolCallPart`，内联数据为 `MediaPart`，服务器端工具调用和响应、可执行代码、代码执行结果和文件数据为 `UnknownPart`。
+每个思想签名都是承载它的部分的 `OpaquePayload`，并在同一部分上重播。
+请参阅 xref:integrations/models/google-genai/chat.adoc#message-parts[消息部分]。
+
+===== 影响
+
+* 启用 `includeThoughts` 后，思想不再是用 `isThought` 元数据键标记的单独生成，并且函数调用候选者不再分为思想、工具调用和答案生成。
+`getResult()` 是整个候选者，因此 `ChatClient...content()` 返回答案而不是第一个想法。
+使用 `AssistantMessage.getReasoning()` 阅读想法。
+* 同一候选项中函数调用之前的文本是消息文本的一部分。
+* 重播消息时，服务器端工具部分、可执行代码和代码执行结果将发送回 Gemini，而不是被丢弃。
+* 流式块携带响应 id 和索引部分，如上面的流式输出合约中所述。
+
+===== 迁移
+
+替换迭代 `getResults()` 并过滤 `isThought` 元数据键的代码：
+
+[source,java]
+----
+// Before
+List<String> thoughts = response.getResults().stream()
+    .filter(g -> Boolean.TRUE.equals(g.getOutput().getMetadata().get("isThought")))
+    .map(g -> g.getOutput().getText())
+    .toList();
+
+// After
+List<String> thoughts = response.getResult().getOutput().getReasoning().stream()
+    .map(ReasoningPart::text)
+    .toList();
+----
+
+===== 已删除
+
+* 在 2.0.x 行中添加的 `GoogleGenAiChatModel.THOUGHT_METADATA_KEY` 和它命名的 `isThought` 元数据密钥已消失。
+仍然携带密钥的辅助消息，例如从 2.0.x 编写的聊天记忆恢复的消息，不再作为思想重播到 Gemini：其文本以纯文本形式发送，Gemini 接受该文本。
+
+===== 已弃用
+
+* `thoughtSignatures`消息元数据列表仍然被写入，并用于重放部分不携带消息的签名，但部分有效负载是真实来源。
+
+
+=== OpenAI 聊天完成
+
+==== 更改：`OpenAiChatModel` 从消息部分构建其消息
+
+`OpenAiChatModel` 将聊天完成响应的每个选择映射到有序消息部分：OpenAI 兼容服务器的 `reasoning_content`（或 `reasoning`）字段变为 `ReasoningPart`，内容变为 `TextPart`，每个功能工具调用 `ToolCallPart`，音频输出变为 `MediaPart`。
+服务器在工具调用上返回的额外字段（例如 `extra_content` 中的 Gemini 思想签名）是该 `ToolCallPart` 的 `OpaquePayload`（提供者 `OpenAiChatModel.CHAT_COMPLETIONS_PROVIDER`，类型 `OpenAiChatModel.PAYLOAD_TOOL_CALL_ADDITIONAL_PROPERTIES`）。
+助理消息从其各个部分重播，并且用户消息部分按其顺序发送，因此文本和媒体可以交错。
+请参阅 xref:integrations/models/openai/chat.adoc#message-parts[消息部分]。
+
+===== 影响
+
+* 仅工具调用选择不再保留空的 `TextPart`； `getText()` 仍然返回空字符串。
+* 没有有效负载的推理部分将重播为 `reasoning_content`，包括由另一个聊天模型生成的推理部分，例如为没有加密内容的推理项返回的推理文本 `OpenAiResponsesChatModel`（例如来自响应兼容服务器后面的 `gpt-oss`）。
+由其他提供者签名的推理不会被重播，包含某些内容的消息的任何推理也不会被重播。
+对于拒绝 `reasoning_content` 的服务器，将 `replayReasoningContent` 设置为 `false`。
+* 流式块携带索引部分推理和文本部分，如上面的流式输出合约中所述。
+* 服务器在工具调用旁边或之后流式传输的文本不再被剪切到其第一个片段。
+
+===== 已弃用
+
+对于一次发布，以下消息元数据密钥仍会写入，并在部件不携带该值时在重放时读取；而是阅读部分内容。
+
+* `reasoningContent`：使用`AssistantMessage.getReasoning()`。
+在流式块上，它保存到目前为止积累的推理，而不是增量。
+* `openai.tool_calls.additional_properties`：使用`ToolCallPart`的有效负载。
+
+==== 更改：保留API未定义的完成原因
+
+OpenAI 兼容提供者可以发送 OpenAI API 未定义的完成原因，例如 `eos`。
+`OpenAiChatModel` 曾为其报告 `null`。
+`ChatGenerationMetadata.getFinishReason()` 现在返回发送时的值。
+API 定义的完成原因按其名称报告，例如 `STOP`，如前所述。
+
+=== DeepSeek
+
+==== 更改：`DeepSeekChatModel` 从消息部分构建其消息
+
+`DeepSeekChatModel` 将每个选择映射到有序消息部分：`reasoning_content` 变为 `ReasoningPart`，内容变为 `TextPart`，每个工具调用 `ToolCallPart`。
+助理消息从其部分重放，聊天前缀完成标志是新的 `DeepSeekChatModel.PREFIX_METADATA_KEY` (ZZT1​​ZZ) 元数据条目，因此普通的 `AssistantMessage` 可以携带两者。
+请参阅 xref:integrations/models/deepseek.adoc#message-parts[消息部分]。
+
+===== 影响
+
+* 仅工具调用选择不再保留空的 `TextPart`； `getText()` 返回空字符串。
+* 没有任何内容的选项具有空文本，而不是 `null` 文本。
+* 流式响应现在保留了推理：聚合消息保存 `ReasoningPart`，并重播为 `reasoning_content`，这是 DeepSeek 文档在思考模式下对携带工具的请求的每个辅助消息所要求的。
+* 早期辅助消息（包括流式消息）的推理也在无需工具的请求中以 `reasoning_content` 形式发送，而 API 会忽略它。
+* 在与工具调用相同的流式传输块中发送的推理（DeepSeek 通常在工具调用之前进行流式传输）不再被剪切到最后一个片段。
+* 前缀标志仅在提示词的最后一条消息上起作用。
+
+===== 已弃用
+
+`DeepSeekAssistantMessage` 已弃用并删除。
+`DeepSeekChatModel` 仍然返回它，因此现有的强制转换继续工作，并且它的访问器是普通 `AssistantMessage` 状态的视图：
+
+* `getReasoningContent()` 加入 `ReasoningPart` 的文本，构建器的 `reasoningContent(...)` 替换它们；使用 `AssistantMessage.getReasoning()` 代替。
+`setReasoningContent(...)` 无法更改不可变部分：它会覆盖 `getReasoningContent()` 返回的内容和重播的内容，而 `copy()` 或 `mutate()` 将覆盖转换为新消息的推理部分。
+* `getPrefix()`、`setPrefix(...)`和构建器的`prefix(...)`读写`DeepSeekChatModel.PREFIX_METADATA_KEY` 元数据条目；设置该条目。
+
+===== 已删除
+
+自 2.0.0 起已弃用的 `DeepSeekAssistantMessage.prefixAssistantMessage(...)` 工厂方法已被删除。
+
+===== 迁移
+
+[source,java]
+----
+// Before
+String reasoning = ((DeepSeekAssistantMessage) response.getResult().getOutput()).getReasoningContent();
+Message prefix = DeepSeekAssistantMessage.builder().content("```python\n").prefix(true).build();
+
+// After
+List<ReasoningPart> reasoning = response.getResult().getOutput().getReasoning();
+Message prefix = AssistantMessage.builder()
+	.content("```python\n")
+	.properties(Map.of(DeepSeekChatModel.PREFIX_METADATA_KEY, true))
+	.build();
+----
+
+添加前缀消息的推理内容为`ReasoningPart`，例如`AssistantMessage.builder().part(ReasoningPart.of(...))`。
+
+==== 更改：`DeepSeekChatModel` 通过 `DeepSeekApi.chatCompletionStreamRaw` 进行流传输
+
+`DeepSeekChatModel` 通过新的 `DeepSeekApi.chatCompletionStreamRaw` 进行流式传输，后者在服务器发送块时返回块，以便它可以流式传输工具调用参数增量。
+`DeepSeekApi.chatCompletionStream` 仍然合并工具调用的块，并且不再被 `DeepSeekChatModel` 使用。
+
+===== 影响
+
+`DeepSeekChatModel` 不再调用覆盖 `chatCompletionStream` 的 `DeepSeekApi` 子类。
+仅存根 `chatCompletionStream` 的测试模拟从 `chatCompletionStreamRaw` 返回 `null`，然后流式输出失败并返回 `NullPointerException`。
+
+===== 迁移
+
+覆盖或存根 `chatCompletionStreamRaw` 而不是 `chatCompletionStream`。
+
+=== OpenAI 服务连接
+
+==== 新：`OpenAiConnectionDetails`
+
+OpenAI 自动配置现在通过 Spring Boot `ConnectionDetails` bean `OpenAiConnectionDetails` 解析基本 URL 和 API 密钥。
+默认情况下，bean 由 `spring.ai.openai.base-url` 和 `spring.ai.openai.api-key` 属性支持，因此现有配置仍然有效。
+声明您自己的 `OpenAiConnectionDetails` bean 会取代这两个属性，而模型级覆盖（例如 `spring.ai.openai.chat.base-url` 和 `spring.ai.openai.chat.api-key`）仍然优先。
+这是用于将 OpenAI 模型指向容器中运行的 OpenAI 兼容服务器的钩子，例如通过 Testcontainers 或 Docker Compose。
+请参阅 xref:integrations/models/openai/chat.adoc#_connection_details[连接详细信息]。
+
+=== Bedrock Converse
+
+==== 更改：响应是单代有序 `MessagePart`
+
+`BedrockProxyChatModel` 将响应的每个内容块按块顺序映射到一个 `MessagePart`：文本变为 `TextPart`，工具使用 `ToolCallPart`，签名或编辑推理为 `ReasoningPart`，其有效负载携带签名或 Base64 编码的编辑内容。
+辅助消息按部分顺序重播到 Bedrock，并且 `UserMessage` 的各部分按其顺序发送，因此文本和媒体可以交织。
+流式响应现在带有之前放弃的推理，因此具有扩展思维的流式输出工具循环也会重播其推理。
+请参阅 xref:integrations/models/bedrock/converse.adoc#_reasoning[推理]。
+
+===== 影响
+
+* 非流式输出响应具有单个 `Generation`。
+具有多个文本块或文本和工具使用的响应，用于为每个文本块生成一代加上工具调用的一代；从 `getResult().getOutput().getText()` 读取连接的文本，并从 `getResult().getOutput().getToolCalls()` 调用工具。
+* 包专用的 `BedrockAssistantMessage` 和 `BedrockReasoningContent` 已被删除。
+阅读 `getResult().getOutput().getReasoning()` 的推理。
+* 无签名返回的推理，例如 OpenAI gpt-oss 模型，仅当其 `ReasoningPart` 携带设置为 `bedrock` 的 `provider` 属性（`MessagePart.PROVIDER_ATTRIBUTE`）时才会重放，因此在没有部分属性的情况下存储或重建会话历史记录时会丢失；不会重放由其他提供者生成的未签名推理。
+* 流式文本增量现在在索引部分 `TextPart` 中携带其文本；每个块上的 `getText()` 返回与之前相同的增量。
+* 流现在会发出额外的块用于推理增量、推理签名和编辑推理。
+它们有一个空的 `getText()` 并且不携带任何工具调用，因此计算块或将每个块视为答案文本的代码会看到它们。
+
+==== `BedrockChatOptions.requestParameters`加宽至`Map<String, Object>`
+
+`BedrockChatOptions.requestParameters`（及其Spring Boot属性镜`BedrockConverseProxyChatProperties.requestParameters`）已从`Map<String, String>`扩大到`Map<String, Object>`。
+这允许嵌套映射和列表作为值，这是结构化提供商特定字段所必需的，例如通过 Bedrock Converse 的 `additionalModelRequestFields` 传递的 Anthropic 的 `output_config`。
+
+===== 影响
+
+对于持有分配给此 API 或从中读取的显式类型 `Map<String, String>` 变量的调用者来说，这是一个源代码级别的重大更改。
+已使用 `Map<String, Object>`（或 `var`）的内联映射文字和调用者不受影响。
+
+===== 迁移
+
+将任何显式键入的 `Map<String, String>` 变量更改为 `Map<String, Object>`：
+
+[source,java]
+----
+// Before
+Map<String, String> params = Map.of("anthropic_version", "bedrock-2023-05-31");
+BedrockChatOptions options = BedrockChatOptions.builder()
+    .requestParameters(params)
+    .build();
+
+// After
+Map<String, Object> params = Map.of("anthropic_version", "bedrock-2023-05-31");
+BedrockChatOptions options = BedrockChatOptions.builder()
+    .requestParameters(params)
+    .build();
+----
+
+现在支持嵌套值：
+
+[source,java]
+----
+BedrockChatOptions options = BedrockChatOptions.builder()
+    .requestParameters(Map.of("output_config", Map.of("effort", "low")))
+    .build();
+----
+
+[source,yaml]
+----
+spring:
+  ai:
+    bedrock:
+      converse:
+        chat:
+          request-parameters:
+            output_config:
+              effort: low
+            anthropic_version: bedrock-2023-05-31
+----
+
+NOTE: 映射键按字面意思绑定 - 使用确切的提供者字段名称（例如 `output_config`，而不是 `output-config`）。
+
+=== Mistral AI
+
+==== 更改：`MistralAiChatModel` 从消息部分构建其消息
+
+`MistralAiChatModel` 将响应的每个内容块按块顺序映射到一个 `MessagePart`：思维变为 `ReasoningPart`，文本变为 `TextPart`，引文参考或图像块变为 `UnknownPart`；工具调用如下：`ToolCallPart`。
+携带 Mistral 推理或其他 Mistral 块的辅助消息将按部分顺序重播为内容块，因此推理模型会恢复其思考，正如 Mistral 所建议的那样。
+`UserMessage` 的媒体部分按顺序发送，因此文本和图像可以交错。
+参见xref:integrations/models/mistral-ai/chat.adoc#_reasoning_content[推理内容]。
+
+===== 影响
+
+* `getText()` 连接响应的文本块，不使用分隔符；它用于将它们与平台行分隔符连接起来，平台行分隔符将引文周围的文本分开。
+* 流式传输块现在始终在其 `ChatResponseMetadata` 中携带响应 ID 和模型；没有使用的块报告空使用。
+* 仅当其 `ReasoningPart` 携带设置为 `mistral_ai` 的 `provider` 属性（`MessagePart.PROVIDER_ATTRIBUTE`）时才会重播推理，因此在没有部分属性的情况下存储或重建会话历史记录时会丢失。
+* 没有推理部分的辅助消息，例如由早期版本构建的辅助消息，会将 `thinking_content` 元数据键下的思维作为思维块重播；早期版本从未让人们回想起这一点。
+* 带有媒体的 `UserMessage` 在没有文本时不再发送空文本块。
+* `MistralAiApi.ChatCompletionMessage.ThinkChunk` 获得一个 `signature` 分量；使用记录模式解构它的代码必须添加该组件。
+
+===== 已弃用
+
+* `MistralAiChatModel.THINKING_CONTENT_METADATA`：阅读`getResult().getOutput().getReasoning()`的推理。
+元数据条目仍然被写入，并且仅在重放时从没有推理部分的辅助消息中读取。
+
+=== Ollama
+
+==== 更改：`OllamaChatModel` 从消息部分构建其消息
+
+`OllamaChatModel` 将响应消息映射到有序的消息部分：思想变为 `ReasoningPart`，内容变为 `TextPart`，每个工具按此顺序调用 `ToolCallPart`。
+带有推理部分的辅助消息连同其思考一起发送回 Ollama，因此思考模型可以看到其早期的推理，例如在工具调用循环的各轮中。
+早期版本并没有发回这种想法。
+请参阅 xref:integrations/models/ollama/chat.adoc#_thinking_mode_reasoning[ 思维模式（推理）]。
+
+===== 影响
+
+* 阅读 `getResult().getOutput().getReasoning()` 的想法。
+* 空的思维或内容不会产生任何部分，因此工具调用的响应前面没有空的文本部分。
+没有任何部分的消息（例如流的最后一个块）仍然具有空文本。
+* 在流中，思维增量和内容增量是具有流索引的部分部分，`MessageAggregator` 将它们连接成完整的部分。
+Ollama 流式传输的工具调用是完整的部分。
+* Ollama 具有单一的思维领域，因此将多个推理部分以换行符连接起来发送回来。
+带有有效负载的推理部分，例如其他提供者签名或加密的推理，不会发送到 Ollama。
+
+===== 已弃用
+
+* 消息元数据和生成元数据的 `thinking` 条目：读取 `getResult().getOutput().getReasoning()` 的推理。
+该条目仍然被写入，并且仅在重播时从没有推理部分的辅助消息中读取，例如由早期版本存储的消息。
+
+=== 向量存储
+
+==== 更改：矢量大小来自商店，而不是来自嵌入模型
+
+支持 `upsert` 并使用查询嵌入进行搜索的向量存储在发送之前会根据索引的宽度检查每个向量。
+它们从配置的 `dimensions` 或现有索引、表或集合中获取该宽度。
+他们仅在自己创建索引时询问嵌入模型。
+`QdrantVectorStore` 和 `RedisVectorStore` 获得 `dimensions` 构建器选项以及 `spring.ai.vectorstore.qdrant.dimensions` 和 `spring.ai.vectorstore.redis.dimensions` 属性。
+请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+===== 影响
+
+* 使用 `upsert` 写入现有索引或配置 `dimensions` 的应用程序不会调用嵌入模型来查找宽度。
+* `PgVectorStore` 在启动时询问嵌入模型之前会查找现有表，并且不检查声明为普通 `vector` 的列。
+* 当 `ElasticsearchVectorStore` 无法读取索引的映射时，它会使用配置的 `dimensions`。
+* 当无法读取宽度时，它会保持未知状态并在下次调用时再次读取，并且数据库会拒绝大小错误的向量。
+相反，`RedisVectorStore` 拒绝写入，因为 Redis 存储了一个错误大小的向量，没有错误，并且永远找不到它。
+* 当宽度未知时，观察会忽略尺寸标签。
+
+==== 已更改：空的 `upsert` 不执行任何操作
+
+`upsert` 是 2.1 中的新增内容。
+在 2.1.0-M1 中，一个带有空列表的 `upsert` 到达了商店。
+与内置存储一样，扩展 `AbstractObservationVectorStore` 的存储现在立即返回空列表，无需调用数据库也无需观察。
+这也适用于不支持 `upsert` 的存储：它仅针对非空列表抛出 `UnsupportedOperationException`。
+
+=== ETL管道
+
+==== 新功能：`TokenTextSplitter` 中的选择加入块重叠
+
+`TokenTextSplitter.builder().withChunkOverlap(int)` 使每个块从其前面的块的最后一个 Token 开始，因此块边界附近的文本至少在一个块中显示为完整的。
+请参阅 xref:rag/etl/transformers.adoc#_chunk_overlap[Chunk 重叠 ]。
+
+===== 影响
+
+* 默认情况下，重叠是 `0`，因此没有重叠的分割器会生成与以前相同的块。
+* 重叠必须为零或更多且小于块大小。
+* 重写 `doSplit(String, int)` 的子类会替换整个算法，因此重叠不适用于它，除非它调用新的 `doSplit(String, int, int)`。
+
+=== PgVector 商店
+
+==== `distance` 是 `PgVectorStore` 中保留的元数据密钥
+
+`PgVectorStore` 将计算出的相似距离写入每个返回文档的 `distance` 下的元数据（通过 `DocumentMetadata.DISTANCE`）。
+以前，如果存储的文档在其自己的元数据中已包含 `distance` 键，则它会被计算值悄悄覆盖。
+此问题已得到修复：现在会保留存储的值，并在检测到碰撞时记录警告。
+
+===== 影响
+
+如果您的文档为特定于域的数据（例如地理距离）存储名为 `distance` 的字段，则该值现在可以通过相似性搜索。
+为每个受影响的文档发出 `WARN` 级别的日志条目：
+
+----
+Skipping computed similarity distance for document <id> because its metadata already contains a 'distance' key
+----
+
+无论是否写入元数据密钥，仍然可以通过 `Document.getScore()` 获得计算出的相似度分数。
+
+===== 迁移
+
+如果您依赖于从 `document.getMetadata().get("distance")` 读取计算出的相似性距离，请切换到 `document.getScore()`，它始终会填充并返回 `1.0 - distance`（越高意味着越相似）。
+如果您的文档将 `distance` 用于特定于域的数据，请考虑重命名该字段以避免冲突和警告。
+
+
+=== ChatClient
+
+==== 新：完成原因类别
+
+`ChatGenerationMetadata.getFinishReasonCategory()` 将提供者的完成原因映射到 `FinishReasonCategory`（`COMPLETED`、`TRUNCATED`、`TOOL_CALL`、`FILTERED`、`OTHER`、`UNSPECIFIED`），并且 `ChatResponse.hasFinishReasonCategory(...)` 检查响应的所有代。
+`getFinishReason()` 仍返回提供者使用的名称。
+聊天模型和Spring AI分别分类了自己的完成原因。
+定制的 `ChatModel` 可以与 `ChatGenerationMetadata.builder().finishReasonCategory(...)` 执行相同的操作。
+如果没有它，该类别源自原始加工原因。
+请参阅 xref:chatclient/responses.adoc#finish-reason-categories[完成原因类别]。
+
+==== 更改：`entity(...)` 为无法转换的过滤响应抛出 `ContentFilteredException`
+
+当 `entity(...)` 转换的生成在 `FILTERED` 类别中完成时，例如 `content_filter`、`refusal`、`guardrail_intervened` 或 `SAFETY`，并且其文本为空或无法转换，`entity(...)` 会抛出 `ContentFilteredException`。
+在相同的情况下，`responseEntity(...)` 返回带有 `null` 实体的响应。
+
+===== 影响
+
+* 像以前一样返回经过过滤的转换响应。
+* 之前，`entity(...)` 由于转换器的解析错误而失败，或者在响应没有文本时返回 `null`。
+捕获解析错误或处理 `null` 的代码（针对已过滤的响应）现在获取 `ContentFilteredException`。
+解析错误是其原因。
+* 之前，`responseEntity(...)` 因解析错误而失败。
+它现在返回一个 `null` 实体。
+* `content()`、`chatResponse()` 和流式输出不变。
+
+===== 迁移
+
+在应处理过滤响应的位置捕获 `ContentFilteredException`。
+它包含完成原因、提供者返回的文本以及响应。
+
+==== 更改：`StructuredOutputValidationAdvisor` 不重复过滤的响应
+
+当响应未通过验证并在 `FILTERED` 类别中完成时，Advisor 将返回该响应，而无需再次询问模型。
+之前，它重复请求并出现验证错误最多 `maxRepeatAttempts` 次，并且每次尝试都以相同的方式停止。
+
+
+=== 聊天记忆
+
+==== 已弃用：`ChatMemory`，支持会话记忆
+
+`ChatMemory` API（`ChatMemory`、`MessageWindowChatMemory`、`ChatMemoryRepository`、`InMemoryChatMemoryRepository`）、`MessageChatMemoryAdvisor`、JDBC、Cassandra、Neo4j、MongoDB 和 Redis 聊天记忆存储库及其自动配置已在 3.0.0 中弃用并删除。
+xref:memory/session/index.adoc[会话记忆]替换它们； xref:upgrading/session-memory.adoc[迁移到会话记忆] 将一个映射到另一个。
+Cassandra、Neo4j、MongoDB 和 Redis 的会话存储以及 HSQLDB、Oracle、SQL Server 和 SQLite 的会话方言计划在 3.0.0 之前发布，届时将删除已弃用的模块。
+
+===== 影响
+
+运行时没有任何变化：已弃用的类型在 3.0.0 之前一直有效。
+
+* 会话密钥移动到 `MemoryAdvisor.CONVERSATION_ID`，其值与 `ChatMemory.CONVERSATION_ID` 相同，因此请求同时到达聊天记忆和会话 Advisor。
+* `getConversationId(context)` 从 `BaseChatMemoryAdvisor` 移动到 `MemoryAdvisor`； `BaseChatMemoryAdvisor`继承了它，所以它的实现不需要改变。
+* `VectorStoreChatMemoryAdvisor` 并未被弃用。
+
+=== Advisor
+
+==== 更改：标记了护栏拒绝
+
+`SafeGuardAdvisor` 的故障响应现在标记为拒绝护栏，并带有 `GuardrailRefusal.FINISH_REASON` 完成原因 (`guardrailRefusal`)。
+`GuardrailRefusal.isRefusal(chatResponse)` 从模型的答案中讲述了这样的答复，而 `GuardrailRefusal.generation(text)` 在您自己的护栏 Advisor 中构建了一个。
+请参阅 xref:advisors/index.adoc[Advisor]。
+
+===== 影响
+
+`content()`、`chatResponse()` 和 `stream()` 的故障响应文本和结果与之前相同。
+
+* `ChatClient.entity(...)`抛出一个`GuardrailRefusalException`，它携带拒绝，它之前将故障响应传递给输出转换器。
+它是`ContentFilteredException`。
+使用默认的 JSON 转换器表示转换失败，因此异常的类型发生变化。
+对于接受纯文本的转换器（例如 `ListOutputConverter`），调用返回转换后的失败响应，现在抛出异常。
+* `ChatClient.responseEntity(...)` 返回带有 `null` 实体的响应来代替转换。
+* `StructuredOutputValidationAdvisor` 按原样返回拒绝，而不验证它或再次询问模型。
+* `SemanticCacheAdvisor` 不缓存拒绝。
+* 失败响应之前没有结束原因。
+在流中，基于 `BaseAdvisor` 构建的 Advisor 在带有结束原因的响应上运行其 `after` 步骤，因此链中 `SafeGuardAdvisor` 前面的那些现在在拒绝时运行它，就像他们已经对呼叫所做的那样。
+
+===== 迁移
+
+在`entity(...)`周围捕获`GuardrailRefusalException`，其中`SafeGuardAdvisor`在链中，并用`getRefusal()`读取拒绝。
+使用`responseEntity(...)`无一例外地得到拒绝。
+
+=== 现代 MCP 服务器
+
+[[upgrading-modern-mcp-completions]]
+==== 更改：完成属于他们的提示词或模板
+
+在 Spring AI 2.1.0-RC2 中，现代 MCP 服务器 (`spring.ai.mcp.server.protocol=MODERN`) 从单独的 `List<SyncCompletionRegistration>` bean 和 `McpSyncCompletionRepository` 提供完成服务。
+两者都消失了：完成现在属于其提示词或资源模板。
+请参阅 xref:mcp/server/modern.adoc#_completions[完成]。
+
+===== 迁移
+
+* 将编程完成移动到其提示词或模板上的 `withCompletionHandler`。
+* `SyncResourceTemplateRegistration` 现在拥有 SDK 的 `McpSyncResourceTemplate`。
+它的 `of(...)` 工厂不变，但访问器是 `template()`，其 `definition()` 是 `resourceTemplate()` 返回的 `ResourceTemplate`，规范构造函数采用 SDK 模板。

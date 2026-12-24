@@ -1,0 +1,12 @@
+[[ollama]]
+= Ollama
+
+`spring-ai-ollama` 模块集成了 https://ollama.com[Ollama]，它在您自己的机器上运行模型并通过本地 HTTP API 为它们提供服务。
+将 `spring-ai-starter-model-ollama` 启动器添加到自动配置中。
+不需要 API 密钥。
+
+* xref:integrations/models/ollama/chat.adoc[聊天]
+* xref:integrations/models/ollama/embeddings.adoc[嵌入]
+* xref:integrations/models/ollama/decision.adoc[决定]
+
+要启动 Ollama 容器进行测试或在开发时，请参阅 xref:evaluation/testcontainers.adoc[Testcontainers] 和 xref:evaluation/docker-compose.adoc[Docker Compose Dev Services]。

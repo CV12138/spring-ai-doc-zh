@@ -1,0 +1,3 @@
+DecisionResponse response = DecisionModel.call("我的订单在哪里？我两周前订购的。",
+        Map.of("主题", ChoiceQuestion.of("消息内容是什么？",
+                “交货”、“产品”、“账户”、“其他”）））；

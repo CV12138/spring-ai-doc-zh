@@ -1,0 +1,699 @@
+[[mcp-modern-connections]]
+= MCP 2026-07-28（“现代”）连接
+
+Streamable-HTTP 或 STDIO 连接可以使用 link:https://modelcontextprotocol.io/specification/2026-07-28[2026-07-28 MCP 规范修订版 ]（“现代”协议），该协议是无状态的并且没有 `initialize` 握手。
+当 `protocol` 属性为 `MODERN` 时，连接是现代连接，而没有该属性的连接仍保留在旧协议上。
+传统连接和现代连接可以在同一应用程序中使用，并且自动配置的 `SyncMcpToolCallbackProvider` bean 返回两者的工具。
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            billing:
+              url: http://localhost:8081
+            tickets:
+              url: http://localhost:8080
+              protocol: MODERN
+----
+
+现代客户端是在不联系服务器的情况下创建的，因此 `spring.ai.mcp.client.initialized` 不适用，并且在启动时不会向现代服务器发送任何内容，除非连接设置 `listen=true`，请参阅 <<Change Notifications>>。
+现代 Streamable-HTTP 连接将 MCP Java SDK 的 JDK `HttpClient` 传输与两个客户端启动器一起使用。
+现代 STDIO 连接在应用程序启动时启动其服务器进程，请参阅 <<STDIO Connections>>。
+本节中命名的客户端和传输类型（例如 `McpClient`、`McpSyncClient`、`McpAsyncClient` 和 `McpHttpRequestCustomizer`）是 `io.modelcontextprotocol.modern.client` 包及其 `transport` 子包的类型，而不是同名的旧类。
+对于服务器端，请参阅 xref:mcp/server/modern.adoc[MCP 2026-07-28（“现代”）Servers]。
+
+NOTE: 现代连接需要 MCP Java SDK `2.2.0` 线路或更高版本。
+他们与这两种类型的客户合作。
+接下来的部分描述了默认的同步类型；对于 `spring.ai.mcp.client.type=ASYNC`，请参见 <<Asynchronous Client Type>>。
+
+== 现代连接属性
+
+下面的 `protocol`、`client-scope` 和 `listen` 属性与 `spring.ai.mcp.client.stdio.connections.[name]` 下的 STDIO 连接相同。
+
+[cols="3,4,2"]
+|===
+|属性|描述|默认值
+
+|`spring.ai.mcp.client.streamable-http.connections.[name].protocol`
+|连接使用的协议：`LEGACY` 或 `MODERN`。
+|`LEGACY`
+
+|`spring.ai.mcp.client.streamable-http.connections.[name].client-scope`
+|有多少客户端提供现代连接服务。
+每次解析工具时，`PER_REQUEST` 都会创建一个客户端，`ChatClient` 对每个请求都会执行一次。
+`SHARED` 在启动时为以单一身份调用服务器的应用程序创建一个客户端。
+`CUSTOM` 让应用程序的 `SyncModernMcpClientScope` bean（`AsyncModernMcpClientScope` 和 `type=ASYNC`）选择每个请求的客户端，例如每个用户一个。
+|`PER_REQUEST`
+
+|`spring.ai.mcp.client.streamable-http.connections.[name].listen`
+|侦听流是否对现代连接的服务器保持开放，以便一旦服务器报告其工具发生更改，就会删除保留的工具列表。
+参见 <<Change Notifications>>。
+|`false`
+
+|`spring.ai.mcp.client.request-timeout`
+|与服务器进行一次交换的超时时间，从发送请求到响应到达。
+旧客户端使用相同的属性。
+|`20s`
+
+|`spring.ai.mcp.client.modern.call-timeout`
+|整个调用的超时，包括每次交换和每次等待输入。
+|-
+
+|`spring.ai.mcp.client.modern.unreachable-cool-down`
+|无法访问的服务器在被再次请求提供工具之前会被搁置多长时间。
+在此期间，其工具将被忽略，而其他连接的工具仍然可用。
+当连接失败、请求超时、响应丢失或服务器以 `5xx`、`408` 或 `429` 状态应答时，服务器将被视为不可访问。
+任何其他失败（例如 `401`、`403` 或 `404` 状态）都会向调用者抛出，以便应用程序可以要求用户再次登录或修复配置。
+零在每次请求时都会询问服务器。
+这也是结束的监听流再次打开之前的最长暂停，但至少一秒，请参阅 <<Change Notifications>>。
+|`30s`
+|===
+
+现代连接的 `endpoint` 附加到其 `url` 上，并保留 `url` 中的路径：`http://host/api` 和 `/mcp` 给出 `http://host/api/mcp`。
+`url` 的查询保留在端点后面：`http://host/api?tenant=a` 给出 `http://host/api/mcp?tenant=a`。
+
+NOTE: 旧版 JDK `HttpClient` 传输会根据 `url` 解析端点，因此整个地址将用作 `url`，例如没有 `endpoint` 的 `https://host/mcp`。
+对于 `protocol=MODERN`，该连接会将其请求发送到 `https://host/mcp/mcp`，并在启动时记录警告。
+当您将此类连接更改为现代协议时，请将 `url` 设置为 `https://host`。
+
+== 客户范围和身份
+
+现代客户代表一个来电者。
+它的创建成本很低，因为它不保留会话，并且连接的所有客户端共享一种传输。
+连接的 `client-scope` 决定有多少个客户端为其提供服务：
+
+* `PER_REQUEST`（默认）每次解析连接工具时都会创建一个客户端。
+`ChatClient` 为每个请求解析一次，因此每个请求都有自己的客户端，并且该请求的工具回调通过它调用服务器。
+* `SHARED` 在应用程序启动时创建一个客户端并将其用于所有请求。
+当应用程序以单一身份（例如服务帐户）调用服务器时使用它。
+* `CUSTOM` 向每个请求的客户端请求应用程序的 `SyncModernMcpClientScope` bean（`AsyncModernMcpClientScope` 和 `type=ASYNC`）。
+使用它以您自己的方式保留客户端，例如每个用户一个，请参阅 <<Custom Client Scope>>。
+
+旧版客户端始终是共享的，请参阅xref:mcp/client/index.adoc#client-scope-and-session-boundaries[客户端范围和会话边界]。
+
+IMPORTANT: 使用 `ChatClient` 注册提供程序，而不是它返回的回调：`ChatClient.builder(chatModel).defaultToolCallbacks(toolCallbackProvider)`。
+从 `getToolCallbacks()` 获取的回调一次（例如，当创建 bean 时）将保持绑定到该一次调用的客户端。
+
+呼叫者的身份通过两个步骤到达服务器。
+`McpClientCustomizer<McpClient.SyncBuilder>` bean 设置客户端的 `transportContextProvider`，该客户端提供每个调用的 `McpTransportContext`。
+`McpHttpRequestCustomizer` bean 被添加到每个现代 Streamable-HTTP 连接的传输中，并将该上下文转换为 HTTP 标头：
+
+[source,java]
+----
+@Bean
+McpClientCustomizer<McpClient.SyncBuilder> callerCustomizer() {
+    return (connectionName, builder) -> {
+        // Runs when a client is built: with PER_REQUEST once for each request,
+        // on the thread that resolves the tools.
+        McpTransportContext caller = McpTransportContext.create(Map.of("user", CurrentUser.name()));
+        builder.transportContextProvider(() -> caller);
+    };
+}
+
+@Bean
+McpHttpRequestCustomizer accessTokenCustomizer(TokenService tokens) {
+    return McpHttpRequestCustomizer.fromSync((request, headers, context) ->
+            headers.set("Authorization", "Bearer " + tokens.accessToken((String) context.get("user"))));
+}
+----
+
+`CurrentUser` 和 `TokenService` 代表应用程序了解其调用者并获取 Token 的方式，例如 Spring Security 上下文。
+
+`McpHttpAuthorizationErrorHandler` bean（如果已定义）决定是否再次发送以 `401` 或 `403` 应答的请求。
+如果没有一个答案，这样的答案就会导致呼叫失败。
+当它是工具列表的答案时，它会失败 `getToolCallbacks()`，因此应用程序可以要求用户再次登录。
+
+[WARNING]
+====
+不要在应答不同的服务器的调用者之间共享客户端。
+共享客户端可以保留第一个调用者收到的工具列表，并将其返回给随后的每个调用者。
+
+使用 `client-scope=SHARED`，客户端定制器在启动时运行一次。
+因此，共享客户端的 `transportContextProvider` 必须在每次调用时读取调用者，并且无法像上面的示例那样捕获它。
+====
+
+[[mcp-modern-re-exposed-tools]]
+[WARNING]
+====
+不要使用 `spring.ai.mcp.server.expose-mcp-client-tools=true` 重新公开来自同一应用程序的 MCP 服务器的现代连接工具。
+服务器在启动时在任何请求之外进行一次工具回调。
+因此，这些工具不会为调用者列出，并且回调仍然绑定到该解决方案的客户端。
+
+然后，服务器的每个调用者都会看到下游服务器向任何调用者显示的工具，并且这些工具不会代表任何调用者被调用。
+当没有调用者时提供应用程序的凭据（例如服务帐户的凭据）的客户端定制器将该凭据借给服务器的每个调用者。
+
+要为您自己的服务器的调用者调用现代服务器的工具，请在您自己的工具方法中为每个请求的调用者解析它们，如上所述。
+====
+
+=== 流式输出回应
+
+使用 `ChatClient.stream()`，工具在调用 `stream()` 的线程上解析，模型的工具调用稍后在 Reactor 调度程序线程上运行。
+绑定到调用线程的值（例如安全上下文）在该线程上不可见。
+
+上面的定制器是安全的。
+它在构建客户端时在调用线程上读取调用者，并且工具回调将该客户端携带到执行该工具的线程。
+
+每次调用时读取线程绑定值的 `transportContextProvider` 在调度程序线程上看不到调用者。
+这适用于从线程获取调用者的每个 `SHARED` 连接。
+这样的应用程序必须将调用者带到工具执行线程本身。
+
+=== 自定义客户范围
+
+两个内置作用域都不为每个调用者保留 `private` 工具列表：`PER_REQUEST` 不保留任何内容，而 `SHARED` 为所有调用者提供一个客户端。
+与 `client-scope=CUSTOM` 的连接将客户端的选择留给 `SyncModernMcpClientScope` bean。
+bean 获取连接和构建新客户端的工厂，该新客户端的配置为该连接的每个客户端：超时、带注释的处理程序和客户端定制器。
+以下范围为每个用户保留一个客户端：
+
+[source,java]
+----
+@Bean
+SyncModernMcpClientScope perUserClientScope() {
+    Map<String, McpSyncClient> clients = new ConcurrentHashMap<>();
+    return (connection, clientFactory) -> clients.computeIfAbsent(
+            connection.name() + "/" + CurrentUser.name(), key -> clientFactory.get());
+}
+----
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            tickets:
+              url: http://localhost:8080
+              protocol: MODERN
+              client-scope: CUSTOM
+----
+
+用户的客户端为其 `ttlMs` 保留该用户的 `private` 列表，因此工具会为每个用户列出一次，而不是为每个请求列出一次。
+每次解析连接的工具时，都会在解析它们的线程上调用作用域，并且该请求的工具回调通过它返回的客户端调用服务器。
+如果连接设置了 `client-scope=CUSTOM` 并且未定义 `SyncModernMcpClientScope` bean（`AsyncModernMcpClientScope` 和 `type=ASYNC`），则启动失败。
+该范围必须返回工厂构建的客户端，可以是新的客户端，也可以是从先前调用中保留的客户端。
+
+编写范围时请记住以下几点：
+
+* *连接：* 一个作用域 bean 服务于与 `client-scope=CUSTOM` 的所有连接。
+保留每个连接的客户端，就像示例中的键一样。
+为另一个连接构建的客户端会将其请求发送到该连接的服务器，因此它会被拒绝并显示 `IllegalStateException`。
+* *客户数量：*范围决定了其保留的客户数量和持续时间。
+客户端不持有必须释放的资源，因此不再需要的客户端将被简单地删除。
+绑定随用户增长的注册表，例如使用删除空闲条目的缓存。
+* *凭证：*保留的客户端比其构建的请求寿命更长。
+客户端定制程序可以在构建客户端时捕获调用者是谁，如上面的 `callerCustomizer` 所做的那样，但不会捕获过期的凭证。
+每次调用时读取该调用者的当前 Token，如上面的 `accessTokenCustomizer` 所做的那样。
+* *更改了工具：*当侦听流删除连接列表时，该连接的每个客户端都会在下次列出工具时询问服务器。
+工具回调提供程序的 `invalidateCache()` 和 `McpToolsChangedEvent` 仅适用于旧版客户端，并且不会删除现代连接的列表。
+* *应用程序的工作：*不会为侦听流或列表更改方法之前的列表调用作用域。
+他们使用自己的客户端，在任何请求之外使用同一个工厂构建，因此当没有调用者时，永远不会询问客户端的范围。
+
+== 工具清单
+
+当请求解析其工具时，会列出现代连接的工具，并且会读取列表的所有页面。
+服务器通过与列表一起发送的 `ttlMs` 和 `cacheScope` 来决定是否可以保留列表以供以后的请求使用：
+
+[cols="2,3,3"]
+|===
+|从服务器列出 |`PER_REQUEST` 连接 |`SHARED` 连接
+
+|`ttlMs` 为零
+|针对每个请求再次列出。
+|针对每个请求再次列出。
+
+|`ttlMs` 为零以上，`public` 的 `cacheScope`
+|为 `ttlMs` 保留并用于所有请求。
+|为 `ttlMs` 保留并用于所有请求。
+
+|`ttlMs` 为零以上，`private` 的 `cacheScope`
+|针对每个请求再次列出，因为列表可能因调用者而异。
+|由 `ttlMs` 的共享客户端保存。
+|===
+
+与 `client-scope=CUSTOM` 的连接的行为类似于其客户端的范围：例如为用户保留的客户端会像共享客户端一样保留 `ttlMs` 的 `private` 列表，而为一个请求构建的客户端不会保留任何内容。
+
+保留的列表仅保存 `tools/list` 请求。
+工具调用始终通过发出请求的客户端发送到服务器。
+当保留列表的 `ttlMs` 过去时，服务器工具的更改变得可见，或者如果连接侦听其服务器的更改，则立即可见，请参阅 <<Change Notifications>>。
+
+TIP: 除非另有配置，否则 Spring AI 现代服务器会发送零的 `ttlMs` 和 `private` 的 `cacheScope`，因此默认情况下会为每个请求列出其工具。
+如果服务器为每个调用者提供相同的工具，请在服务器上设置 `spring.ai.mcp.server.modern.list-ttl` 和 `spring.ai.mcp.server.modern.list-cache-scope=PUBLIC`，请参阅 xref:mcp/server/modern.adoc#_configuration_properties[其配置属性]。
+
+NOTE: `PER_REQUEST` 连接无法保留 `private` 列表，即使服务器允许 `ttlMs` 大于零也是如此。
+对于此类连接，会记录一次 `INFO` 消息。
+如果应用程序以单一身份调用服务器，请为连接设置 `client-scope=SHARED`。
+要保留每个用户的列表，请设置 `client-scope=CUSTOM`，请参阅 <<Custom Client Scope>>。
+
+== 变更通知
+
+现代服务器在侦听流上报告其工具的更改，这是客户端保持打开状态的长期请求。
+设置 `listen=true` 的连接具有这样的流，并且一旦服务器报告其工具发生更改，该连接的保留工具列表就会被删除：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            tickets:
+              url: http://localhost:8080
+              protocol: MODERN
+              listen: true
+----
+
+该流在应用程序启动时打开，无需等待服务器。
+无法访问的服务器或不提供监听流的服务器不会导致启动失败。
+结束或无法打开的流在一秒后再次打开。
+如果该操作也失败，则每次进一步尝试的等待时间都是前一次尝试的两倍，直至 `spring.ai.mcp.client.modern.unreachable-cool-down` 时间。
+一旦流保持了该时间，暂停就会重新开始。
+因此，短暂的中断很快就会结束，并且离开的服务器或不提供侦听流的服务器被询问的次数不会比其工具列表询问的次数多。
+每当建立流或已建立的流结束时，保留的列表就会被删除，因为更改可能尚未报告。
+无法建立的流将保留保留的列表。
+列表的 `ttlMs` 是更改被忽视的最长时间，无论是否有流。
+
+没有 `listen=true` 的连接不会打开流，并且在启动时不会向其服务器发送任何内容。
+倾听只有在保留工具列表的连接上才有回报：一个具有公开列表，一个具有 `client-scope=SHARED`，或者一个具有保留其客户的 `CUSTOM` 范围。
+该属性适用于使用属性配置的现代连接。
+对于设置它的旧连接会记录一条警告，并且应用程序作为 `NamedModernClientMcpTransport` bean 提供的连接不会侦听。
+
+应用程序可以使用 `SyncModernMcpChangeListener` bean 来了解更改本身：
+
+[source,java]
+----
+@Bean
+SyncModernMcpChangeListener toolChangeLogger() {
+    return (connection, event) -> logger.info("The server of {} reported {}", connection.name(), event);
+}
+----
+
+它还可以定义 `SyncModernMcpChangeSubscriber` bean 本身，以选择具有侦听流的连接。
+
+IMPORTANT: 监听流属于应用程序，而不属于调用者。
+它是在任何请求之外由自己的客户端打开的，或者使用 `client-scope=SHARED`，由共享客户端打开的，因此 `transportContextProvider` 和 `McpHttpRequestCustomizer` bean 不会看到它的调用者。
+服务器必须接受带有应用程序凭据的流，或者不接受任何凭据。
+例如从安全上下文中读取调用者的客户端定制程序必须应对没有调用者的情况。
+
+xref:mcp/client/index.adoc#_mcp_client_annotations[MCP 客户端注释] 中描述的 `@McpToolListChanged`、`@McpPromptListChanged` 和 `@McpResourceListChanged` 方法被调用用于设置 `listen=true` 的现代连接。
+然后，如果某个方法想要了解提示词和资源列表的更改，则该流还会侦听它们。
+不会调用命名不带 `listen=true` 的现代连接的方法，并且在启动时会记录警告。
+这同样适用于返回 `Mono` 的方法，因为同步客户端类型仅调用同步方法。
+异步客户端类型改为调用反应式方法，请参阅 <<Reactive Change Notifications>>。
+
+[source,java]
+----
+@McpToolListChanged(clients = { "billing", "tickets" })
+public void toolsChanged(List<McpSchema.Tool> tools) {
+    logger.info("The server now has {} tools", tools.size());
+}
+----
+
+一种方法为两种协议的连接提供服务，并且它可以采用任一协议的模式类型中的列表。
+现代服务器报告的更改不包含列表，因此首先列出工具、提示词或资源。
+它们是为应用程序列出的，因为为其打开侦听流：在没有呼叫者的情况下询问对每个呼叫者进行不同答复的服务器。
+方法的架构类型不接受的工具、提示词或资源（例如没有旧类型名称的资源）将从列表中排除并记录。
+
+这些方法在两种情况下被调用：
+
+* *报告的更改：*服务器报告其工具、提示词或资源列表已更改。
+* *流再次建立：*流已结束，新流已建立。
+没有报告服务器在其间执行的操作，就像使用其他工具重新启动服务器时一样，因此使用当前列表调用这些方法。
+
+它们不会在连接的第一个流中被调用，并且在无法访问服务器时也不会被调用。
+在工具回调提供程序删除其保留的列表后调用一个方法，因此当它向提供程序请求新工具时，它会获取新工具。
+
+NOTE: 使用应用程序的 `SyncModernMcpChangeSubscriber` bean，为该订阅者的连接调用方法，并且订阅者决定流是否侦听提示词和资源：请参阅其 `connection(connection, promptsChanged, resourcesChanged)` 构建器方法。
+
+== 工具名称和过滤
+
+现代连接的工具被命名为 `<connection>_<tool>`，例如 `tickets_search` 代表 `tickets` 连接的 `search` 工具。
+工具名称中不允许的字符将被删除，连字符变为下划线。
+超过 64 个字符的名称将保持其开头（即连接名称），并以从连接名称和工具名称派生的八个字符结束，因此两个长名称保持不同。
+定义一个 `McpModernToolNamePrefixGenerator` bean 以不同的方式命名工具：
+
+[source,java]
+----
+@Bean
+McpModernToolNamePrefixGenerator modernToolNames() {
+    return McpModernToolNamePrefixGenerator.noPrefix();
+}
+----
+
+旧式工具和现代工具中两个最终具有相同名称的工具无法解决带有 `IllegalStateException` 的工具。
+
+`McpModernToolFilter` bean 决定公开哪些现代连接工具。
+它接收连接及其名称和工具：
+
+[source,java]
+----
+@Bean
+McpModernToolFilter modernToolFilter() {
+    return (connection, tool) -> !(connection.name().equals("tickets") && tool.name().startsWith("admin_"));
+}
+----
+
+xref:mcp/client/tools.adoc#_tool_filtering[Tool Filtering] 和 xref:mcp/client/tools.adoc#mcp-tool-name-prefix-generation[Tool Name Prefix Generation] 中描述的 `McpToolFilter` 和 `McpToolNamePrefixGenerator` bean 采用旧协议的类型，不适用于现代连接：
+
+* 定义 `McpToolFilter` bean 并具有现代连接的应用程序也必须定义 `McpModernToolFilter` bean，否则它将无法启动。
+`McpModernToolFilter.acceptAll()` 公开所有工具。
+* 没有 `McpModernToolNamePrefixGenerator` bean 的自定义 `McpToolNamePrefixGenerator` bean 会记录警告，而现代工具会保留其 `<connection>_<tool>` 名称。
+
+定义单个 `McpModernToolFilter` bean 和单个 `McpModernToolNamePrefixGenerator` bean。
+其中一种类型的多个 bean 启动失败，除非其中一个被标记为 `@Primary`，这样过滤器就不会在没有通知的情况下被删除。
+
+`ToolContextToMcpMetaConverter` bean 适用于这两种协议。
+对于现代工具调用，`progressToken` 条目和密钥以 `io.modelcontextprotocol/` 开头的条目被忽略，因为客户端自行设置它们。
+
+== 启发和进度处理程序
+
+xref:mcp/client/index.adoc#_mcp_client_annotations[MCP 客户端注释] 中描述的 `@McpElicitation` 和 `@McpProgress` 方法也服务于现代连接。
+方法为其 `clients` 属性命名的连接提供服务，无论它们使用哪种协议，因此一种方法可以响应传统服务器和现代服务器：
+
+[source,java]
+----
+@McpElicitation(clients = { "billing", "tickets" })
+public ElicitResult confirm(ElicitRequest request) {
+    boolean confirmed = askUser(request.message());
+    return new ElicitResult(confirmed ? Action.ACCEPT : Action.DECLINE, Map.of("confirmed", confirmed));
+}
+
+@McpProgress(clients = { "billing", "tickets" })
+public void progress(ProgressNotification notification) {
+    logger.info("{} of {}: {}", notification.progress(), notification.total(), notification.message());
+}
+----
+
+处理程序方法可以采用如上所述的遗留协议（`io.modelcontextprotocol.spec.McpSchema`）的模式类型，或者现代修订版（`io.modelcontextprotocol.modern.McpSchema`）的模式类型。
+请求或通知被转换为该方法采用的类型，并且该方法的答案被转换回来，有两个限制：
+
+* 采用旧类型的方法会应答现代连接的表单引出请求，但不会应答其 URL 引出请求，因为旧 `ElicitUrlRequest` 需要现代协议所没有的 `elicitationId`。
+要应答现代连接的 URL 请求，请采用现代 `ElicitUrlRequest` 或现代 `ElicitRequest`。
+* 旧版 `ElicitResult` 的 `_meta` 不会发送到现代服务器，其结果为空。
+
+连接可以具有一种用于表单请求的 `@McpElicitation` 方法和一种用于 URL 请求的方法，例如采用 `ElicitFormRequest` 的方法和采用现代 `ElicitUrlRequest` 的方法。
+采用通用 `ElicitRequest` 的方法代表两种请求，因此它必须是它所命名的连接的唯一引发方法。
+旧连接声明其方法采用的请求类型：表单获取，以及当其方法之一仅获取 URL 请求时的 URL 获取。
+
+现代客户端声明它具有处理程序的引发模式，并且仅当它具有进度处理程序时才向服务器询问进度。
+因此，对于没有由 `@McpElicitation` 方法或客户端定制程序设置的表单引发处理程序的连接，需要表单引发的服务器工具会被拒绝。
+
+在现代连接上，引发不是来自服务器的请求。
+服务器使用所需的输入应答工具调用，客户端调用处理程序，然后再次发送工具调用和答案。
+引发处理程序在调用该工具的线程上运行，进度处理程序在另一个线程上运行。
+
+处理程序方法可以将其所服务的工具调用的 `ToolContext` 作为附加参数。
+对于现代连接，为每个工具调用设置处理程序，因此该方法知道哪个调用，从而知道请求属于哪个用户：
+
+[source,java]
+----
+@McpElicitation(clients = "tickets")
+public ElicitResult confirm(ElicitFormRequest request, ToolContext toolContext) {
+    String user = (String) toolContext.getContext().get("user");
+    boolean confirmed = askUser(user, request.message());
+    return confirmed ? ElicitResult.accept(Map.of("confirmed", true)) : ElicitResult.decline();
+}
+----
+
+应用程序通过请求提供工具上下文，例如 `chatClient.prompt(...).toolContext(Map.of("user", userName))`。
+这也适用于流式输出响应，其中处理程序不在请求的线程上运行。
+当请求不属于 Spring AI 进行的工具调用时，`ToolContext` 为 `null`：对于传统连接，其引发请求和进度通知不与工具调用绑定，以及对于应用程序直接使用的现代客户端。
+
+IMPORTANT: `ToolContext` 的条目也会在工具调用的 `_meta` 中发送到服务器，除非 `ToolContextToMcpMetaConverter` bean 另有决定。
+如果工具上下文包含服务器不能看到的数据，请定义 `ToolContextToMcpMetaConverter.noOp()` bean，请参阅 xref:mcp/client/tools.adoc#_tool_context_to_mcp_meta_converter[Tool Context to MCP Meta Converter]。
+
+对于连接的工具调用，命名它的带注释的方法优先于 `McpClientCustomizer<McpClient.SyncBuilder>` bean 设置的处理程序。
+在定制器中为没有注释方法名称的连接设置 `formElicitation(...)`、`urlElicitation(...)` 或 `progress(...)`。
+
+`SyncModernMcpToolCallCustomizer` bean 使用该调用的 `ToolContext` 自定义现代连接的每个工具调用。
+在为调用设置带注释的处理程序之后，此类 Bean 将按其顺序应用，因此它们可以替换一个调用的处理程序或设置依赖于该调用的任何其他内容，例如超时：
+
+[source,java]
+----
+@Bean
+SyncModernMcpToolCallCustomizer reportTimeout() {
+    return (connection, toolSpec, toolContext) -> connection.name().equals("reports")
+            ? toolSpec.roundTimeout(Duration.ofMinutes(5)) : toolSpec;
+}
+----
+
+命名现代连接但无法为其提供服务的处理程序方法会在启动时报告并带有警告，例如仅采用旧版 `ElicitUrlRequest` 的 `@McpElicitation` 方法，或者不同步的处理程序方法。
+
+NOTE: 现代连接不会调用 `@McpSampling` 和 `@McpLogging` 方法，并且在启动时会为它们记录警告。
+现代客户端既不支持采样也不支持日志记录。
+对于 `@McpToolListChanged`、`@McpPromptListChanged` 和 `@McpResourceListChanged` 方法，请参阅 <<Change Notifications>>。
+
+== 异步客户端类型
+
+对于 `spring.ai.mcp.client.type=ASYNC`，现代连接使用 MCP Java SDK 的异步客户端，并且 `AsyncMcpToolCallbackProvider` bean 将其工具返回到旧客户端的工具旁边。
+连接属性相同：`protocol`、`client-scope`、`listen` 和全局 `spring.ai.mcp.client.modern` 属性。
+
+这些工具仍然通过 `ToolCallback` 合约进行解析和调用，该合约会一直阻塞，直到结果出现为止，请参阅 <<Blocking Calls>>。
+
+自定义连接的 Bean 具有异步对应项：
+
+[cols="2,2,3"]
+|===
+|同步型 |异步型 |用途
+
+|`McpClientCustomizer<McpClient.SyncBuilder>`
+|`McpClientCustomizer<McpClient.AsyncBuilder>`
+|定制每个客户。
+
+|`SyncModernMcpClientScope`
+|`AsyncModernMcpClientScope`
+|选择与 `client-scope=CUSTOM` 连接的请求的客户端。
+
+|`SyncModernMcpToolCallCustomizer`
+|`AsyncModernMcpToolCallCustomizer`
+|自定义每个工具调用。
+
+|客户端的`transportContextProvider`
+|`AsyncModernMcpTransportContextProvider`
+|向请求的调用者提供信息。
+
+|`SyncModernMcpChangeListener`
+|`AsyncModernMcpChangeListener`
+|听取服务器报告的更改。
+
+|`SyncModernMcpChangeSubscriber`
+|`AsyncModernMcpChangeSubscriber`
+|保持监听流打开。
+|===
+
+`McpModernToolFilter`、`McpModernToolNamePrefixGenerator` 和 `McpHttpRequestCustomizer` Bean 适用于这两种类型。
+
+=== 身份
+
+异步客户端不保留调用者。
+它从 Reactor 上下文中读取每个请求的调用者，并且解析工具是一个没有工具的阻塞调用。
+定义一个 `AsyncModernMcpTransportContextProvider` bean 来提供给调用者：
+
+[source,java]
+----
+@Bean
+AsyncModernMcpTransportContextProvider callerProvider() {
+    // Called when the tools are resolved, on the thread that resolves them.
+    return connection -> McpTransportContext.create(Map.of("user", CurrentUser.name()));
+}
+----
+
+每次解析连接工具时都会询问该 bean，`ChatClient` 对每个请求执行一次。
+它返回的上下文与工具列表一起使用，并且该请求的工具回调会保留它，因此稍后运行的工具或在另一个线程上运行的工具仍然会为该调用者调用。
+`McpHttpRequestCustomizer` bean 将上下文转换为 HTTP 标头，就像它们对同步类型所做的那样。
+
+bean 是调用者的唯一来源，因此列表和工具调用始终针对同一个调用者。
+如果没有 bean，或者当它返回 `McpTransportContext.EMPTY` 时，两者都会在没有调用者的情况下退出。
+
+NOTE: 聊天调用的 Reactor 上下文中的 `McpTransportContext` 未使用。
+它可能属于其他人，例如同一应用程序的 MCP 服务器正在服务的请求，并且不得传输到其他服务器。
+
+WARNING: 对于以不同方式应答调用者的服务器，请勿将该 bean 与 `client-scope=SHARED` 结合使用。
+共享客户端为其所有请求保留一个 `private` 工具列表，无论调用者是谁，并且在启动时会记录此组合的警告。
+使用 `PER_REQUEST` 或 `CUSTOM` 与 `AsyncModernMcpClientScope` 为每个调用者保留一个客户端。
+
+=== 反应式处理程序
+
+`@McpElicitation` 和 `@McpProgress` 方法也提供异步现代连接，如 <<Elicitation and Progress Handlers>> 中所述。
+对于异步客户端类型，它们是反应式方法：启发方法返回其结果的 `Mono`，进度方法返回 `Mono<Void>`。
+
+[source,java]
+----
+@McpElicitation(clients = "tickets")
+public Mono<StructuredElicitResult<Confirmation>> confirm(McpSchema.ElicitRequest request, ToolContext toolContext) {
+    return askTheUser(toolContext, request.message())
+        .map(confirmed -> new StructuredElicitResult<>(ElicitResult.Action.ACCEPT, new Confirmation(confirmed), null));
+}
+
+@McpProgress(clients = "tickets")
+public Mono<Void> progress(ProgressParams progress) {
+    return Mono.fromRunnable(() -> logger.info("{} {}", progress.progress(), progress.message()));
+}
+----
+
+该示例采用 `StructuredElicitResult` 使用的旧架构类型 (`io.modelcontextprotocol.spec.McpSchema`)，因此它仅响应表单请求。
+方法可以采用任一协议的模式类型，也可以选择它所服务的工具调用的 `ToolContext`，就像同步方法一样。
+一个连接有一种引出方法，异步类型；一种采用现代 `ElicitRequest` 应答表单和 URL 请求的方法。
+命名异步现代连接但无法为其提供服务的方法（例如同步连接）会在启动时报告警告。
+
+=== 反应性变更通知
+
+设置 `listen=true` 的连接也会以异步类型保持监听流打开，如 <<Change Notifications>> 中所述。
+当服务器报告更改时，工具回调提供程序会删除保留的工具列表，并使用服务器的项目调用响应式 `@McpToolListChanged`、`@McpPromptListChanged` 和 `@McpResourceListChanged` 方法：
+
+[source,java]
+----
+@McpToolListChanged(clients = "tickets")
+public Mono<Void> toolsChanged(List<McpSchema.Tool> tools) {
+    return Mono.fromRunnable(() -> logger.info("The tickets server now has {} tools", tools.size()));
+}
+----
+
+列表更改方法返回 `Mono<Void>`，并且可以采用任一协议的模式类型中的列表。
+
+应用程序可以使用 `AsyncModernMcpChangeListener` bean 来了解更改本身，其方法返回一个 `Mono`，该 `Mono` 在侦听器完成时完成：
+
+[source,java]
+----
+@Bean
+AsyncModernMcpChangeListener toolChangeLogger() {
+    return (connection, event) -> Mono.fromRunnable(() -> logger.info("{} reported {}", connection.name(), event));
+}
+----
+
+侦听器和方法被一个接一个地告知，并且连接的报告按照它们到达的顺序被告知：当所有侦听器完成前一个报告时，将告知下一个报告。
+侦听器不得阻塞。
+从未完成的 `Mono` 会保留其连接的后续报告，包括删除其保留的工具列表，因此发出可能会挂起超时的调用。
+
+监听流也属于这里的应用程序：不需要 `AsyncModernMcpTransportContextProvider` bean，并且列表更改方法的项目在没有调用者的情况下列出。
+不会调用命名异步现代连接的同步列表更改方法，并且会在启动时记录警告。
+
+== 阻止来电
+
+解析现代连接的工具会从服务器列出它们，并且 `ToolCallbackProvider` 合约使这两种客户端类型都成为阻塞调用。
+因此，它必须发生在可能阻塞的线程上。
+在非阻塞线程上，例如 WebFlux 应用程序的事件循环，它会失败并显示命名连接和线程的 `IllegalStateException`。
+
+`ChatClient` 在调用开始时解析工具，因此在可能阻塞的线程上启动它：
+
+[source,java]
+----
+Flux<String> answer = Flux.defer(() -> chatClient.prompt(question).stream().content())
+    .subscribeOn(Schedulers.boundedElastic());
+----
+
+对于具有 `cacheScope=PUBLIC` 的 `ttlMs`，提供者保留的列表不需要请求，也不需要阻塞调用。
+对于同步客户端类型，同样适用于超出请求的客户端保留的列表，其中 `client-scope=SHARED` 或 `CUSTOM` 范围保留其客户端。
+该工具称自己在 Spring AI 执行工具的线程上运行，这可能会阻塞。
+
+执行工具本身的应用程序必须在也可能阻塞的线程上执行此操作。
+对于异步客户端类型，在将任何内容发送到服务器之前，非阻塞线程上的工具调用会失败并显示 `IllegalStateException`。
+该失败不是工具错误，因此不会要求模型重试。
+
+== 连接超时
+
+建立连接的时间受传输的连接超时限制，而不是受 `spring.ai.mcp.client.request-timeout` 限制。
+MCP Java SDK 中默认为 10 秒。
+它没有财产。
+使用 `McpClientCustomizer<HttpClientMcpTransport.Builder>` bean 设置它，该 bean 接收连接的名称：
+
+[source,java]
+----
+@Bean
+McpClientCustomizer<HttpClientMcpTransport.Builder> connectTimeoutCustomizer() {
+    return (name, builder) -> builder.connectTimeout(Duration.ofSeconds(2));
+}
+----
+
+连接超时决定请求等待主机未应答的服务器的时间。
+解析工具的第一个请求将等待连接超时，然后服务器将保持 `unreachable-cool-down` 时间。
+较低的连接超时会缩短首次等待时间。
+
+NOTE: 在传输构建器上设置连接超时。
+通过 `customizeClient(...)` 或 `clientBuilder(...)` 在 JDK `HttpClient` 构建器上设置的连接超时将替换为传输值。
+
+[[mcp-modern-stdio-connections]]
+== STDIO 连接
+
+STDIO 连接在设置 `protocol=MODERN` 时采用现代协议，就像 Streamable-HTTP 连接一样：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        stdio:
+          connections:
+            files:
+              command: java
+              args:
+                - -jar
+                - files-mcp-server.jar
+              protocol: MODERN
+              client-scope: SHARED
+              listen: true
+----
+
+NOTE: 自 Spring AI `2.1.1` 起可使用现代 STDIO 连接。
+没有 `protocol` 属性的 STDIO 连接保留在旧协议上。
+
+`command`、`args` 和 `env` 属性是每个 STDIO 连接的属性，请参阅 xref:mcp/client/transports.adoc#_stdio_transport_properties[Stdio Transport Properties]，并且那里的 Windows 建议也适用。
+`servers-configuration` 文件的连接也可以是现代的：它的条目采用 `protocol`、`clientScope` 和 `listen` 键。
+在文件中，值以大写形式写入，如 `"protocol": "MODERN"`。
+现代 STDIO 连接不能具有现代 Streamable-HTTP 连接的名称：启动失败，因为该名称选择连接的设置并为其工具添加前缀。
+
+现代 STDIO 连接与 Streamable-HTTP 连接在以下方面有所不同：
+
+* *启动：*服务器进程在应用程序启动时启动，并在应用程序上下文关闭时结束。
+无法启动的服务器进程导致启动失败。
+* *客户端范围：*对于每个现代连接，默认值为 `PER_REQUEST`，因此每个聊天请求都​​会列出一次工具。
+本地服务器进程通常在应用程序的单一身份下工作，因此 `client-scope=SHARED` 适合它：一个客户端保留工具列表，而当服务器报告更改时，`listen=true` 会删除它。
+* *身份：*没有 HTTP 请求，因此 `McpHttpRequestCustomizer` bean 和 `McpHttpAuthorizationErrorHandler` bean 不适用。
+在连接的 `env` 中传递服务器所需的凭据。
+* *服务器进程结束：*它不会再次启动。
+要求服务器的下一个工具列表将其工具排除在外，因为无法访问服务器的工具，而其他连接的工具仍然可用。
+保留的工具列表（请参阅 <<Tool Listings>>）提供工具，直到其 `ttlMs` 通过或被丢弃，并且对其中之一的调用失败。
+对于 `listen=true`，一旦进程结束，保留的列表就会被删除，因为监听流随之结束。
+
+`McpClientCustomizer<StdioMcpClientTransport.Builder>` bean 在服务器进程启动之前定制连接的传输。
+以下示例将服务器进程写入其标准错误的内容（默认情况下 SDK 在 `INFO` 级别记录）发送到应用程序的记录器：
+
+[source,java]
+----
+@Bean
+McpClientCustomizer<StdioMcpClientTransport.Builder> serverErrorOutput() {
+    return (connectionName, builder) -> builder
+        .stderrConsumer(line -> logger.debug("[{}] {}", connectionName, line))
+        .shutdownTimeout(Duration.ofSeconds(2));
+}
+----
+
+== 其他交通
+
+要通过您自己的传输到达现代服务器，请定义一个 `List<NamedModernClientMcpTransport>` bean。
+列表中的每个传输都成为现代连接，并且相同的 `SyncMcpToolCallbackProvider` bean（`AsyncMcpToolCallbackProvider` 和 `type=ASYNC`）返回其工具。
+连接对于每个请求都有一个客户端，除非使用属性配置的连接具有相同的名称：然后传输采用该连接的 `client-scope`。
+
+以下示例通过一对流连接到现代服务器，其中 MCP Java SDK 的 `StdioMcpClientTransport`：
+
+[source,java]
+----
+@Bean
+StdioMcpClientTransport pipedTransport(InputStream fromServer, OutputStream toServer) {
+    return StdioMcpClientTransport.builder(fromServer, toServer).start();
+}
+
+@Bean
+List<NamedModernClientMcpTransport> pipedTransports(StdioMcpClientTransport pipedTransport) {
+    return List.of(new NamedModernClientMcpTransport("piped", pipedTransport));
+}
+----
+
+客户端不拥有其传输，因此传输是它自己的一个 bean。
+当应用程序上下文关闭时，Spring 会关闭它。

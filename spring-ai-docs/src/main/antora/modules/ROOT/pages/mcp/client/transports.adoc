@@ -1,0 +1,343 @@
+= MCP 客户端传输
+
+== 交通支持
+
+自动配置支持多种传输类型：
+
+* 标准 I/O (STDIO)（由 `spring-ai-starter-mcp-client` 和 `spring-ai-starter-mcp-client-webflux` 激活）
+* (HttpClient) Streamable-HTTP 和 SSE（由 `spring-ai-starter-mcp-client` 激活）
+* (WebFlux) Streamable-HTTP 和 SSE（由 `spring-ai-starter-mcp-client-webflux` 激活）
+
+使用 STDIO，客户端将服务器作为子进程启动，并通过标准输入和输出与其交换消息。
+SSE 传输已弃用，请参阅 <<_sse_transport_properties>>。
+
+== STDIO 传输属性
+
+标准 I/O 传输的属性以 `spring.ai.mcp.client.stdio` 为前缀：
+
+[cols="3,4,3"]
+|===
+|属性|描述|默认值
+
+|`servers-configuration`
+|包含 JSON 格式的 MCP 服务器配置的资源
+|-
+
+|`connections`
+|命名 STDIO 连接配置的映射
+|-
+
+|`connections.[name].command`
+|对 MCP 服务器执行的命令
+|-
+
+|`connections.[name].args`
+|命令参数列表
+|-
+
+|`connections.[name].env`
+|服务器进程的环境变量映射
+|-
+
+|`connections.[name].protocol`
+|连接使用的协议：`LEGACY` 或 `MODERN`。
+有关现代协议以及现代连接的 `client-scope` 和 `listen` 属性，请参阅 xref:mcp/client/modern.adoc#mcp-modern-stdio-connections[STDIO Connections]。
+|`LEGACY`
+|===
+
+配置示例：
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        stdio:
+          connections:
+            server1:
+              command: /path/to/server
+              args:
+                - --port=8080
+                - --mode=production
+              env:
+                API_KEY: your-api-key
+                DEBUG: "true"
+----
+
+或者，您可以使用 link:https://modelcontextprotocol.io/quickstart/user[Claude 桌面格式 ] 使用外部 JSON 文件配置 STDIO 连接：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        stdio:
+          servers-configuration: classpath:mcp-servers.json
+----
+
+Claude 桌面格式如下所示：
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/Users/username/Desktop",
+        "/Users/username/Downloads"
+      ]
+    }
+  }
+}
+----
+
+== Windows STDIO 配置
+
+IMPORTANT: 在 Windows 上，`npx`、`npm` 和 `node` 等命令被实现为**批处理文件** (`.cmd`)，而不是本机可执行文件。
+Java 的 `ProcessBuilder` 无法直接执行批处理文件，需要 `cmd.exe /c` 包装器。
+
+=== 为什么 Windows 需要特殊处理
+
+当 Java 的 `ProcessBuilder`（由 `StdioClientTransport` 内部使用）尝试在 Windows 上生成进程时，它只能执行：
+
+* 本机可执行文件（`.exe` 文件）
+* `cmd.exe` 可用的系统命令
+
+Windows 批处理文件（例如 `npx.cmd`、`npm.cmd` 甚至 `python.cmd`（来自 Microsoft Store））需要 `cmd.exe` shell 来执行它们。
+
+=== 解决方案：cmd.exe 包装器
+
+用 `cmd.exe /c` 包装批处理文件命令：
+
+**Windows 配置：**
+[source,json]
+----
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "C:\\Users\\username\\Desktop"
+      ]
+    }
+  }
+}
+----
+
+**Linux/macOS 配置：**
+[source,json]
+----
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/Users/username/Desktop"
+      ]
+    }
+  }
+}
+----
+
+=== 跨平台编程配置
+
+对于需要在没有单独配置文件的情况下跨平台工作的应用程序，请在 Spring Boot 应用程序中使用操作系统检测：
+
+[source,java]
+----
+@Bean(destroyMethod = "close")
+@ConditionalOnMissingBean(McpSyncClient.class)
+public McpSyncClient mcpClient() {
+    ServerParameters stdioParams;
+
+    if (isWindows()) {
+        // Windows: cmd.exe /c npx approach
+        var winArgs = new ArrayList<>(Arrays.asList(
+            "/c", "npx", "-y", "@modelcontextprotocol/server-filesystem", "target"));
+        stdioParams = ServerParameters.builder("cmd.exe")
+                .args(winArgs)
+                .build();
+    } else {
+        // Linux/Mac: direct npx approach
+        stdioParams = ServerParameters.builder("npx")
+                .args("-y", "@modelcontextprotocol/server-filesystem", "target")
+                .build();
+    }
+
+    McpSyncClient client = McpClient.sync(new StdioClientTransport(stdioParams, McpJsonDefaults.getMapper()))
+            .requestTimeout(Duration.ofSeconds(10))
+            .build();
+    client.initialize();
+    return client;
+}
+
+private static boolean isWindows() {
+    return System.getProperty("os.name").toLowerCase().contains("win");
+}
+----
+
+NOTE: 将编程配置与 `@Bean` 结合使用时，请添加 `@ConditionalOnMissingBean(McpSyncClient.class)` 以避免与 JSON 文件中的自动配置发生冲突。
+
+=== 路径注意事项
+
+**相对路径**（为了可移植性推荐）：
+[source,json]
+----
+{
+  "command": "cmd.exe",
+  "args": ["/c", "npx", "-y", "@modelcontextprotocol/server-filesystem", "target"]
+}
+----
+
+MCP 服务器根据应用程序的工作目录解析相对路径。
+
+**绝对路径**（Windows 需要反斜杠或转义正斜杠）：
+[source,json]
+----
+{
+  "command": "cmd.exe",
+  "args": ["/c", "npx", "-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\username\\project\\target"]
+}
+----
+
+=== 需要 cmd.exe 的常见 Windows 批处理文件
+
+* `npx.cmd`、`npm.cmd` - 节点包管理器
+* `python.cmd` - Python（Microsoft Store 安装）
+* `pip.cmd` - Python 包管理器
+* `mvn.cmd` - Maven 包装纸
+* `gradle.cmd` - Gradle 包装纸
+* 自定义 `.cmd` 或 `.bat` 脚本
+
+=== 参考实现
+
+请参阅 link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/filesystem[Spring AI 示例 - Filesystem]，了解完整的跨平台 MCP 客户端实现，该实现可自动检测操作系统并相应地配置客户端。
+
+== Streamable-HTTP 传输属性
+
+用于连接到 Streamable-HTTP 和无状态 Streamable-HTTP MCP 服务器。
+连接还可以使用 2026-07-28 协议修订版，请参阅 xref:mcp/client/modern.adoc[MCP 2026-07-28（“现代”）Connections]。
+
+Streamable-HTTP 传输的属性以 `spring.ai.mcp.client.streamable-http` 为前缀：
+
+[cols="3,4,3"]
+|===
+|物业|描述|默认值
+
+|`connections`
+|命名的 Streamable-HTTP 连接配置的映射
+|-
+
+|`connections.[name].url`
+|用于与 MCP 服务器进行 Streamable-HTTP 通信的基本 URL 端点
+|-
+
+|`connections.[name].endpoint`
+|用于连接的 Streamable-HTTP 端点（作为 url 后缀）
+|`/mcp`
+|===
+
+配置示例：
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            server1:
+              url: http://localhost:8080
+            server2:
+              url: http://otherserver:8081
+              endpoint: /custom-sse
+----
+
+== SSE 传输属性
+
+WARNING: 自 Spring AI 2.0.0 起，客户端 SSE 传输及其 `spring.ai.mcp.client.sse` 属性已被弃用，并将被删除。
+请改用 <<_streamable_http_transport_properties,Streamable-HTTP>> 连接。
+
+服务器发送事件 (ZZT1​​ZZ) 传输的属性以 `spring.ai.mcp.client.sse` 为前缀：
+
+[cols="3,4,3"]
+|===
+|物业|描述|默认值
+
+|`connections`
+|命名 SSE 连接配置的映射
+|-
+
+|`connections.[name].url`
+|用于 SSE 与 MCP 服务器通信的基本 URL 端点
+|-
+
+|`connections.[name].sse-endpoint`
+|用于连接的 SSE 端点（作为 url 后缀）
+|`/sse`
+|===
+
+配置示例：
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        sse:
+          connections:
+            # Simple configuration using default /sse endpoint
+            server1:
+              url: http://localhost:8080
+            # Custom SSE endpoint
+            server2:
+              url: http://otherserver:8081
+              sse-endpoint: /custom-sse
+            # Complex URL with path and token (like MCP Hub)
+            mcp-hub:
+              url: http://localhost:3000
+              sse-endpoint: /mcp-hub/sse/cf9ec4527e3c4a2cbb149a85ea45ab01
+            # SSE endpoint with query parameters
+            api-server:
+              url: https://api.example.com
+              sse-endpoint: /v1/mcp/events?token=abc123&format=json
+----
+
+=== URL 分割指南
+
+当您拥有完整的 SSE URL 时，将其拆分为基本 URL 和端点路径：
+
+[cols="2,2"]
+|===
+|完整 URL |配置
+
+|`\http://localhost:3000/mcp-hub/sse/token123`
+|`url: http://localhost:3000`+
+`sse-endpoint: /mcp-hub/sse/token123`
+
+|`\https://api.service.com/v2/events?key=secret`
+|`url: https://api.service.com`+
+`sse-endpoint: /v2/events?key=secret`
+
+|`\http://localhost:8080/sse`
+|`url: http://localhost:8080`+
+`sse-endpoint: /sse`（或默认省略）
+|===
+
+=== SSE 连接故障排除
+
+*404 未找到错误：*
+
+* 验证 URL 拆分：确保基本 `url` 仅包含方案、主机和端口
+* 检查 `sse-endpoint` 以 `/` 开头并包含完整路径和查询参数
+* 直接在浏览器或curl中测试完整的URL以确认它可以访问

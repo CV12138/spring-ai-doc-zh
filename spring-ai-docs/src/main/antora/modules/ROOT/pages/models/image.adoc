@@ -1,0 +1,186 @@
+[[ImageModel]]
+= 图像模型 API
+:page-aliases: api/imageclient.adoc
+
+
+`Spring Image Model API` 被设计为一个简单且便携的界面，用于与专门用于图像生成的各种 xref:concepts.adoc#_models[AI 模型 ] 进行交互，允许开发人员以最少的代码更改在不同的图像相关模型之间切换。
+这种设计符合 Spring 的模块化和可互换性理念，确保开发人员能够快速调整其应用程序以适应与图像处理相关的不同 AI 功能。
+
+此外，在用于输入封装的 `ImagePrompt` 和用于输出处理的 `ImageResponse` 等配套类的支持下，图像模型 API 统一了与专用于图像生成的 AI 模型的通信。
+它管理请求准备和响应解析的复杂性，为图像生成功能提供直接且简化的 API 交互。
+
+Spring 图像模型 API 构建在 Spring AI `Generic Model API` 之上，提供特定于图像的抽象和实现。
+
+== API概述
+
+本节提供 Spring 图像模型 API 接口和关联类的指南。
+
+== 图像模型
+
+这是 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageModel.java[ImageModel] 接口定义：
+
+[source,java]
+----
+@FunctionalInterface
+public interface ImageModel extends Model<ImagePrompt, ImageResponse> {
+
+	ImageResponse call(ImagePrompt request);
+
+}
+----
+
+=== 图像提示词
+
+https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImagePrompt.java[ImagePrompt] 是一个 `ModelRequest`，它封装了 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageMessage.java[ImageMes​​sage] 对象和可选模型请求选项的列表。
+以下清单显示了 `ImagePrompt` 类的截断版本，不包括构造函数和其他实用方法：
+
+[source,java]
+----
+public class ImagePrompt implements ModelRequest<List<ImageMessage>> {
+
+    private final List<ImageMessage> messages;
+
+	private ImageOptions imageModelOptions;
+
+    @Override
+	public List<ImageMessage> getInstructions() {...}
+
+	@Override
+	public ImageOptions getOptions() {...}
+
+    // constructors and utility methods omitted
+}
+----
+
+==== 图片留言
+
+`ImageMessage` 类封装了要使用的文本以及文本在影响生成的图像时应具有的权重。
+对于支持权重的模型，权重可以是正值，也可以是负值。
+
+[source,java]
+----
+public class ImageMessage implements MediaContent {
+
+	private final String text;
+
+	private @Nullable Float weight;
+
+	private final List<Media> media;
+
+	private final Map<String, Object> metadata;
+
+	public ImageMessage(String text) {...}
+
+	public ImageMessage(String text, @Nullable Float weight) {...}
+
+	public ImageMessage(String text, @Nullable Float weight, Collection<Media> media,
+			Map<String, Object> metadata) {...}
+
+	public String getText() {...}
+
+	public @Nullable Float getWeight() {...}
+
+	public List<Media> getMedia() {...}
+
+	public Map<String, Object> getMetadata() {...}
+}
+----
+
+`ImageMessage` 还可以携带媒体，例如供模型编辑或组合的参考图像。
+内置图像模型中，只有Google GenAI 图像模型将媒体发送到模型；其他人则忽略它。
+
+==== 图像选项
+
+表示可以传递给图像生成模型的选项。
+`ImageOptions` 接口扩展了 `ModelOptions` 接口，用于定义一些可传递给 AI 模型的可移植选项。
+
+`ImageOptions`接口定义如下：
+
+[source,java]
+----
+public interface ImageOptions extends ModelOptions {
+
+	@Nullable Integer getN();
+
+	@Nullable String getModel();
+
+	@Nullable Integer getWidth();
+
+	@Nullable Integer getHeight();
+
+	@Nullable String getResponseFormat(); // openai - url or base64 : stability ai byte[] or base64
+
+	@Nullable String getStyle();
+
+}
+----
+
+此外，每个模型特定的 ImageModel 实现都可以有自己的选项，可以传递给 AI 模型。
+例如，OpenAI 图像生成模型有自己的选项，如 `quality`、`style` 等。
+
+
+这是一项强大的功能，允许开发人员在启动应用程序时使用特定于模型的选项，然后在运行时使用 `ImagePrompt` 覆盖它们。
+
+
+=== 图像响应
+
+`ImageResponse`类的结构如下：
+
+[source,java]
+----
+public class ImageResponse implements ModelResponse<ImageGeneration> {
+
+	private final ImageResponseMetadata imageResponseMetadata;
+
+	private final List<ImageGeneration> imageGenerations;
+
+	@Override
+	public ImageGeneration getResult() {
+		// get the first result
+	}
+
+	@Override
+	public List<ImageGeneration> getResults() {...}
+
+	@Override
+	public ImageResponseMetadata getMetadata() {...}
+
+    // other methods omitted
+
+}
+----
+
+https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageResponse.java[ImageResponse] 类保存 AI 模型的输出，每个 `ImageGeneration` 实例包含由单个提示词产生的潜在多个输出之一。
+
+`ImageResponse` 类还带有一个 `ImageResponseMetadata` 对象，该对象保存有关 AI 模型响应的元数据。
+
+=== 图像生成
+
+最后，https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/image/ImageGeneration.java[ImageGeneration] 类从 `ModelResult` 扩展来表示输出响应以及与此结果相关的元数据：
+
+[source,java]
+----
+public class ImageGeneration implements ModelResult<Image> {
+
+	private ImageGenerationMetadata imageGenerationMetadata;
+
+	private Image image;
+
+    @Override
+	public Image getOutput() {...}
+
+	@Override
+	public ImageGenerationMetadata getMetadata() {...}
+
+    // other methods omitted
+
+}
+----
+
+== 可用的实现
+
+`ImageModel` 实现是为以下模型提供者提供的：
+
+* xref:integrations/models/openai/image.adoc[OpenAI 图像生成]
+* xref:integrations/models/stability-ai.adoc[稳定性AI图像生成]
+* xref:integrations/models/google-genai/image.adoc[Google GenAI 图像生成]

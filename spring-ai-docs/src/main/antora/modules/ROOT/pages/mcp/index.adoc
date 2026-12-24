@@ -1,0 +1,146 @@
+[[mcp-overview]]
+= 模型上下文协议（MCP） (ZZT1​​ZZ)
+:page-aliases: api/mcp/mcp-overview.adoc
+
+link:https://modelcontextprotocol.io[模型上下文协议] (MCP) 是一种开放协议，AI 应用程序通过该协议使用其他程序提供的工具、资源和提示词。
+MCP 服务器提供它们，AI 应用程序内的 MCP 客户端调用它们。
+
+Spring AI 支持两侧。
+您的应用程序可以像使用自己的工具一样使用 MCP 服务器的工具，并且可以提供自己的工具、资源和提示词作为 MCP 服务器。
+
+[[mcp-architecture]]
+image::mcp-architecture.svg[MCP clients and servers in a Spring AI application,900,opts=inline]
+
+您的应用程序是 MCP _host_。
+它连接到的每台服务器都有一个 MCP 客户端，而它的 `ChatClient` 使用所有这些客户端的工具。
+每个服务器都包装一个服务，并由该服务的提供商构建一次。
+因此，M 个应用程序和 N 个服务需要 M + N 集成，而不是 M × N：每个应用程序讲 MCP 一次，每个服务提供一次。
+
+TIP: MCP 新手？
+xref:tutorials/mcp.adoc[构建和使用 MCP 服务器] 教程逐步构建服务器和客户端。
+
+== Spring AI 添加了什么
+
+Spring AI 构建于 link:https://java.sdk.modelcontextprotocol.io/latest/overview/[MCP Java SDK] 之上，后者实现了该协议。
+除此之外，Spring AI 还提供：
+
+* Spring Boot 启动器从配置属性创建 MCP 客户端，并从您的 bean 创建 MCP 服务器。
+* 通往 Spring AI 工具的桥梁：MCP 服务器的工具成为 `ChatClient` 可以使用的 `ToolCallback` 实例，并且 `ToolCallback` bean 成为 MCP 服务器的工具。
+* xref:mcp/annotations/index.adoc[MCP注释]，例如服务器的`@McpTool`和`@McpResource`，客户端的`@McpElicitation`。
+* MCP 服务器的 Spring WebMVC 和 WebFlux 传输。
+
+社区项目 link:https://github.com/spring-ai-community/mcp-security[MCP Security] 向 Spring AI MCP 服务器和客户端添加了 OAuth 2.0 和 API 密钥安全性，请参阅 xref:mcp/security.adoc[MCP Security]。
+
+[[modern-or-legacy]]
+== 现代还是传统？
+
+MCP 有两代，Spring AI 均支持：
+
+* *现代*，规范的 link:https://modelcontextprotocol.io/specification/2026-07-28[2026-07-28 修订版 ]。
+没有握手，也没有会话，每个请求都是独立的。
+* *旧版*、2025 年 11 月 25 日修订版及更早版本。
+客户端和服务器通过 `initialize` 握手建立会话。
+
+旧版并不意味着已弃用：两代产品均受支持，并且一个应用程序可以同时使用这两代产品。
+两代人不能互相交谈，所以选择对方说话的一代。
+现代客户端无法调用旧服务器，旧客户端也无法调用现代服务器。
+
+[cols="1,2,2"]
+|===
+| |传统 |现代 (2026-07-28)
+
+|生命周期
+|一次 `initialize` 握手，然后是一次会话。
+|没有任何。每个请求都携带协议版本和客户端功能。
+
+|用户输入
+|服务器向客户端发送启发、采样和根请求。
+|服务器回答它需要输入，客户端再次发送带有答案的请求。 Spring AI 客户端支持启发，但不支持采样。
+
+|扩展服务器
+|会话存在于服务器进程中，无状态服务器除外。
+|任何服务器实例都可以响应任何请求。
+
+|每个连接的客户端数
+|一个客户端，由所有请求共享。
+|默认情况下每个请求一个客户端，可使用 `client-scope` 进行配置。
+
+|客户端配置
+|每个连接，除非设置了 `protocol: MODERN`。
+|Streamable HTTP 或 STDIO 与 `protocol: MODERN` 的连接。
+
+|服务器配置
+|`spring.ai.mcp.server.protocol` 设置为 `STREAMABLE`（推荐）、`STATELESS` 或 `SSE`（不建议使用）或 `spring.ai.mcp.server.stdio=true`。
+如果没有该属性，则选择已弃用的 `SSE`。
+|`spring.ai.mcp.server.protocol=MODERN`，适用于 WebMVC、WebFlux 和 STDIO。
+
+|指南
+|xref:mcp/client/transports.adoc[客户端传输]、xref:mcp/server/index.adoc[MCP服务器]
+|xref:mcp/client/modern.adoc[2026-07-28 连接]、xref:mcp/server/modern.adoc[2026-07-28 服务器]
+|===
+
+注释和 `ToolCallback` 桥接器在两代中的工作方式相同。
+一些注释和参数仅适用于一代，请参阅 xref:mcp/annotations/index.adoc#protocol-support[Protocol Support]。
+
+NOTE: 2026-07-28 修订版需要 MCP Java SDK `2.2.0` 行或更高版本，这是 Spring AI 默认使用的版本。
+
+[[_spring_ai_mcp_integration]]
+== 初学者
+
+=== 客户
+
+[cols="2,3"]
+|===
+|入门 |运输
+
+|`spring-ai-starter-mcp-client`
+|STDIO，以及通过 JDK `HttpClient` 可流式传输的 HTTP 和 SSE（已弃用）。
+
+|`spring-ai-starter-mcp-client-webflux`
+|STDIO，以及通过 WebFlux `WebClient` 可流式传输的 HTTP 和 SSE（已弃用）。
+|===
+
+现代连接将 JDK `HttpClient` 传输与两个启动器一起使用。
+请参阅 xref:mcp/client/index.adoc[MCP 客户端]。
+
+=== 服务器
+
+[cols="2,2,3"]
+|===
+|起动机 |运输 |选择
+
+|`spring-ai-starter-mcp-server`
+|STDIO
+|适用于现代服务器的 `spring.ai.mcp.server.stdio=true` 和 `spring.ai.mcp.server.protocol=MODERN`。
+
+|`spring-ai-starter-mcp-server-webmvc`
+|Spring WebMVC 上的 HTTP
+|`spring.ai.mcp.server.protocol`：`STREAMABLE`（推荐）、`STATELESS`、`MODERN` 或 `SSE`（已弃用）。
+
+|`spring-ai-starter-mcp-server-webflux`
+|Spring WebFlux 上的 HTTP
+|`spring.ai.mcp.server.protocol`：`STREAMABLE`（推荐）、`STATELESS`、`MODERN` 或 `SSE`（已弃用）。
+|===
+
+显式设置 `spring.ai.mcp.server.protocol`，例如 `STREAMABLE`。
+如果没有该属性，WebMVC 和 WebFlux 启动器将选择已弃用的 `SSE` 传输。
+请参阅 xref:mcp/server/index.adoc[MCP 服务器]。
+
+== MCP Java SDK
+
+初学者创建并配置 MCP Java SDK 的客户端和服务器。
+要在配置属性之外自定义它们，或者在没有 Spring Boot 的情况下使用它们，请参阅 SDK 文档：
+
+* link:https://java.sdk.modelcontextprotocol.io/latest/overview/[Overview]，描述了两代的架构。
+* link:https://java.sdk.modelcontextprotocol.io/latest/client-modern/[MCP 客户端 (2026-07-28)] 和 link:https://java.sdk.modelcontextprotocol.io/latest/server-modern/[MCP 服务器 (2026-07-28)]。
+* 传统一代的 link:https://java.sdk.modelcontextprotocol.io/latest/client/[MCP Client] 和 link:https://java.sdk.modelcontextprotocol.io/latest/server/[MCP Server]。
+
+== 在这个部分
+
+* xref:mcp/client/index.adoc[MCP Client] 将您的应用程序连接到 MCP 服务器。
+* xref:mcp/server/index.adoc[MCP Server] 公开您的工具、资源和提示词。
+* xref:mcp/annotations/index.adoc[MCP 注解] 在方法上声明服务器功能和客户端处理程序。
+* xref:mcp/security.adoc[MCP 安全性] 保护服务器并授权客户端。
+* xref:mcp/utilities.adoc[MCP 实用程序] 在 MCP 工具和 Spring AI 工具之间进行转换。
+* xref:tools/mcp.adoc[使用 MCP 工具] 将 MCP 服务器的工具传递给 `ChatClient`。
+* xref:upgrading/mcp-2-0.adoc[MCP Spring AI 2.0] 中的更改列出了 2.0 中的更改。

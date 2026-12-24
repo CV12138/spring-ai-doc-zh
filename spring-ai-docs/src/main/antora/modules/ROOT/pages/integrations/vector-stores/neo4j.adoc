@@ -1,0 +1,271 @@
+= Neo4j
+:page-aliases: api/vectordbs/neo4j.adoc
+
+本部分将引导您完成设置 `Neo4jVectorStore` 以存储文档嵌入并执行相似性搜索。
+
+link:https://neo4j.com[Neo4j] 是一个开源 NoSQL 图形数据库。
+它是一个完全事务性数据库（ACID），存储由节点组成的图形结构的数据，通过关系连接。
+受现实世界结构的启发，它允许对复杂数据进行高查询性能，同时对开发人员来说保持直观和简单。
+
+link:https://neo4j.com/docs/cypher-manual/current/indexes-for-vector-search/[Neo4j 的矢量搜索 ] 允许用户从大型数据集中查询矢量嵌入。
+嵌入是数据对象的数字表示，例如文本、图像、音频或文档。
+嵌入可以存储在 _Node_ 属性上，并且可以使用 `db.index.vector.queryNodes()` 函数进行查询。
+这些索引由 Lucene 提供支持，使用分层可导航小世界图 (HNSW) 对向量字段执行 k 近似最近邻 (k-ANN) 查询。
+
+== 先决条件
+
+* 正在运行的 Neo4j (5.15+) 实例。
+可以使用以下选项：
+** link:https://hub.docker.com/_/neo4j[Docker] 镜像
+** link:https://neo4j.com/download/[Neo4j 桌面]
+** link:https://neo4j.com/cloud/aura-free/[Neo4j 光环]
+** link:https://neo4j.com/deployment-center/[Neo4j 服务器] 实例
+* 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `Neo4jVectorStore` 存储的嵌入。
+
+== 自动配置
+
+Spring AI 为 Neo4j 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-neo4j</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-neo4j'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+请查看向量存储的 xref:#neo4jvector-properties[配置属性] 列表，了解默认值和配置选项。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `Neo4jVectorStore` 自动连接为向量存储。
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List<Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Neo4j
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+[[neo4jvector-properties]]
+=== 配置属性
+
+要连接到 Neo4j 并使用 `Neo4jVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置：
+
+[source,yaml]
+----
+spring:
+  neo4j:
+    uri: <neo4j instance URI>
+    authentication:
+      username: <neo4j username>
+      password: <neo4j password>
+  ai:
+    vectorstore:
+      neo4j:
+        initialize-schema: true
+        database-name: neo4j
+        index-name: custom-index
+        embedding-dimension: 1536
+        distance-type: cosine
+----
+
+以 `spring.neo4j.*` 开头的 Spring Boot 属性用于配置 Neo4j 客户端：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+| `spring.neo4j.uri` |用于连接到 Neo4j 实例的 URI | `neo4j://localhost:7687`
+| `spring.neo4j.authentication.username` |用于 Neo4j 身份验证的用户名 | `neo4j`
+| `spring.neo4j.authentication.password` |使用 Neo4j 进行身份验证的密码 | -
+|===
+
+以 `spring.ai.vectorstore.neo4j.*` 开头的属性用于配置 `Neo4jVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.neo4j.initialize-schema`|是否初始化所需的schema | `false`
+|`spring.ai.vectorstore.neo4j.database-name` |要使用的 Neo4j 数据库的名称 | `neo4j`
+|`spring.ai.vectorstore.neo4j.index-name` |存储向量的索引名称 | `spring-ai-document-index`
+|`spring.ai.vectorstore.neo4j.embedding-dimension` |向量的维数。如果未设置，则从向量索引中读取，或者对于新索引，从嵌入模型中读取。 | -
+|`spring.ai.vectorstore.neo4j.distance-type` |使用的距离函数 | `cosine`
+|`spring.ai.vectorstore.neo4j.label` |用于文档节点的标签 | `Document`
+|`spring.ai.vectorstore.neo4j.embedding-property` |用于存储嵌入 | 的属性名称`embedding`
+|===
+
+可以使用以下距离函数：
+
+* `cosine` - 默认，适用于大多数用例。
+测量向量之间的余弦相似度。
+* `euclidean` - 向量之间的欧几里得距离。
+值越低表示相似度越高。
+
+== 手动配置
+
+您可以手动配置 Neo4j 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-neo4j-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-neo4j-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-neo4j-store'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+创建一个 Neo4j `Driver` bean。
+请阅读 link:https://neo4j.com/docs/java-manual/current/client-applications/[Neo4j 文档 ] 以获取有关自定义驱动程序配置的更多深入信息。
+
+[source,java]
+----
+@Bean
+public Driver driver() {
+    return GraphDatabase.driver("neo4j://<host>:<bolt-port>",
+            AuthTokens.basic("<username>", "<password>"));
+}
+----
+
+然后使用构建器模式创建 `Neo4jVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(Driver driver, EmbeddingModel embeddingModel) {
+    return Neo4jVectorStore.builder(driver, embeddingModel)
+        .databaseName("neo4j")                // Optional: defaults to "neo4j"
+        .distanceType(Neo4jDistanceType.COSINE) // Optional: defaults to COSINE
+        .embeddingDimension(1536)              // Optional: read from the index or the embedding model
+        .label("Document")                     // Optional: defaults to "Document"
+        .embeddingProperty("embedding")        // Optional: defaults to "embedding"
+        .indexName("custom-index")             // Optional: defaults to "spring-ai-document-index"
+        .initializeSchema(true)                // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+== 更新插入支持
+
+`Neo4jVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换文本，您遗漏的嵌入和元数据以及元数据键将被删除。
+保留节点的其他属性、标签和关系。
+向量大小是从配置的`embeddingDimension`中获取或从向量索引的`vector.dimensions`选项中读取的，因此不会调用嵌入模型。
+Neo4j 毫无怨言地存储错误大小的向量，并将该节点排除在索引之外，因此存储在写入任何内容之前会检查整个批次，并在无法读取索引时拒绝更新插入。
+一批写入一个事务中。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 元数据过滤
+
+您还可以利用通用、便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 和 Neo4j 存储。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("author in ['john', 'jill'] && 'article_type' == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("author", "john", "jill"),
+        b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为专有的 Neo4j `WHERE` link:https://neo4j.com/developer/cypher/filtering-query-results/[ 过滤器表达式]。
+
+例如，这个便携式过滤器表达式：
+
+[source,sql]
+----
+author in ['john', 'jill'] && 'article_type' == 'blog'
+----
+
+转换为专有的 Neo4j 过滤器格式：
+
+[source,text]
+----
+node.`metadata.author` IN ["john","jill"] AND node.`metadata.'article_type'` = "blog"
+----
+
+== 访问本机客户端
+
+Neo4j 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Neo4j 客户端 (`Driver`) 的访问：
+
+[source,java]
+----
+Neo4jVectorStore vectorStore = context.getBean(Neo4jVectorStore.class);
+Optional<Driver> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    Driver driver = nativeClient.get();
+    // Use the native client for Neo4j-specific operations
+}
+----
+
+本机客户端使您可以访问 Neo4j 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

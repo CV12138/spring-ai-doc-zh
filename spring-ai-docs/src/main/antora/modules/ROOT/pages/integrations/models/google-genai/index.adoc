@@ -1,0 +1,35 @@
+[[google-genai]]
+= Google 基因AI
+
+Spring AI 通过每种模型类型的一个模块集成 Google GenAI 模型。
+
+[cols="1,2,2", options="header"]
+|===
+| 模型类型|入门 |页
+
+| 聊天
+| `spring-ai-starter-model-google-genai`
+| xref:integrations/models/google-genai/chat.adoc[聊天]
+
+| 嵌入
+| `spring-ai-starter-model-google-genai-embedding`
+| xref:integrations/models/google-genai/embeddings.adoc[文本嵌入]
+
+| 图片
+| `spring-ai-starter-model-google-genai-image`
+| xref:integrations/models/google-genai/image.adoc[图像生成]
+
+| 文字转语音
+| `spring-ai-starter-model-google-genai-tts`
+| xref:integrations/models/google-genai/speech.adoc[文字转语音]
+
+| 转录
+| `spring-ai-starter-model-google-genai-transcription`
+| xref:integrations/models/google-genai/transcription.adoc[转录]
+
+| 决定
+| `spring-ai-starter-model-google-genai-decision`
+| xref:integrations/models/google-genai/decision.adoc[决定]
+|===
+
+对于嵌入到 Vertex AI，请参阅 xref:integrations/models/vertex-ai/index.adoc[Google Vertex AI]。

@@ -1,0 +1,239 @@
+= OpenAI 决策模型
+:page-aliases: api/decision/openai-decision.adoc
+
+Spring AI 通过 xref:models/decision.adoc[决策模型] API 支持 https://developers.openai.com/api/reference/resources/decisions/methods/create[OpenAI 决策 API]。
+决策模型从一组已知的可能结果（例如是或否、几个类别之一或等级中的一个级别）中选择一个结果，并告诉您每个结果的可能性有多大。
+
+`OpenAiDecisionModel` 使用决策 API，这是一个独立于聊天完成的端点。
+默认情况下，它使用 `gpt-6-luna` 模型。
+
+== 先决条件
+
+. 创建一个 OpenAI 帐户并获取 API 密钥。
+您可以在 https://platform.openai.com/signup[OpenAI 注册页面 ] 上注册，并在 https://platform.openai.com/account/api-keys[API 密钥页面 ] 上创建 API 密钥。
+. 将 Spring AI OpenAI 启动器添加到您的项目中，如 <<auto-configuration>> 中所述。
+
+[[auto-configuration]]
+== 自动配置
+
+Spring AI 为 OpenAI 决策模型提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+如果您的应用程序不使用决策模型，请使用 `spring.ai.model.decision=none` 关闭其自动配置，如 <<decision-properties>> 中所述。
+
+=== 连接属性
+
+前缀 `spring.ai.openai` 是用于配置与 OpenAI 的连接的属性前缀。
+
+[cols="3,5,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.OpenAI.base-url | spring.AI.OpenAI.base-url |要连接的 URL。 | `+https://api.openai.com+`
+| 弹簧.AI.OpenAI.API-钥匙| API 键。 | -
+| spring.AI.OpenAI.组织 ID |用于请求的组织（如果有）。 | -
+| spring.AI.OpenAI.超时| OpenAI客户端请求超时。 | `60s`
+| spring.AI.OpenAI.最大重试次数| OpenAI客户端的最大重试次数。 | `3`
+| 弹簧.AI.OpenAI.proxy | OpenAI 客户端的代理设置。 | -
+| spring.AI.OpenAI.自定义标头 |自定义 HTTP 标头添加到 OpenAI 客户端的请求中。 |空的
+| spring.AI.OpenAI.连接池指标启用|是否为OkHttp客户端启用连接池指标。 | `false`
+|====
+
+[[decision-properties]]
+=== 决策属性
+
+[NOTE]
+====
+`spring.ai.model.decision` 属性启用和禁用自动配置决策。
+
+要启用它，请设置 `spring.ai.model.decision=openai`（这是默认值）。
+
+要禁用它，请设置 `spring.ai.model.decision=none` 或 `openai` 以外的任何值。
+====
+
+前缀 `spring.ai.openai.decision` 是用于配置 OpenAI 决策模型的属性前缀。
+
+[cols="3,5,2"]
+|====
+| 物业 |描述 |默认
+| spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision启用 OpenAI 决策模型。 | `openai`
+| spring.AI.OpenAI.decision.base-url | spring.AI.OpenAI.decision.base-url |要连接的 URL。 | `+https://api.openai.com+`
+| spring.AI.OpenAI.decision.API-key | API 键。 | -
+| spring.AI.OpenAI.decision.organization-id | spring.AI.OpenAI.decision.organization-id | spring.AI.OpenAI.decision.organization-id用于请求的组织（如果有）。 | -
+| spring.AI.OpenAI.decision.model | spring.AI.OpenAI.decision.model |要使用的决策模型的名称。 | `gpt-6-luna`
+| spring.AI.OpenAI.decision.安全标识符 | spring.AI.OpenAI.decision.safety-identifier最终用户的稳定标识符，发送到 OpenAI 以帮助检测滥用行为。 | -
+|====
+
+NOTE: `spring.ai.openai.decision.base-url`、`spring.ai.openai.decision.api-key` 和 `spring.ai.openai.decision.organization-id` 属性设置后，优先于常见的 `spring.ai.openai` 属性。
+当您对不同模型使用不同的 OpenAI 帐户时，这非常有用。
+
+TIP: 您可以使用 `DecisionPrompt` 的 <<decision-options>> 来更改一次调用的 `spring.ai.openai.decision.model` 和 `spring.ai.openai.decision.safety-identifier` 属性。
+
+== 运行时选项 [[决策选项]]
+
+`OpenAiDecisionOptions` 保存决策调用的设置。
+启动时，模型使用 `spring.ai.openai.decision` 属性的设置。
+您可以通过在提示词上设置选项来更改一次调用中的其中一些：
+
+[source,java]
+----
+DecisionResponse response = openAiDecisionModel.call(DecisionPrompt.builder()
+include::partial$decision/example-questions.adoc[indent=4]
+    .options(OpenAiDecisionOptions.builder()
+        .model("gpt-6-luna")
+        .safetyIdentifier("user-12345")
+        .build())
+    .build());
+
+include::partial$decision/example-answers.adoc[]
+----
+
+当您仅更改模型时，便携式 `DecisionOptions` 也可以工作。
+
+在提示词上，您可以设置 `model`、`safetyIdentifier`、`timeout`、`customHeaders` 和 `deploymentName`。
+其他设置（例如 `baseUrl`、`apiKey`、`organizationId`、`maxRetries` 和 `proxy`）在构建模型时配置客户端，因此它们对提示词没有影响。
+
+NOTE: `deploymentName` 以及 Microsoft Foundry 和 GitHub 模型设置的存在是为了与其他 OpenAI 模型保持一致。
+检查这些平台的文档，看看它们是否提供决策 API。
+
+== 支持的功能
+
+[cols="3,2,5"]
+|====
+| 特色 |支持 |笔记
+
+| 文字输入 |是的 |
+| 文字配图|是的 |仅图像，并且仅作为内联数据，而不是托管 URL。
+参见 <<request-mapping>>。
+| 字段输入|是的 |
+| 对话输入|是的 |工具调用和工具结果以文本形式发送，推理则不然。
+| 概率|是的 |对于所有三种问题。
+| 信心|是的 |用于选择和评分答案。
+| 拒绝 |是的 | OpenAI 可以拒绝回答一个问题，但仍回答其他问题。
+| 响应 ID |是的 | `x-request-id` 标头的请求 ID。
+|====
+
+[[request-mapping]]
+== 请求映射
+
+每个问题都成为请求的 `questions` 的一个条目，位于问题名称下。
+
+[cols="2,2,5"]
+|====
+| Spring AI 问题 | OpenAI 题型 |笔记
+
+| `YesNoQuestion` | `predicate` | API 没有标准字段。
+设置后，`whenYes` 和 `whenNo` 将添加到指令中，作为 `Answer "yes" if: ...` 和 `Answer "no" if: ...` 行。
+| `ChoiceQuestion` | `choice` |每个选项都成为一个选择，具有其价值和描述。
+当选项未涵盖所有输入时，OpenAI 建议使用后备选项，例如 `other`。
+| `ScoreQuestion` | `score` |每个级别都成为一个级别，并带有其标签和描述。
+|====
+
+仅由文本组成的输入作为字符串发送。
+任何其他输入都作为一条用户消息发送，由以下部分组成，按顺序：
+
+* 对于`DecisionInput.content(...)`：其内容部分；
+* 对于 `DecisionInput.fields(...)`：每个字段一个文本部分，如 `name: value`，其中地图和列表为 JSON。
+保存内容部分的字段将成为 `name:` 文本部分，后跟这些部分；
+* 对于`DecisionInput.conversation(...)`：每条消息的部分，在消息的作用之后。
+工具调用和工具结果成为额外的文本行，图像成为它们出现的图像部分。
+
+推理部分不发送。
+支持的内容部分是 `TextPart` 和 `MediaPart`，唯一支持的媒体是图像。
+
+决策 API 仅接受图像作为内联 Base64 数据 URL，而不是托管 URL。
+将图像指定为字节或 `Resource`，例如 `MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, new ClassPathResource("photo.png")))`。
+持有托管 URL 的 `Media` 被拒绝。
+
+[[response-mapping]]
+== 响应映射
+
+`predicate` 答案变为 `YesNoAnswer`，`choice` 答案变为 `ChoiceAnswer`，`score` 答案变为 `ScoreAnswer`。
+被拒绝的问题会得到 `RefusalAnswer`。
+
+回答的模型和 Token 用法来自响应正文。
+使用情况包括缓存和缓存写入输入 Token。
+
+决策 API 在响应正文中不返回 id。
+相反，Spring AI 记录 `x-request-id` 标头的请求 id 作为响应的 id。
+您可以从 `response.getMetadata().getId()` 和 `gen_ai.response.id` 观察键获得它。
+当您联系 OpenAI 做出决定时，请使用此 ID。
+
+== 可观察性
+
+Spring AI 将调用观察为 `decision` 操作，其中 `openai` 作为 `gen_ai.system` 键。
+请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
+
+include::partial$decision/sample-controller.adoc[]
+
+== 手动配置
+
+如果您不使用Spring Boot，您可以自行配置`OpenAiDecisionModel`。
+将 `spring-ai-openai` 依赖项添加到 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-openai</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-openai'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+然后创建一个 `OpenAiDecisionModel`，并使用它对客户消息进行排序：
+
+[source,java]
+----
+OpenAiDecisionModel decisionModel = OpenAiDecisionModel.builder()
+    .options(OpenAiDecisionOptions.builder()
+        .apiKey(System.getenv("OPENAI_API_KEY"))
+        .model("gpt-6-luna")
+        .build())
+    .build();
+
+include::partial$decision/example-short-call.adoc[]
+----
+
+include::partial$openai/openai-http-client-customization.adoc[]
+
+== 示例代码
+
+`OpenAiDecisionModelIT` 测试有更多关于如何使用 OpenAI 决策模型的示例。

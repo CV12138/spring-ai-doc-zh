@@ -1,0 +1,97 @@
+[[glossary]]
+= 词汇表
+:page-aliases: glossary.adoc
+
+Advisor::
+围绕模型调用的拦截器，可以更改请求和响应。
+Advisor 实现重复模式，例如记忆、检索和工具调用。
+请参阅 xref:advisors/index.adoc[Advisor]。
+
+代理::
+模型决定下一步做什么的应用程序，通常通过循环调用工具直到任务完成。
+请参阅 xref:agents/index.adoc[Agents]。
+
+代理线束::
+代理中不是模型的所有内容：循环、工具、上下文和内存管理，以及围绕每个调用的检查，如代理 = 模型 + 线束。
+对于建立在 `ChatClient` 上的代理来说，它的主干是客户端的 Advisor 链，而对于 xref:agents/graph.adoc#model-graph-agent[`ModelGraphAgent`] 来说，它是一个图。
+请参阅 xref:agents/index.adoc#agent-harness[特工安全带]。
+
+ChatClient::
+流畅的 API 用于将提示词发送到聊天模型并读取响应。
+请参阅 xref:chatclient/index.adoc[ChatClient]。
+
+聊天模型::
+获取消息列表并生成响应的模型。
+请参阅 xref:models/chat.adoc[聊天模型]。
+
+压缩::
+减少长对话，使其适合上下文窗口，例如通过总结较旧的消息。
+请参阅 xref:memory/session/compaction.adoc[压缩]。
+
+上下文窗口::
+模型在一次请求中可以处理的 Token 的最大数量，包括输入和生成的输出。
+
+文件::
+一段带有元数据的内容，该单元存储在向量存储中并从中检索。
+请参见 xref:rag/etl/index.adoc[ETL 管道 ]。
+
+嵌入::
+代表一段内容含义的数字向量，因此相似的内容具有相似的向量。
+请参阅 xref:models/embeddings.adoc[嵌入模型]。
+
+ETL 管道::
+读取文档、转换文档并将其写入向量存储的过程。
+请参见 xref:rag/etl/index.adoc[ETL 管道 ]。
+
+评估者::
+对模型响应进行评分的组件，例如相关性或事实准确性。
+请参阅 xref:evaluation/evaluators.adoc[E 评估者 ]。
+
+护栏::
+在内容到达模型或用户之前对其进行检查。
+请参阅 xref:resilience/guardrails.adoc[护栏]。
+
+元数据过滤器::
+一种可移植表达式，将相似性搜索限制为元数据匹配的文档。
+请参阅 xref:rag/vector-store/filters.adoc[ 元数据过滤器]。
+
+模型上下文协议（MCP）::
+一种开放协议，允许 AI 应用程序以标准方式连接到外部工具、资源和提示词。
+请参阅 xref:mcp/index.adoc[模型上下文协议]。
+
+多模态::
+模型处理多种输入的能力，例如文本、图像、音频和视频。
+请参阅 xref:multimodality.adoc[多模态]。
+
+提示词::
+发送到模型的输入，由具有系统、用户和助理等角色的一条或多条消息组成。
+请参阅 xref:prompts/index.adoc[ 提示词和模板]。
+
+提示词模板::
+带有在运行时填充的占位符的提示词。
+请参阅 xref:prompts/index.adoc[ 提示词和模板]。
+
+检索增强生成（RAG）::
+一种从您自己的数据中检索相关内容并将其添加到提示词中的技术，以便模型可以从中回答。
+请参阅 xref:rag/index.adoc[检索增强生成]。
+
+会议::
+一次对话的存储记录，作为仅附加事件日志保存。
+请参阅 xref:memory/session/index.adoc[Session API]。
+
+结构化输出::
+映射到 Java 类型而不是作为自由文本返回的模型输出。
+请参见 xref:structured-output/index.adoc[ 结构化输出]。
+
+Token::
+模型读取和写入文本的单位。
+提供商以 Token 衡量限制和成本。
+请参阅 xref:concepts.adoc[AI 概念]。
+
+工具调用::
+模型要求应用程序运行函数并返回结果的机制。
+请参阅 xref:tools/index.adoc[工具调用]。
+
+向量存储::
+存储嵌入并查找与查询最相似的条目的数据库。
+请参阅 xref:rag/vector-store/index.adoc[Vector 存储 API]。

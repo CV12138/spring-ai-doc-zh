@@ -1,0 +1,22 @@
+[[samples]]
+= 示例与工作坊
+
+== 样品
+
+* https://github.com/spring-projects/spring-ai-examples[Spring AI 示例] 包含由 Spring AI 团队维护的可运行示例。
+* https://github.com/spring-ai-community/awesome-spring-ai[Awesome Spring AI] 是社区策划的资源、示例和工具列表。
+* https://github.com/spring-ai-community/spring-ai-agent-utils/tree/main/examples[Spring AI Agent Utils 示例]（社区）包括编码代理、Agent Skills、子代理和长期记忆，请参阅 xref:agents/agent-utils.adoc[Spring AI Agent Utils]。
+
+== 工作坊
+
+这些研讨会由 Spring AI 项目之外的出版商维护。
+每个版本都针对其编写的 Spring AI 版本，该版本可能比这些文档描述的版本更旧。
+
+* https://catalog.workshops.aws/java-spring-ai-agents[使用 Spring AI] 构建 Java AI 代理，由 AWS 提供。
+* https://catalog.workshops.aws/java-spring-ai-agentcore[AWS 使用 Spring AI 和 AgentCore] 构建代理，使用 Amazon Bedrock AgentCore。
+* https://github.com/microsoft/Spring-AI-for-Beginners[Spring AI 初学者]，由 Microsoft 提供，是一门从简单的聊天应用程序到 AI 代理的课程。
+
+== 反馈
+
+该项目的 https://github.com/spring-projects/spring-ai/discussions[GitHub 讨论] 是发送反馈的好地方。
+要做出贡献，请参阅 xref:resources/contributing.adoc[Contributing]。

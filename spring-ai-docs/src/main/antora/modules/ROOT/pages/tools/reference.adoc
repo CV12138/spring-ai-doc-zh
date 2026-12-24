@@ -1,0 +1,392 @@
+= 工具规格参考
+
+[[tool-specification-reference]]
+== 工具规格参考
+
+xref:tools/defining.adoc[定义工具]涵盖了定义和使用工具的常用方法。
+该参考涵盖了底层接口和定制点。
+
+[[tool-callback]]
+=== `ToolCallback`
+
+`ToolCallback` 接口对工具进行建模：它携带模型看到的定义以及模型调用它时调用的执行逻辑。
+
+[source,java]
+----
+public interface ToolCallback {
+
+    /** Definition used by the AI model to decide when and how to call the tool. */
+    ToolDefinition getToolDefinition();
+
+    /** Metadata controlling how the tool is handled (e.g. return-direct). */
+    ToolMetadata getToolMetadata();
+
+    /** Execute with the given JSON input and return the result. */
+    String call(String toolInput);
+
+    /** Execute with the given input and tool context. */
+    String call(String toolInput, ToolContext toolContext);
+}
+----
+
+Spring AI 提供 `MethodToolCallback` 和 `FunctionToolCallback` 作为内置实现。
+当您需要完全控制时，例如，代理远程工具源（如 MCP 集成所做的那样），请直接实施 `ToolCallback`。
+
+[[tool-definition]]
+=== `ToolDefinition`
+
+`ToolDefinition` 是模型看到的契约：名称、描述和输入模式。
+
+[source,java]
+----
+public interface ToolDefinition {
+
+    /** Unique tool name within the tool set provided to the model. */
+    String name();
+
+    /** Description used by the model to decide when to call the tool. */
+    String description();
+
+    /** JSON schema of the tool's input parameters. */
+    String inputSchema();
+}
+----
+
+使用 `ToolDefinition.builder()` 构建一个：
+
+[source,java]
+----
+ToolDefinition toolDefinition = ToolDefinition.builder()
+    .name("currentWeather")
+    .description("Get the weather in location")
+    .inputSchema("""
+        {
+            "type": "object",
+            "properties": {
+                "location": { "type": "string" },
+                "unit": { "type": "string", "enum": ["C", "F"] }
+            },
+            "required": ["location", "unit"]
+        }
+    """)
+    .build();
+----
+
+对于基于方法的工具，`ToolDefinitions.from(method)` 自动生成定义。
+方法的 `@Tool` 注释的名称和描述会覆盖默认值，即方法名称。
+
+[[json-schema]]
+=== JSON 架构
+
+输入模式告诉模型如何调用该工具。
+Spring AI 的 `JsonSchemaGenerator` 从方法或函数的参数列表生成模式，并支持多种自定义注释。
+
+**参数说明**
+
+使用其中任何一个（Spring AI 的注释具有最高优先级）：
+
+* `@ToolParam(description = "...")` — Spring AI
+* `@JsonPropertyDescription("...")` — 杰克逊
+* `@Schema(description = "...")` — 招摇
+
+[source,java]
+----
+class CustomerTools {
+
+    @Tool(description = "Update customer information")
+    void updateCustomerInfo(
+            Long id,
+            String name,
+            @ToolParam(description = "Email address, RFC 5322 format", required = false) String email) {
+        // ...
+    }
+}
+----
+
+**必需与可选**
+
+默认情况下，每个参数都是必需的。
+通过以下方式使参数可选（按优先顺序）：
+
+* `@ToolParam(required = false)` — Spring AI
+* `@JsonProperty(required = false)`——杰克逊；请注意，没有 `required` 的 `@JsonProperty` 也会使该参数成为可选参数，因为 Jackson 的默认值为 `false`
+* `@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)`——大摇大摆；默认模式 `AUTO` 根据需要计数
+* `@Nullable` — Spring Framework / J指定
+
+WARNING: 定义正确的所需状态对于减少幻觉至关重要。
+标记为必需的参数会强制模型提供一个值；可选的可以让它省略。
+如果您将某个参数标记为必需，但模型无法确定其值，则会补上一个。
+
+[[tool-context]]
+=== 工具上下文
+
+`ToolContext` 允许您将非模型数据（租户 ID、用户 ID、请求范围）传递给工具方法。
+数据**不**发送到模型 - 它纯粹供工具内部使用。
+
+image::tools/tool-context.jpg[Tool Context, width=700, align="center"]
+
+聊天请求携带工具定义和工具上下文，Spring AI 仅将工具定义发送到模型 (1)。
+模型决定调用工具并将工具调用请求返回到 Spring AI (2)，Spring AI 将它们分派给匹配的工具 (3)。
+工具上下文在调用时 (3") 直接传递给工具，因此它无需通过模型即可到达工具。
+该工具将其结果返回到 Spring AI (4)，Spring AI 将该结果发送回模型 (5)，并且模型的最终答案作为聊天响应返回 (6)。
+
+在下面的示例中，传递给 `.toolContext()` 的 `Map.of("tenantId", "acme")` 是步骤 (1) 中的工具上下文，`getCustomerInfo` 在步骤 (3") 中通过其 `ToolContext` 参数读取它 — `tenantId` 到达工具而无需暴露给模型。
+
+[source,java]
+----
+class CustomerTools {
+
+    @Tool(description = "Retrieve customer information")
+    Customer getCustomerInfo(Long id, ToolContext toolContext) {
+        return customerRepository.findById(id, toolContext.getContext().get("tenantId"));
+    }
+}
+
+String response = ChatClient.create(chatModel)
+        .prompt("Tell me more about the customer with ID 42")
+        .tools(new CustomerTools())
+        .toolContext(Map.of("tenantId", "acme"))
+        .call()
+        .content();
+----
+
+如果 `toolContext` 既设置为默认值又设置在调用站点，则两个映射将合并；运行时值优先于默认值。
+
+[[return-direct]]
+=== 直接返回
+
+默认情况下，工具调用的结果会发送回模型，以便模型可以继续对话。
+使用 `returnDirect = true`，结果绕过模型并直接返回给调用者——当工具的输出是最终答案（例如 RAG 检索）并且额外的往返会增加无价值的延迟时，这很有用。
+
+image::tools/return-direct.jpg[Returning tool call results directly to the caller, width=700, align="center"]
+
+对于声明性工具：
+
+[source,java]
+----
+@Tool(description = "Retrieve customer information", returnDirect = true)
+Customer getCustomerInfo(Long id) { ... }
+----
+
+对于编程工具，通过 `ToolMetadata` 设置 `returnDirect`：
+
+[source,java]
+----
+ToolMetadata toolMetadata = ToolMetadata.builder()
+    .returnDirect(true)
+    .build();
+----
+
+NOTE: 如果模型在单轮中请求多个工具调用，则仅当**所有**被调用的工具都具有 `returnDirect = true` 时，`returnDirect` 才会被接受。
+否则，结果将发送回模型。
+
+[[result-conversion]]
+=== 结果转换
+
+工具结果由 `ToolCallResultConverter` 转换为 `String`（模型期望的格式）：
+
+[source,java]
+----
+@FunctionalInterface
+public interface ToolCallResultConverter {
+    String convert(Object result, Type returnType);
+}
+----
+
+默认的`DefaultToolCallResultConverter`使用Jackson来序列化结果。
+在 `@Tool` 注释 (ZZT1​​ZZ) 上配置自定义转换器，或者在 `MethodToolCallback` 和 `FunctionToolCallback` 构建器上使用 `toolCallResultConverter(...)` 配置自定义转换器。
+对于 `void` 方法，默认转换器返回 `"Done"`；对于 `RenderedImage`，默认转换器返回带有 Base64 编码的 PNG 的 JSON 对象。
+
+[[method-tool-limitations]]
+=== 方法工具限制
+
+`MethodToolCallbackProvider` 忽略返回函数类型（`Function`、`Supplier`、`Consumer`）的 `@Tool` 方法，并记录警告。
+
+Spring AI 不会解包 `Optional`、异步类型（`CompletableFuture`、`Future`）或反应类型（`Flow`、`Mono`、`Flux`），因此避免将它们作为参数和返回类型：
+使用 `@Nullable` 或 `@ToolParam(required = false)` 而不是 `Optional`，并返回值本身而不是 future 或发布者。
+
+[[exception-handling]]
+=== 异常处理
+
+当工具抛出异常时，异常会被包装在 `ToolExecutionException` 中并传递给 `ToolExecutionExceptionProcessor`：
+
+[source,java]
+----
+@FunctionalInterface
+public interface ToolExecutionExceptionProcessor {
+    String process(ToolExecutionException exception);
+}
+----
+
+处理器有两种选择：生成框架反馈给模型的错误消息（以便模型可以恢复或道歉），或者重新抛出异常以便调用者处理它。
+
+默认`DefaultToolExecutionExceptionProcessor`：
+
+* 将任何 `RuntimeException` 的消息发送回模型。
+* 总是重新抛出已检查的异常和 `Error`。
+
+通过属性配置：
+
+[cols="6,3,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| `spring.ai.tools.throw-exception-on-error` |如果 `true`，则抛出所有工具错误以供调用者处理。如果是 `false`，错误将作为消息发送回模型。 | `false`
+|====
+
+或者通过替换 bean：
+
+[source,java]
+----
+@Bean
+ToolExecutionExceptionProcessor toolExecutionExceptionProcessor() {
+    return new DefaultToolExecutionExceptionProcessor(true);
+}
+----
+
+NOTE: 如果您实现自己的 `ToolCallback`，则在执行失败时从 `call()` 抛出 `ToolExecutionException` — 这就是处理器所期望的。
+
+[[tool-call-limits]]
+=== 工具调用限制
+
+`DefaultToolCallingManager` 限制了一个工具在一个回合内可以调用的次数，以防止失控循环：
+
+[source,java]
+----
+ToolCallingManager toolCallingManager = ToolCallingManager.builder()
+    .maxCallsPerTool(40)                           // per-tool default
+    .maxCallsPerTool("search", 10)                  // override for one tool
+    .excludeToolFromLimit("getCurrentWeather")      // no per-tool limit; still counts toward the total
+    .maxTotalToolCalls(150)                         // cap across all tools combined
+    .onLimitExceeded(ToolCallLimitBehavior.THROW)   // or RETURN_ERROR_RESPONSE
+    .build();
+----
+
+即使不调用这些方法，这些默认值 (`DefaultToolCallingManager.DEFAULT_MAX_CALLS_PER_TOOL` / `DEFAULT_MAX_TOTAL_TOOL_CALLS`) 也适用。
+使用 `unlimitedCallsPerTool()` / `unlimitedTotalToolCalls()` 完全禁用上限。
+
+==== 计数
+
+计数范围仅限于当前回合：仅对最后一个 `UserMessage` 以后的 `ToolResponseMessage` 条目进行计数，因此循环外的 `ChatMemory` Advisor 重播的历史记录绝不会增加新回合的计数。
+管理器本身不会缓存任何内容 - 每次调用时都会从 `prompt.getInstructions()` 重新计算计数，因此单个 `ToolCallingManager` 实例可以安全地在并发请求之间共享。
+这也意味着禁用 `ToolCallingAdvisor` 的内部对话历史记录（请参阅 xref:tools/loop.adoc#inside-the-loop[Inside the Loop]）对限制计数没有影响 - 它始终会看到完整的回合历史记录，无论链的其余部分被修剪什么。
+
+==== 超过限制时的行为
+
+`DefaultToolCallingManager` 抛出 `ToolCallLimitExceededException`，其中包含工具名称（`null` 表示违反总限制）、达到的限制以及当前批次中已执行的部分 `ToolExecutionResult`，因此不会丢弃已完成的工作。
+`ToolCallingAdvisor` 捕获它并返回违规行为作为最终响应 - 单个 `Generation`（通过 `ex.buildGeneration()`），每个工具调用不会生成一次，因此并行批处理中较早的成功调用无法隐藏仅读取第一个结果的调用者的违规行为。
+它的完成原因是 `ToolCallLimitExceededException.FINISH_REASON`，并且批处理中较早成功的任何工具调用都将保留在 `METADATA_PARTIAL_TOOL_RESPONSES` 元数据键下，而不是被丢弃。
+
+对于 `onLimitExceeded(ToolCallLimitBehavior.RETURN_ERROR_RESPONSE)`，经理会跳过调用并合成错误 `ToolResponse`（与 `ToolExecutionException` 使用的机制相同），因此模型被告知已达到限制，并且对话将继续而不是终止。
+如果您直接致电 `ToolCallingManager.executeToolCalls(...)` 而不是通过 `ToolCallingAdvisor`，也可以选择此选项。
+
+通过属性配置：
+
+[cols="6,3,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| `spring.ai.tools.limits.max-calls-per-tool-default` |每回合最多调用一个工具。 `-1` 禁用。 | `40`
+| `spring.ai.tools.limits.max-calls-per-tool.<name>` |每个工具覆盖； `-1` 免除该工具。 | —
+| `spring.ai.tools.limits.excluded-tools` |工具名称不受每个工具的限制。 | —
+| `spring.ai.tools.limits.max-total-tool-calls` |每回合所有工具的最大工具调用次数。 `-1` 禁用。 | `150`
+| `spring.ai.tools.limits.on-limit-exceeded` | `THROW` 或 `RETURN_ERROR_RESPONSE`。 | `THROW`
+|====
+
+[[tool-resolution]]
+== 工具分辨率
+
+大多数时候，工具是通过 `.tools(...)` 和 `.defaultTools(...)` 显式传递的。
+对于更动态的场景——运行时基于名称的解析——Spring AI 使用 `ToolCallbackResolver`：
+
+[source,java]
+----
+public interface ToolCallbackResolver {
+
+    @Nullable
+    ToolCallback resolve(String toolName);
+}
+----
+
+默认情况下，`StaticToolCallbackResolver` 周围的 `DelegatingToolCallbackResolver` 会自动配置应用程序上下文中的所有 `ToolCallback` bean，以及 `ToolCallbackProvider` beans 生成的工具（MCP 提供程序除外，这些提供程序被排除以避免急于列出 — 请参阅 xref:tools/mcp.adoc#consuming-mcp-server-tools[Consuming MCP Server Tools]）。
+
+如果您需要不同的策略（数据库支持、类路径扫描、远程），请将解析器替换为自定义 bean：
+
+[source,java]
+----
+@Bean
+ToolCallbackResolver toolCallbackResolver(List<ToolCallback> toolCallbacks) {
+    return new StaticToolCallbackResolver(toolCallbacks);
+}
+----
+
+`ToolCallingManager` 执行附加到请求的工具。
+它仅向解析器请求模型调用但未附加到请求的工具，并且仅在启用解析回退时才进行。
+
+要启用该行为（解析器已知但未附加到请求的工具可以按名称解析并执行），请启用解析回退：
+
+[source,properties]
+----
+spring.ai.tools.resolution.fallback.enabled=true
+----
+
+[cols="6,3,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| `spring.ai.tools.resolution.fallback.enabled` |如果是 `true`，则可以通过 `ToolCallbackResolver` 按名称解析并执行请求的工具回调中不存在的所请求的工具。如果是 `false`，则只能执行请求附加的工具。 | `false`
+|====
+
+直接构建 `ToolCallingManager` 时，构建器上可以通过 `.resolutionFallbackEnabled(true)`（默认 `false`）使用相同的开关。
+
+WARNING: 启用解析回退使得每个工具在模型命名时都可以通过解析器可执行文件访问，无论附加什么请求 - 包括风险层和破坏性工具。
+仅当您完全控制解析器公开哪些工具时才启用它。
+
+[[observability]]
+== 可观察性
+
+Spring AI 为 `spring.ai.tool` 名称下的工具调用发出测微仪观测结果。
+每个观察捕获：
+
+* 工具名称和定义元数据。
+* 执行持续时间。
+* 跟踪上下文（当 `Tracer` 可用时）。
+
+有关完整属性参考，请参阅 xref:observability/index.adoc#_tool_calling[Tool Calling Observability]。
+
+工具调用参数和结果可以选择导出为跨度属性；出于敏感性原因，默认情况下禁用此功能。
+请参阅 xref:observability/index.adoc#_tool_call_arguments_and_result_data[Tool 调用参数和结果数据] 以启用它。
+
+[[logging]]
+=== 记录
+
+所有主要操作都记录在`DEBUG`。
+启用：
+
+[source,properties]
+----
+logging.level.org.springframework.ai=DEBUG
+----
+
+[[behavior-to-know]]
+== 需要了解的行为
+
+* *未知工具。* 当模型调用未附加到请求的工具，并且解析回退未找到它时，`ToolCallingManager` 会抛出 `IllegalStateException`（“未找到工具名称的 ToolCallback”），而不是向模型报告错误。
+* *缺少工具上下文。* 当请求没有工具上下文或工具上下文为空时，声明 `ToolContext` 参数的 `@Tool` 方法会失败并返回 `IllegalArgumentException`。
+该参数不会出现在模型看到的架构中。
+* *重复的工具名称。* 当工具通过 `ChatClient` 传递时，一个请求中具有相同名称的两个工具将失败并显示 `IllegalStateException`。
+通过 `ChatModel` 与您自己的 `ToolCallingChatOptions`，第一个具有该名称的工具获胜，没有错误，请参阅 xref:tools/mcp.adoc[MCP Tools]。
+* *在两个位置设置工具。* 使用 `.tools(...)` 传递到 `ChatClient` 的工具替换通过 `.options(...)` 设置的工具回调。
+* *自定义异常处理器。* 自动配置的 `ToolExecutionExceptionProcessor` 重新抛出 Spring Security 的 `ClientAuthorizationException`，以便 OAuth2 流可以对其做出反应；如果您需要的话，您自己的处理器也必须执行相同的操作。
+
+相关属性：
+
+[cols="3,4,2", options="header"]
+|===
+| 物业 |描述 |默认
+
+| `spring.ai.chat.client.tool-calling.advisor-order`
+| 自动注册的`ToolCallingAdvisor`的顺序。
+| `HIGHEST_PRECEDENCE + 300`
+
+| `spring.ai.tools.observations.include-content`
+| 工具观察是否包括工具参数和结果。
+| `false`
+|===

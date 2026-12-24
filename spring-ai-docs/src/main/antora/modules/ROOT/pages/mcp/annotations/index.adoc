@@ -1,0 +1,233 @@
+= MCP 注释
+:page-aliases: api/mcp/mcp-annotations-overview.adoc
+
+Spring AI MCP 注释模块为 Java 中的 link:https://modelcontextprotocol.io[Model 上下文协议 (MCP)] 服务器和客户端提供基于注释的方法处理。 
+它通过使用 Java 注释的干净、声明性方法简化了 MCP 服务器方法和客户端处理程序的创建和注册。
+
+MCP 注释使开发人员能够使用声明性注释创建和注册 MCP 操作处理程序。
+这种方法通过减少样板代码并提高可维护性，简化了 MCP 服务器和客户端功能的实现。
+
+该库构建在 link:https://github.com/modelcontextprotocol/java-sdk[MCP Java SDK] 之上，为实现 MCP 服务器和客户端提供更高级别的基于注释的编程模型。
+
+== 建筑学
+
+MCP 定义了客户端提供的功能、服务器提供的功能以及两者都使用的功能。
+下图显示了每个功能以及实现它的 Spring AI 注释或 API。
+选择一个功能以转到其描述。
+
+image::mcp-capabilities.svg[MCP client and server features in Spring AI,820,opts=inline]
+
+标有星号的功能仅适用于旧版连接；请参阅 <<protocol-support, 协议支持 >>。
+
+MCP 注释模块包括：
+
+=== 服务器注释
+
+对于 MCP 服务器，提供以下注释：
+
+* `@McpTool` - 实现具有自动 JSON 模式生成的 MCP 工具
+* `@McpResource` - 通过 URI 模板提供对资源的访问
+* `@McpPrompt` - 生成提示词消息
+* `@McpComplete` - 提供自动完成功能
+
+=== 客户端注释
+
+对于 MCP 客户端，提供以下注释：
+
+* `@McpLogging` - 处理日志消息通知
+* `@McpSampling` - 处理采样请求
+* `@McpElicitation` - 处理收集附加信息的启发请求
+* `@McpProgress` - 处理长时间运行操作期间的进度通知
+* `@McpToolListChanged` - 处理工具列表更改通知
+* `@McpResourceListChanged` - 处理资源列表更改通知
+* `@McpPromptListChanged` - 处理提示词列表更改通知
+
+客户端注释为旧连接以及使用 MCP 2026-07-28（“现代”）协议修订版的连接提供服务，请参阅 xref:mcp/client/modern.adoc[Modern Connections]。
+
+=== 特殊参数及注释
+
+* `McpSyncRequestContext` - 用于同步操作的特殊参数类型，提供用于访问 MCP 请求上下文的统一接口，包括原始请求、服务器交换、传输上下文以及用于记录、进度、采样、启发和根访问的便捷方法。
+此参数会自动注入并从 JSON 模式生成中排除。
+**支持完整、提示词、资源和工具方法。**
+无状态服务器会跳过声明它的方法，并发出警告。
+* `McpAsyncRequestContext` - 用于异步操作的特殊参数类型，提供与 `McpSyncRequestContext` 相同的统一接口，但具有反应式（基于 Mono）返回类型。
+此参数会自动注入并从 JSON 模式生成中排除。
+**支持完整、提示词、资源和工具方法。**
+* `McpTransportContext` - 无状态操作的特殊参数类型，无需完整的服务器交换功能即可提供对传输级上下文的轻量级访问。
+该参数会自动注入并从 JSON 模式生成中排除
+* `@McpProgressToken` - 标记一个方法参数以从请求接收进度 Token。
+此参数会自动注入并从生成的 JSON 架构中排除。
+**注意：** 当使用 `McpSyncRequestContext` 或 `McpAsyncRequestContext` 时，可以通过 `ctx.request().progressToken()` 访问进度 Token，而不是使用此注释。
+* `McpMeta` - 特殊参数类型，提供从 MCP 请求、通知和结果对元数据的访问。
+此参数会自动注入并从参数计数限制和 JSON 架构生成中排除。
+**注意：** 当使用 `McpSyncRequestContext` 或 `McpAsyncRequestContext` 时，可以通过 `ctx.requestMeta()` 获取元数据。
+* `MetaProvider` - 实现接口，为工具、提示词和资源声明提供 `_meta` 字段数据。
+通过 `@McpTool`、`@McpPrompt` 和 `@McpResource` 的 `metaProvider` 属性引用。
+
+[[protocol-support]]
+== 协议支持
+
+这些注释适用于两代协议、旧修订版（2025 年 11 月 25 日及更早版本）和 2026 年 7 月 28 日修订版。
+2026-07-28 修订版没有会话，也没有从服务器到客户端的请求，因此一些注释和参数仅适用于一代。
+请参阅 xref:mcp/index.adoc#modern-or-legacy[Modern 或 Legacy?] 了解差异。
+
+[cols="3,1,1,4"]
+|===
+|注释或参数 |旧版 |2026-07-28 |注释
+
+4+小时|服务器
+|`@McpTool`、`@McpResource`、`@McpPrompt`、`@McpComplete`
+|是的
+|是的
+|在 2026-07-28 服务器上，完成属于其提示词或资源模板。
+
+|`requiredCapabilities` 属性
+|否
+|是的
+|在旧服务器上被忽略并出现警告。
+
+|`@McpResource` 的 `ttlMs` 和 `cacheScope` 属性
+|否
+|是的
+|在旧服务器上被忽略并出现警告。
+
+|`McpSyncServerExchange`、`McpAsyncServerExchange`
+|是的
+|否
+|没有可回拨的会话。
+旧版无状态服务器会跳过声明它们的方法，并发出警告。
+
+|`McpSyncRequestContext`、`McpAsyncRequestContext`
+|是的
+|否
+|请改用 `McpModernRequestContext`。
+旧版无状态服务器会跳过声明它们的方法，并发出警告。
+
+|`McpModernRequestContext`、`McpSyncNotifier`、`McpAsyncNotifier`
+|否
+|是的
+|请参阅 xref:mcp/server/modern.adoc#_programming_model[编程模型]。
+
+4+小时|客户
+|`@McpElicitation`、`@McpProgress`
+|是的
+|是的
+|请参阅 xref:mcp/client/modern.adoc#_elicitation_and_progress_handlers[E 请求和进度处理程序 ]。
+
+|`@McpToolListChanged`、`@McpResourceListChanged`、`@McpPromptListChanged`
+|是的
+|是的
+|2026-07-28 连接仅在设置 `listen=true` 时调用它们。
+
+|`@McpSampling`、`@McpLogging`
+|是的
+|否
+|2026-07-28 修订版既没有采样也没有记录请求；启动时会记录一条警告。
+|===
+
+== 入门
+
+=== 依赖关系
+
+将 MCP 注释依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-mcp-annotations</artifactId>
+</dependency>
+----
+
+当您使用任何 MCP 引导启动器时，会自动包含 MCP 注释：
+
+* `spring-ai-starter-mcp-client`
+* `spring-ai-starter-mcp-client-webflux`
+* `spring-ai-starter-mcp-server`
+* `spring-ai-starter-mcp-server-webflux`
+* `spring-ai-starter-mcp-server-webmvc`
+
+=== 配置
+
+使用 MCP 引导启动器时，注释扫描默认启用。
+您可以使用以下属性配置扫描行为：
+
+==== 客户端注释扫描器
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        annotation-scanner:
+          enabled: true  # Enable/disable annotation scanning
+----
+
+==== 服务器注释扫描器
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      server:
+        annotation-scanner:
+          enabled: true  # Enable/disable annotation scanning
+----
+
+== 快速示例
+
+下面是使用 MCP 注释创建计算器工具的简单示例：
+
+[source,java]
+----
+@Component
+public class CalculatorTools {
+
+    @McpTool(name = "add", description = "Add two numbers together")
+    public int add(
+            @McpToolParam(description = "First number", required = true) int a,
+            @McpToolParam(description = "Second number", required = true) int b) {
+        return a + b;
+    }
+
+    @McpTool(name = "multiply", description = "Multiply two numbers")
+    public double multiply(
+            @McpToolParam(description = "First number", required = true) double x,
+            @McpToolParam(description = "Second number", required = true) double y) {
+        return x * y;
+    }
+}
+----
+
+以及一个用于日志记录的简单客户端处理程序：
+
+[source,java]
+----
+@Component
+public class LoggingHandler {
+
+    @McpLogging(clients = "my-server")
+    public void handleLoggingMessage(LoggingMessageNotification notification) {
+        System.out.println("Received log: " + notification.level() + 
+                          " - " + notification.data());
+    }
+}
+----
+
+使用 Spring Boot 自动配置，这些带注释的 Bean 会自动检测到并注册到 MCP 服务器或客户端。
+
+== 文档
+
+* xref:mcp/annotations/client.adoc[Client Annotations] - 客户端注释的详细指南
+* xref:mcp/annotations/server.adoc[服务器注释] - 服务器端注释的详细指南
+* xref:mcp/annotations/special-params.adoc[特殊参数] - 特殊参数类型指南
+* xref:mcp/annotations/examples.adoc[Examples] - 综合示例和用例
+
+== 其他资源
+
+* xref:mcp/index.adoc[MCP 概述]
+* xref:mcp/client/index.adoc[MCP 客户端引导启动器]
+* xref:mcp/server/index.adoc[MCP 服务器启动启动器]
+* link:https://modelcontextprotocol.io/specification/latest[模型上下文协议规范]

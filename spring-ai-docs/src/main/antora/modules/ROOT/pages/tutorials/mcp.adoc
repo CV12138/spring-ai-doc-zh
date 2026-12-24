@@ -1,0 +1,154 @@
+= 构建和使用 MCP 服务器
+:page-aliases: guides/getting-started-mcp.adoc
+
+模型上下文协议（MCP） (ZZT1​​ZZ) 标准化了 AI 应用程序与外部工具和资源的交互方式。
+
+Spring 作为关键贡献者很早就加入了 MCP 生态系统，帮助开发和维护 link:https://github.com/modelcontextprotocol/java-sdk[ 官方 MCP Java SDK]，该 SDK 作为基于 Java 的 MCP 实现的基础。 
+在此贡献的基础上，Spring AI 通过启动启动器和注释提供了 MCP 支持，从而可以轻松构建 MCP 服务器和客户端。
+
+== 介绍视频
+
+**link:https://www.youtube.com/watch?v=FLpS7OfD5-s[模型上下文协议（MCP） 简介 - YouTube]**
+
+从这里开始了解模型上下文协议（MCP） 的介绍性概述，解释核心概念和架构。
+
+== 完整的教程和源代码
+
+**📖 博客教程：** link:https://spring.io/blog/2025/09/16/spring-ai-mcp-intro-blog[将您的 AI 连接到一切]
+
+**💻完整源代码：** link:https://github.com/tzolov/spring-ai-mcp-blogpost[MCP 天气示例存储库]
+
+本教程涵盖了使用 Spring AI 进行 MCP 开发的要点，包括高级功能和部署模式。 
+下面的所有代码示例均取自本教程。
+
+== 快速入门
+
+最快的入门方法是使用 Spring AI 的基于注释的方法。
+以下示例来自博客教程：
+
+=== 简单的 MCP 服务器
+
+[source,java]
+----
+@Service
+public class WeatherService {
+
+    @McpTool(description = "Get current temperature for a location")
+    public String getTemperature(
+            @McpToolParam(description = "City name", required = true) String city) {
+        return String.format("Current temperature in %s: 22°C", city);
+    }
+}
+----
+
+添加依赖并配置：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+</dependency>
+----
+
+[source,properties]
+----
+spring.ai.mcp.server.protocol=STREAMABLE
+----
+
+=== 简单的 MCP 客户端
+
+[source,java]
+----
+@Bean
+public CommandLineRunner demo(ChatClient.Builder chatClientBuilder, ToolCallbackProvider mcpTools) {
+    return args -> {
+        String response = chatClientBuilder.build()
+            .prompt("What's the weather like in Paris?")
+            .tools(mcpTools)
+            .call()
+            .content();
+        System.out.println(response);
+    };
+}
+----
+
+添加依赖并配置：
+
+[source,xml]
+----
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-starter-mcp-client</artifactId>
+</dependency>
+----
+
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            weather-server:
+              url: http://localhost:8080
+----
+
+客户端通过端口 8080 连接到服务器。
+如果客户端应用程序还运行 Web 服务器，请为其提供另一个端口，例如使用 `server.port=8081`。
+
+== 学习资源
+
+=== 实施视频
+
+**link:https://www.youtube.com/watch?v=hmEVUtulHTI[Spring AI 模型上下文协议（MCP） 集成 - YouTube]**
+
+Spring AI 的 MCP 集成的视频演练，涵盖服务器和客户端实现。
+
+== 其他示例存储库
+
+除了教程示例之外，link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol[Spring AI Examples] 存储库还包含许多 MCP 实现。
+
+=== 推荐起点
+
+*基于注释的示例*
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/mcp-annotations/[完整注释示例] - 所有注释功能（客户端和服务器）
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/sampling-annotations[带注释的采样] - 高级双向 AI（客户端和服务器）
+* link:https://github.com/tzolov/spring-ai-mcp-blogpost[MCP 天气教程] - 完整教程源代码（客户端和服务器）
+
+=== 按用例
+
+**天气服务：**
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-webflux-server[WebFlux 天气服务器]
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-webmvc-server[WebMVC 天气服务器]
+
+**数据整合：**
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/filesystem[文件系统访问服务器]
+
+**网络集成：**
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/web-search/brave-chatbot[勇敢搜索聊天机器人]
+
+**客户示例：**
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/client-starter/starter-default-client[基本 MCP 客户端]
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/mcp-annotations/mcp-annotations-client[注释客户端]
+
+== 社区资源
+
+* link:https://github.com/spring-ai-community/awesome-spring-ai[Awesome Spring AI] - 社区示例和资源
+* link:https://modelcontextprotocol.org/[MCP官方规格]
+* link:https://github.com/modelcontextprotocol/java-sdk[官方MCP Java SDK] - Spring团队开发的Java SDK
+* link:https://java.sdk.modelcontextprotocol.io/latest/overview/[MCP Java SDK 文档]
+
+== 参考文档
+
+* xref:mcp/index.adoc[MCP 概述和架构]
+* xref:mcp/annotations/index.adoc[MCP注释指南]
+* xref:mcp/server/index.adoc[服务器引导启动器]
+* xref:mcp/client/index.adoc[客户端引导启动器]

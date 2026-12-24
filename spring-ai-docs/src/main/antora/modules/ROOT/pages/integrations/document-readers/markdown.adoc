@@ -1,0 +1,123 @@
+= Markdown 文档阅读器
+
+`MarkdownDocumentReader` 处理 Markdown 文档，将它们转换为 `Document` 对象的列表。
+
+== 依赖关系
+使用 Maven 或 Gradle 将依赖项添加到您的项目中。
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-markdown-document-reader</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-markdown-document-reader'
+}
+----
+======
+
+== 例子
+
+[source,java]
+----
+@Component
+class MyMarkdownReader {
+
+    private final Resource resource;
+
+    MyMarkdownReader(@Value("classpath:code.md") Resource resource) {
+        this.resource = resource;
+    }
+
+    List<Document> loadMarkdown() {
+        MarkdownDocumentReaderConfig config = MarkdownDocumentReaderConfig.builder()
+            .withHorizontalRuleCreateDocument(true)
+            .withIncludeCodeBlock(false)
+            .withIncludeBlockquote(false)
+            .withAdditionalMetadata("filename", "code.md")
+            .build();
+
+        MarkdownDocumentReader reader = new MarkdownDocumentReader(this.resource, config);
+        return reader.get();
+    }
+}
+----
+
+`MarkdownDocumentReaderConfig` 允许您自定义 MarkdownDocumentReader 的行为：
+
+* `horizontalRuleCreateDocument`：当设置为 `true` 时，Markdown 中的水平线将创建新的 `Document` 对象。
+* `includeCodeBlock`：当设置为 `true` 时，代码块将包含在与周围文本相同的 `Document` 中。
+当 `false` 时，代码块创建单独的 `Document` 对象。
+* `includeBlockquote`：设置为 `true` 时，块引号将包含在与周围文本相同的 `Document` 中。
+当 `false` 时，块引用创建单独的 `Document` 对象。
+* `additionalMetadata`：允许您将自定义元数据添加到所有创建的 `Document` 对象。
+
+== 读取多个文件
+
+`MarkdownDocumentReader` 的 `String` 构造函数读取单个资源，该资源由 `DefaultResourceLoader` 解析，就像其他文档读取器一样。
+它们拒绝位置模式，例如 `classpath:docs/*.md` 或以 `classpath*:` 开头的位置。
+
+要读取与模式匹配的所有资源，请使用 `ResourcePatternResolver` 解析它们并将它们传递给接受 `List<Resource>` 的构造函数：
+
+[source,java]
+----
+Resource[] resources = new PathMatchingResourcePatternResolver().getResources("classpath:docs/*.md");
+MarkdownDocumentReader reader = new MarkdownDocumentReader(List.of(resources), config);
+List<Document> documents = reader.get();
+----
+
+在Spring应用程序中，`ApplicationContext`是`ResourcePatternResolver`，并且用`@Value("classpath:docs/*.md")`注入的`Resource[]`以相同的方式解析。
+
+NOTE: 传递给 `MarkdownDocumentReader` 的位置，无论是单个位置还是模式，都应由您的应用程序定义，而不是从不受信任的输入派生。
+
+== 示例文档：code.md
+
+[source,markdown]
+----
+This is a Java sample application:
+
+```java
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class DemoApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class, args);
+    }
+}
+```
+
+Markdown also provides the possibility to `use inline code formatting throughout` the entire sentence.
+
+---
+
+Another possibility is to set block code without specific highlighting:
+
+```
+./mvnw spring-javaformat:apply
+```
+----
+
+行为：MarkdownDocumentReader 处理 Markdown 内容并根据配置创建 Document 对象：
+
+* 标头在 Document 对象中变为元数据。
+* 段落成为 Document 对象的内容。
+* 代码块可以分为它们自己的 Document 对象或包含在周围的文本中。
+* 块引用可以分成它们自己的 Document 对象或包含在周围的文本中。
+* 水平规则可用于将内容拆分为单独的 Document 对象。
+
+阅读器在 Document 对象的内容中保留内联代码、列表和文本样式等格式。

@@ -1,0 +1,197 @@
+[[subagents]]
+= 子代理
+
+include::partial$incubating-note.adoc[]
+
+子代理是另一个 xref:agents/foundations.adoc[`Agent<I, O>`]，它使用自己的模型、工具、指令和对话来处理任务的一部分，然后返回其输出。
+这可以使每个代理的上下文保持集中，并只为每个代理提供其任务所需的工具和权限。
+代理以两种方式运行子代理：
+
+[cols="1,3,3", options="header"]
+|===
+| |作为节点|作为工具
+
+| 创建于
+| `AgentNodes.subAgent(name, agent)`
+| `AgentTools.asToolCallback(agent)`
+
+| 运行时
+| 父代理的图到达该节点。
+| 父代理的模型调用该工具。
+
+| 输入输出
+| 代理的输入和输出。
+| 模型选择的参数，输出序列化为 JSON。
+
+| 对话
+| 默认情况下，家长对话的副本。
+| 空：子代理只知道模型传递给它的内容。
+
+| 选择它是为了
+| 预先知道的步骤，例如先进行分类再进行搜索，请参阅 <<graph-agent>>。
+| 委托由模型决定，就像助理在需要时将部分任务交给专门的代理，参见<<subagents-as-tools>>。
+|===
+
+[[graph-agent]]
+== 图形代理
+
+`GraphAgent` 没有模型、工具或指令：它的节点运行用 `AgentNodes.subAgent(..)` 创建的子代理，并且它的图决定下一个运行哪个。
+它适合预先知道步骤的情况，因为步骤的顺序是确定的，并且每个步骤都是键入的。
+它的图是使用与 xref:agents/graph.adoc[`ModelGraphAgent`] 相同的节点和边构建的，它还可以运行子代理节点来委托其部分任务。
+与子图不同，子图是同一代理的片段，子代理带来自己的模型、工具和指令。
+
+`ChatClientAgent` 将现有的 xref:agents/chat-client.adoc[`ChatClient`] 引入图中，并具有自己的模型、工具和 Advisor。
+以下代理处理取消的航班：`ChatClient` 将乘客的消息分类到 `Disruption`，然后两个代理同时搜索重新预订选项，每个代理都有自己的说明和工具，找到的第一个选项获胜：
+
+image::agents/graph-agent.svg[A GraphAgent running a ChatClientAgent, then two ModelGraphAgents in parallel]
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Agent<String, Disruption> triage = ChatClientAgent.of(triageClient, Disruption.class);
+
+Graph<Disruption, Option> search = ToolCallLoop.builder()
+    .inputType(Disruption.class)
+    .outputType(Option.class)
+    .build();
+Agent<Disruption, Option> flights = ModelGraphAgent.builder(search, chatModel)
+    .instructions("Find a seat on another flight of our airline")
+    .tools(flightTools)
+    .build();
+Agent<Disruption, Option> rail = ModelGraphAgent.builder(search, chatModel)
+    .instructions("Find a train to the destination")
+    .tools(railTools)
+    .build();
+
+Node<Disruption, List<Option>> rebook = AgentNodes.parallel("rebook",
+        List.of(AgentNodes.subAgent("flights", flights), AgentNodes.subAgent("rail", rail)),
+        SelectionPolicy.<Option>first().withTimeout(Duration.ofSeconds(30)));
+
+Graph<String, List<Option>> graph = Graph.sequence(AgentNodes.subAgent("triage", triage))
+    .then(rebook)
+    .build();
+Agent<String, List<Option>> agent = GraphAgent.builder(graph).build();
+
+List<Option> options = agent.result("My flight to Lyon is cancelled").output();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val triage = ChatClientAgent.of(triageClient, Disruption::class.java)
+
+val search = toolCallLoop<Disruption, Option>()
+val flights = modelGraphAgent<Disruption, Option>(chatModel) {
+    instructions("Find a seat on another flight of our airline")
+    tools(flightTools)
+    start then subgraph("search", search) then end
+}
+val rail = modelGraphAgent<Disruption, Option>(chatModel) {
+    instructions("Find a train to the destination")
+    tools(railTools)
+    start then subgraph("search", search) then end
+}
+
+val agent = graphAgent<String, List<Option>> {
+    val rebook = parallel("rebook", SelectionPolicy.first<Option>().withTimeout(Duration.ofSeconds(30)),
+            subAgent("flights", flights), subAgent("rail", rail))
+    start then subAgent("triage", triage) then rebook then end
+}
+
+val options = agent.result("My flight to Lyon is cancelled").output()
+----
+======
+
+`AgentNodes.parallel(..)` 立即运行其节点，每个节点都有自己的线程，在 Java 21 及更高版本上是虚拟的。
+`SelectionPolicy` 决定节点返回哪个输出，以及何时停止等待其他分支，然后取消其他分支：`all()`、`first()` 成功或 `atLeast(n, timeout)` 法定人数。
+
+NOTE: `ChatClientAgent` 从运行的对话中获取历史记录，因此其 `ChatClient` 不应具有内存 Advisor：改为在顶级代理上启用 `SessionFeature`，请参阅 xref:agents/foundations.adoc#built-in-features[ 内置功能]。
+
+[[subagent-conversation]]
+=== 子代理的对话
+
+赋予 `AgentNodes.subAgent(..)` 的 `ExecutionContextPropagation` 决定子代理的对话从哪里开始：
+
+[cols="1,4", options="header"]
+|===
+| 传播|子代理的对话
+
+| `DELEGATED`，默认
+| 从父母的谈话副本开始。
+完成后，只有其请求和最终答案会附加到父级的对话中，而不是其工具调用中。
+
+| `FORKED`，并行分支的默认值
+| 从父母的谈话副本开始，没有任何信息返回给父母。
+
+| `ISOLATED`
+| 开始是空的。
+|===
+
+`ExecutionContextPropagation.builder()` 创建自定义传播，它可以使用所选消息启动子代理的对话，或降低其迭代预算。
+
+[[subagents-as-tools]]
+== 代理作为工具
+
+`AgentTools.asToolCallback(agent)` 将任何 `Agent<I, O>` 转换为 xref:tools/index.adoc[tool]，由代理的 `name(..)` 和 `description(..)` 命名和描述，其参数是代理的输入。
+与任何其他工具一样，父模型决定何时调用它，因此它可以与 `ChatClient` 以及 `ModelGraphAgent` 一起使用。
+
+以下助手使用 `ChatClient` 和 `ModelGraphAgent` 构建，调用由其自己的代理运行的 xref:agents/graph.adoc#model-graph-agent[ModelGraphAgent] 的预测图作为工具：
+
+[tabs]
+======
+Java::
++
+[source,java]
+----
+Agent<Trip, Forecast> forecaster = ModelGraphAgent.builder(forecast, chatModel)
+    .name("forecaster")
+    .description("Forecasts the weather of a trip")
+    .tools(new WeatherTools())
+    .build();
+
+// With a ChatClient
+ChatClient chatClientAssistant = chatClientBuilder
+    .defaultSystem("You help travelers plan trips")
+    .defaultTools(AgentTools.asToolCallback(forecaster))
+    .build();
+
+// With a ModelGraphAgent
+Agent<String, String> modelGraphAssistant = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
+    .instructions("You help travelers plan trips")
+    .toolCallbacks(AgentTools.asToolCallback(forecaster))
+    .build();
+----
+
+Kotlin::
++
+[source,kotlin]
+----
+val forecaster = modelGraphAgent<Trip, Forecast>(chatModel) {
+    name("forecaster")
+    description("Forecasts the weather of a trip")
+    tools(WeatherTools())
+    start then subgraph("forecast", forecast) then end
+}
+
+// With a ChatClient
+val chatClientAssistant = chatClientBuilder
+    .defaultSystem("You help travelers plan trips")
+    .defaultTools(AgentTools.asToolCallback(forecaster))
+    .build()
+
+// With a ModelGraphAgent
+val modelGraphAssistant = modelGraphAgent<String, String>(chatModel) {
+    instructions("You help travelers plan trips")
+    toolCallbacks(AgentTools.asToolCallback(forecaster))
+    start then subgraph("loop", toolCallLoop<String, String>()) then end
+}
+----
+======
+
+子代理以空对话开始，并且只有其输出作为工具调用的结果返回到父代理，这使其自己的工具调用脱离父代理的上下文。
+由 `Agent<I, O>` 调用，子代理运行嵌套在其父级运行中：它继承了运行的属性，如经过身份验证的调用者，模型既无法看到也无法伪造，并且父级的特征观察其步骤。
+它由普通的 `ChatClient` 调用，以自己的运行方式运行。

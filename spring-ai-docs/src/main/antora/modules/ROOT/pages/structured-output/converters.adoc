@@ -1,0 +1,338 @@
+[[StructuredOutputConverter]]
+= 输出转换器
+:page-aliases: api/structured-output-converter.adoc, api/structured-output/converters.adoc
+
+xref:structured-output/index.adoc[ 高级 `.entity(...)` API] 构建在 `StructuredOutputConverter` 抽象之上。
+大多数应用程序从不直接使用它。
+当您需要执行以下操作时，请使用此较低级别的 API：
+
+* 解析内置转换器拒绝的答案，例如 JSON 周围的解释；
+* 生成 JSON 以外的格式，例如 YAML 或 CSV；
+* 使用具有低电平 xref:models/chat.adoc[`ChatModel`] API 的转换器。
+
+转换器在模型调用之前和之后参与。
+在调用之前，它提供添加到提示词的格式指令。
+调用后，它将答案的文本转换为目标类型的实例：
+
+image::spring-ai-structured-output.svg[Structured output with format instructions,860,opts=inline]
+
+TIP: 格式指令要求模型提供格式，但不能强制它。
+将转换器与 xref:structured-output/validation.adoc[架构验证] 结合使用，或在模型支持的情况下使用 xref:structured-output/native.adoc[提供者本机结构化输出] 。
+
+转换器不用于 xref:tools/index.adoc[工具调用]，其参数已经结构化。
+
+== 结构化输出 API
+
+`StructuredOutputConverter` 接口将 Spring https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/converter/Converter.html[`Converter<String, T>`] 接口与 `FormatProvider` 结合起来：
+
+[source,java]
+----
+public interface StructuredOutputConverter<T> extends Converter<String, T>, FormatProvider {
+
+	String NO_JSON_SCHEMA = "";
+
+	default String getJsonSchema() {
+		return NO_JSON_SCHEMA;
+	}
+}
+
+public interface FormatProvider {
+
+	String getFormat();
+}
+----
+
+* `getFormat()` 返回模型的格式指令。
+* `convert(String)` 将答案的文本转换为目标类型 `T`。
+* `getJsonSchema()` 返回目标类型的 JSON 架构（如果转换器有）。
+
+例如，`MapOutputConverter` 返回以下格式指令：
+
+----
+Your response should be in JSON format.
+The data structure for the JSON should match this Java class: java.util.HashMap
+Do not include any explanations, only provide a RFC8259 compliant JSON response following this format without deviation.
+Remove the ```json markdown surrounding the output including the trailing "```".
+----
+
+对于低级 `ChatModel` API，您可以自己将格式指令添加到提示词，通常是通过带有 `+{format}+` 占位符的 xref:prompts/index.adoc#_prompttemplate[PromptTemplate]：
+
+image::spring-ai-converter-flow.svg[How a converter takes part in a ChatModel call,900,opts=inline]
+
+[source,java]
+----
+StructuredOutputConverter<ActorsFilms> converter = new BeanOutputConverter<>(ActorsFilms.class);
+
+Prompt prompt = PromptTemplate.builder()
+	.template("""
+		Generate the filmography of 5 movies for {actor}.
+		{format}
+		""")
+	.variables(Map.of("actor", "Tom Hanks", "format", converter.getFormat()))
+	.build()
+	.create();
+
+String text = chatModel.call(prompt).getResult().getOutput().getText();
+ActorsFilms actorsFilms = converter.convert(text);
+----
+
+当您致电 `.entity(...)` 时，`ChatClient` 会为您完成所有这些工作。
+
+[[_getjsonschema]]
+=== `getJsonSchema()`的角色
+
+`getJsonSchema()` 在 2.0 中作为 `StructuredOutputConverter` 的默认方法添加，允许转换器参与 xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 和 xref:structured-output/validation.adoc[`validateSchema()`]。
+返回目标类型的架构，通常通过委托给 `BeanOutputConverter` 来实现，这两个选项都有效。
+如果将其保留为默认值（不会返回任何模式），则 `useProviderStructuredOutput()` 会退回到格式指令，而 `validateSchema()` 会抛出 `IllegalArgumentException`。
+
+=== 可用转换器
+
+image::spring-ai-converter-hierarchy.svg[The structured output converters,860,opts=inline]
+
+* `BeanOutputConverter<T>` 将答案转换为 Java 类、记录或以 link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/ParameterizedTypeReference.html[`ParameterizedTypeReference`] 形式给出的通用类型。
+其格式指令包含类型的 JSON 架构，根据 JSON 架构草案 2020-12 生成。
+它清理答案的文本，请参阅 <<cleaning-the-response>>，并使用 Jackson `JsonMapper` 对其进行解析。
+这是`.entity(Class)` 和`.entity(ParameterizedTypeReference)` 使用的转换器。
+* `MapOutputConverter` 将答案转换为 `Map<String, Object>`。
+它扩展了 `AbstractMessageOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/messaging/converter/MessageConverter.html[`MessageConverter`] 解析文本。
+* `ListOutputConverter` 将逗号分隔的答案转换为 `List<String>`。
+它扩展了 `AbstractConversionServiceOutputConverter`，它使用 Spring link:https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/core/convert/ConversionService.html[`ConversionService`] 转换文本。
+
+[[cleaning-the-response]]
+== 清理响应
+
+模型经常在他们被要求的 JSON 周围添加一些东西：降价代码围栏，或者思维模型的推理。
+在 `BeanOutputConverter` 解析答案之前，它会通过 `ResponseTextCleaner` 传递文本。
+默认的清理器按以下顺序应用：
+
+. `WhitespaceCleaner` 修剪前导和尾随空白。
+. `ThinkingTagCleaner` 删除了推理块，例如 `<thinking>...</thinking>` (Amazon Nova)、`<think>...</think>` (Qwen) 和 `<reasoning>...</reasoning>`。
+. `MarkdownCodeBlockCleaner` 删除了围绕整个答案的代码围栏，例如 ` ```json `。
+. `WhitespaceCleaner` 再次修剪结果。
+
+要更改清洁，请将您自己的清洁器以及可选的 `JsonMapper` 传递给 `BeanOutputConverter` 构造函数。
+`ResponseTextCleaner` 有一个方法 `clean(String)`，因此 lambda 就可以了，而 `CompositeResponseTextCleaner` 则链接多个清理器。
+自定义清理程序会替换默认清理程序，因此请添加您仍然需要的默认步骤。
+
+== 使用转换器
+
+以下部分显示了带有 `ChatClient` API 和低电平 `ChatModel` API 的每个转换器。
+这些示例使用此记录：
+
+[source,java]
+----
+record ActorsFilms(String actor, List<String> movies) {
+}
+----
+
+=== Bean 输出转换器
+
+对于 `ChatClient`：
+
+[source,java]
+----
+ActorsFilms actorsFilms = ChatClient.create(chatModel).prompt()
+	.user(u -> u.text("Generate the filmography of 5 movies for {actor}.")
+		.param("actor", "Tom Hanks"))
+	.call()
+	.entity(ActorsFilms.class);
+----
+
+对于 `ChatModel`：
+
+[source,java]
+----
+BeanOutputConverter<ActorsFilms> converter = new BeanOutputConverter<>(ActorsFilms.class);
+
+Prompt prompt = PromptTemplate.builder()
+	.template("""
+		Generate the filmography of 5 movies for {actor}.
+		{format}
+		""")
+	.variables(Map.of("actor", "Tom Hanks", "format", converter.getFormat()))
+	.build()
+	.create();
+
+ActorsFilms actorsFilms = converter.convert(chatModel.call(prompt).getResult().getOutput().getText());
+----
+
+==== 生成模式中的属性排序
+
+`BeanOutputConverter` 在为记录和类生成模式时遵循 Jackson `@JsonPropertyOrder` 注释：
+
+[source,java]
+----
+@JsonPropertyOrder({"actor", "movies"})
+record ActorsFilms(String actor, List<String> movies) {
+}
+----
+
+==== 通用类型
+
+将 `ParameterizedTypeReference` 用于通用目标类型，例如记录列表。
+对于 `ChatClient`：
+
+[source,java]
+----
+List<ActorsFilms> actorsFilms = ChatClient.create(chatModel).prompt()
+	.user("Generate the filmography of 5 movies for Tom Hanks and Bill Murray.")
+	.call()
+	.entity(new ParameterizedTypeReference<List<ActorsFilms>>() {});
+----
+
+使用 `ChatModel`，将相同的类型传递给转换器：
+
+[source,java]
+----
+BeanOutputConverter<List<ActorsFilms>> converter =
+	new BeanOutputConverter<>(new ParameterizedTypeReference<List<ActorsFilms>>() {});
+----
+
+其余部分与前面的示例相同。
+
+=== 地图输出转换器
+
+对于 `ChatClient`：
+
+[source,java]
+----
+Map<String, Object> result = ChatClient.create(chatModel).prompt()
+	.user("Provide an array of the numbers from 1 to 9 under the key 'numbers'.")
+	.call()
+	.entity(new MapOutputConverter());
+----
+
+对于 `ChatModel`：
+
+[source,java]
+----
+MapOutputConverter converter = new MapOutputConverter();
+
+Prompt prompt = PromptTemplate.builder()
+	.template("""
+		Provide an array of the numbers from 1 to 9 under the key 'numbers'.
+		{format}
+		""")
+	.variables(Map.of("format", converter.getFormat()))
+	.build()
+	.create();
+
+Map<String, Object> result = converter.convert(chatModel.call(prompt).getResult().getOutput().getText());
+----
+
+`.entity(new ParameterizedTypeReference<Map<String, Object>>() {})` 也返回一个映射，但是通过 `BeanOutputConverter`，在格式指令中带有 JSON 架构。
+
+=== 列表输出转换器
+
+对于 `ChatClient`：
+
+[source,java]
+----
+List<String> flavors = ChatClient.create(chatModel).prompt()
+	.user(u -> u.text("List five {subject}.")
+		.param("subject", "ice cream flavors"))
+	.call()
+	.entity(new ListOutputConverter());
+----
+
+对于 `ChatModel`：
+
+[source,java]
+----
+ListOutputConverter converter = new ListOutputConverter();
+
+Prompt prompt = PromptTemplate.builder()
+	.template("""
+		List five {subject}.
+		{format}
+		""")
+	.variables(Map.of("subject", "ice cream flavors", "format", converter.getFormat()))
+	.build()
+	.create();
+
+List<String> flavors = converter.convert(chatModel.call(prompt).getResult().getOutput().getText());
+----
+
+== 定制清洁和定制转换器
+
+=== 从散文中提取 JSON
+
+仅当栅栏包围整个答案时，默认清理器才会删除代码栅栏。
+当模型在JSON之前或之后写入解释时，答案仍然无法解析：
+
+[source,text]
+----
+Here's the filmography:
+```json
+{ "actor": "Tom Hanks", "movies": ["Forrest Gump", "Cast Away"] }
+```
+----
+
+自定义清洁器可以剪切 JSON 对象。
+这个保留了推理块的删除，然后将文本从第一个 `{` 到最后一个 `}`：
+
+[source,java]
+----
+ResponseTextCleaner extractJson = text -> {
+	if (text == null) {
+		return null;
+	}
+	int start = text.indexOf('{');
+	int end = text.lastIndexOf('}');
+	return (start >= 0 && end > start) ? text.substring(start, end + 1) : text;
+};
+
+BeanOutputConverter<ActorsFilms> converter = new BeanOutputConverter<>(ActorsFilms.class, null,
+		CompositeResponseTextCleaner.builder()
+			.addCleaner(new ThinkingTagCleaner())
+			.addCleaner(extractJson)
+			.build());
+
+ActorsFilms films = chatClient.prompt()
+	.user("Generate the filmography for a random actor.")
+	.call()
+	.entity(converter);
+----
+
+该转换器仍然是 `BeanOutputConverter`，因此它仍然具有 JSON 模式，并且 xref:structured-output/validation.adoc[`validateSchema()`] 和 xref:structured-output/native.adoc[`useProviderStructuredOutput()`] 与 `.entity(ActorsFilms.class)` 一起工作。
+
+=== 编写转换器
+
+如果要改变的不仅仅是清洁工作，请实施 `StructuredOutputConverter` 并将您保留的部分委托给 `BeanOutputConverter`。
+也委托 `getJsonSchema()`，以便两个选项都继续工作，请参阅 <<_getjsonschema,`getJsonSchema()`>> 的角色：
+
+[source,java]
+----
+public class AuditingOutputConverter<T> implements StructuredOutputConverter<T> {
+
+	private static final Logger logger = LoggerFactory.getLogger(AuditingOutputConverter.class);
+
+	private final BeanOutputConverter<T> delegate;
+
+	public AuditingOutputConverter(Class<T> type) {
+		this.delegate = new BeanOutputConverter<>(type);
+	}
+
+	@Override
+	public String getFormat() {
+		return this.delegate.getFormat();
+	}
+
+	@Override
+	public String getJsonSchema() {
+		return this.delegate.getJsonSchema();
+	}
+
+	@Override
+	public T convert(String text) {
+		logger.debug("Model answer: {}", text);
+		return this.delegate.convert(text);
+	}
+}
+----
+
+=== 非 JSON 格式
+
+对于 JSON 以外的格式，例如用于配置的 YAML 或用于提取数据的 CSV，请从头开始实现 `StructuredOutputConverter`：编写您自己的 `getFormat()` 指令和您自己的 `convert(...)` 解析器。
+将 `getJsonSchema()` 保留为默认值：格式说明单独指导模型，当您调用 `useProviderStructuredOutput()` 时也是如此。
+不要使用这样的转换器调用 `validateSchema()`，因为如果没有模式，它会抛出 `IllegalArgumentException`。

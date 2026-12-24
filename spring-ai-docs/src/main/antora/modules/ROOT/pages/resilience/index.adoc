@@ -1,0 +1,15 @@
+[[resilience]]
+= 弹性和安全性
+
+模型提供者失败、受到限制和超时，用户和模型都会产生您可能不想传递的内容。
+本节介绍了帮助应用程序应对的功能。
+
+* xref:resilience/retry.adoc[Retry] 描述了如何重试失败的模型调用以及如何调整它。
+* xref:resilience/guardrails.adoc[Guardrails] 描述了如何在不需要的输入到达模型之前阻止它，以及如何使用审核模型检查内容。
+
+相关主题：
+
+* xref:structured-output/validation.adoc[模式验证和自校正] 当模型返回与预期模式不匹配的输出时重试。
+* xref:tools/confirmation.adoc[工具调用确认] 要求人员在运行之前批准工具调用。
+* xref:observability/index.adoc[Observability] 显示应用程序和模型正在做什么。
+* xref:agents/agent-utils.adoc[Spring AI Agent Utils]（社区）在 Docker 容器中运行代理的 shell 命令，并根据信号停止正在运行的代理。

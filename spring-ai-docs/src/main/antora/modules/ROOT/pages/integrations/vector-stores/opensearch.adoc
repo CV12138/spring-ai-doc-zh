@@ -1,0 +1,316 @@
+= 开放搜索
+:page-aliases: api/vectordbs/opensearch.adoc
+
+本部分将引导您完成设置 `OpenSearchVectorStore` 以存储文档嵌入并执行相似性搜索。
+
+link:https://opensearch.org[OpenSearch] 是一个开源搜索和分析引擎，最初是从 Elasticsearch 派生出来的，根据 Apache License 2.0 分发。
+它通过简化 AI 生成的资产的集成和管理来增强 AI 应用程序开发。
+OpenSearch 支持向量、词汇和混合搜索功能，利用先进的向量数据库功能来促进低延迟查询和相似性搜索，如 link:https://opensearch.org/platform/search/vector-database.html[向量数据库页面] 上详细介绍的。
+
+link:https://opensearch.org/docs/latest/search-plugins/knn/index/[OpenSearch k-NN] 功能允许用户从大型数据集中查询向量嵌入。
+嵌入是数据对象的数字表示，例如文本、图像、音频或文档。
+嵌入可以存储在索引中并使用各种相似性函数进行查询。
+
+== 先决条件
+
+* A running OpenSearch instance.
+可以使用以下选项：
+** link:https://opensearch.org/docs/latest/opensearch/install/index/[Self-Managed OpenSearch]
+** link:https://docs.aws.amazon.com/opensearch-service/[Amazon OpenSearch Service]
+* 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `OpenSearchVectorStore` 存储的嵌入。
+
+== 自动配置
+
+Spring AI 为 OpenSearch 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-opensearch</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-opensearch'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+初学者带来了 AWS SDK 模块 `apache-client`、`auth` 和 `regions`，因此 Amazon OpenSearch Service 配置默认处于活动状态。
+要连接到自我管理的 OpenSearch 集群，请将其关闭并设置集群 URI：
+
+[source,properties]
+----
+spring.ai.vectorstore.opensearch.aws.enabled=false
+spring.ai.vectorstore.opensearch.uris=http://localhost:9200
+----
+
+如果没有 `aws.enabled=false`，自动配置会根据 `aws.*` 属性构建 AWS 客户端，并忽略 `uris`、`username` 和 `password`。
+如果未设置 `aws.*` 属性，应用程序将无法启动。
+
+NOTE: `spring-ai-starter-vector-store-aws-opensearch` 入门版仅添加 AWS SDK `apache-client` 模块，不添加 `auth` 和 `regions`。
+因此，它本身不会激活 Amazon OpenSearch Service 配置，并且商店通过 `uris` 进行连接。
+对于 Amazon OpenSearch Service，请使用 `spring-ai-starter-vector-store-opensearch`，或在 AWS 启动器旁边添加 `software.amazon.awssdk:auth` 模块（它会带来 `regions`）。
+
+请查看向量存储的 xref:#_configuration_properties[配置参数] 列表，了解默认值和配置选项。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `OpenSearchVectorStore` 自动连接为向量存储：
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List<Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to OpenSearch
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+=== 配置属性
+
+要连接到 OpenSearch 并使用 `OpenSearchVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置：
+
+[source,yaml]
+----
+spring:
+  ai:
+    vectorstore:
+      opensearch:
+        uris: <opensearch instance URIs>
+        username: <opensearch username>
+        password: <opensearch password>
+        index-name: spring-ai-document-index
+        initialize-schema: true
+        similarity: cosinesimil
+        read-timeout: <time to wait for response>
+        connection-timeout: <time to wait until connection established>
+        path-prefix: <custom path prefix>
+        ssl-bundle: <name of SSL bundle>
+        aws:  # Only for Amazon OpenSearch Service; set enabled: false for a self-managed cluster
+          enabled: true
+          domain-name: <optional domain name, prepended to the host>
+          host: <aws opensearch host>
+          service-name: <aws service name>
+          access-key: <aws access key>
+          secret-key: <aws secret key>
+          region: <aws region>
+----
+
+以 `spring.ai.vectorstore.opensearch.*` 开头的属性用于配置 `OpenSearchVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.opensearch.uris`| OpenSearch 集群端点的 URI | -
+|`spring.ai.vectorstore.opensearch.username`|访问OpenSearch集群的用户名 | -
+|`spring.ai.vectorstore.opensearch.password`|指定用户名的密码| -
+|`spring.ai.vectorstore.opensearch.index-name`|存储向量的索引名称 | `spring-ai-document-index`
+|`spring.ai.vectorstore.opensearch.initialize-schema`|是否初始化所需的schema | `false`
+|`spring.ai.vectorstore.opensearch.similarity`|使用的相似函数（k-NN 空间类型）（cosinesimil、l1、l2、linf、内积）| `cosinesimil`
+|`spring.ai.vectorstore.opensearch.use-approximate-knn`|是否使用近似 k-NN 来加快搜索速度。如果为 true，则使用基于 HNSW 的近似搜索。如果为 false，则使用精确的强力 k-NN。请参阅 link:https://opensearch.org/docs/latest/search-plugins/knn/approximate-knn/[ 近似 k-NN] 和 link:https://opensearch.org/docs/latest/search-plugins/knn/knn-score-script/[E 精确 k-NN] | `false`
+|`spring.ai.vectorstore.opensearch.dimensions`|用于验证的向量大小、内置索引映射以及自定义映射中的维度占位符。
+未设置时，新的内置近似映射使用 1536；精确映射和自定义映射占位符使用嵌入模型的大小。
+保留自定义映射中的硬编码维度。
+对于现有索引，从其映射中读取未设置的大小。 | -
+|`spring.ai.vectorstore.opensearch.mapping-json`|索引的自定义 JSON 映射。覆盖默认映射生成。 | -
+|`spring.ai.vectorstore.opensearch.read-timeout`|等待对端端点响应的时间。 0 - 无穷大。 | -
+|`spring.ai.vectorstore.opensearch.connection-timeout`|等待连接建立的时间。 0 - 无穷大。 | -
+|`spring.ai.vectorstore.opensearch.path-prefix`| OpenSearch API 端点的路径前缀。当 OpenSearch 位于具有非根路径的反向代理后面时很有用。 | -
+|`spring.ai.vectorstore.opensearch.ssl-bundle`| SSL 连接时使用的 SSL 捆绑包的名称 | -
+|`spring.ai.vectorstore.opensearch.aws.enabled`|当 AWS SDK 位于类路径上时是否使用 Amazon OpenSearch Service 客户端。
+对于自我管理集群，将其设置为 `false`。 | `true`
+|`spring.ai.vectorstore.opensearch.aws.domain-name`|可选域名。
+设置后，客户端将连接到 `<domain-name>.<host>`。 | -
+|`spring.ai.vectorstore.opensearch.aws.host`| Amazon OpenSearch Service 终端节点的主机名 | -
+|`spring.ai.vectorstore.opensearch.aws.service-name`|用于签署请求的 AWS 服务名称，例如托管域的 `es` 或 OpenSearch Serverless 的 `aoss` | -
+|`spring.ai.vectorstore.opensearch.aws.access-key`| AWS 访问密钥 | -
+|`spring.ai.vectorstore.opensearch.aws.secret-key`| AWS 密钥 | -
+|`spring.ai.vectorstore.opensearch.aws.region`| AWS 区域 | -
+|===
+
+[NOTE]
+====
+自动配置创建一个 `OpenSearchClient`，`spring.ai.vectorstore.opensearch.aws.enabled` 决定使用哪一个。
+该属性仅由自动配置条件读取，因此它没有配置元数据并且您的 IDE 不会完成它。
+
+- 如果 AWS SDK `auth`、`regions` 和 `apache-client` 模块位于类路径上并且 `aws.enabled` 不是 `false`，则客户端签署 Amazon OpenSearch Service 请求并使用 `aws.*` 属性。
+`spring-ai-starter-vector-store-opensearch` 启动器将这些模块放在类路径上。
+- 如果 `aws.enabled` 是 `false`，或者缺少其中一个模块，客户端将通过 `username`、`password` 和 `path-prefix` 连接到 `uris`。
+
+在这两种情况下，`connection-timeout`、`read-timeout` 和 `ssl-bundle` 均适用。
+因此，当您使用 `spring-ai-starter-vector-store-opensearch` 启动器时，或者当 AWS SDK 位于其他服务的类路径上时，自管理集群需要 `aws.enabled=false`。
+====
+
+[NOTE]
+====
+当 OpenSearch 在使用非根路径的反向代理后面运行时，`path-prefix` 属性允许您指定自定义路径前缀。
+例如，如果您的 OpenSearch 实例可通过 `https://example.com/opensearch/` 而不是 `https://example.com/` 进行访问，则您可以设置 `path-prefix: /opensearch`。
+====
+
+可以使用以下相似度函数：
+
+* `cosinesimil` - 默认，适用于大多数用例。
+测量向量之间的余弦相似度。
+* `l1` - 向量之间的曼哈顿距离。
+* `l2` - 向量之间的欧几里得距离。
+* `linf` - 向量之间的切比雪夫距离。
+
+== 更新插入支持
+
+`OpenSearchVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换现有文档，因此使用稳定的 id 重新运行不会创建重复项。
+Upsert 需要将 `manageDocumentIds` 设为默认值 `true`，因为关闭该选项后 OpenSearch 会生成自己的 id，并且无法通过 id 替换文档。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 手动配置
+
+您可以手动配置 OpenSearch 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-opensearch-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-opensearch-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-opensearch-store'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+创建一个 OpenSearch 客户端 bean：
+
+[source,java]
+----
+// org.apache.hc.core5.http.HttpHost
+// org.opensearch.client.transport.httpclient5.ApacheHttpClient5TransportBuilder
+@Bean
+public OpenSearchClient openSearchClient() throws URISyntaxException {
+    HttpHost host = HttpHost.create("http://localhost:9200");
+    OpenSearchTransport transport = ApacheHttpClient5TransportBuilder.builder(host).build();
+    return new OpenSearchClient(transport);
+}
+----
+
+然后使用构建器模式创建 `OpenSearchVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(OpenSearchClient openSearchClient, EmbeddingModel embeddingModel) {
+    return OpenSearchVectorStore.builder(openSearchClient, embeddingModel)
+        .index("custom-index")                // Optional: defaults to "spring-ai-document-index"
+        .similarityFunction("l2")             // Optional: defaults to "cosinesimil"
+        .useApproximateKnn(true)              // Optional: defaults to false (exact k-NN)
+        .dimensions(1536)                     // Optional: explicit vector size, see the defaults above
+        .initializeSchema(true)               // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+=== 自定义映射
+
+仅当存储创建索引时才使用使用 `mappingJson` 或 `spring.ai.vectorstore.opensearch.mapping-json` 设置的自定义映射；它不会更改现有索引。
+映射中的固定大小（例如 `"dimension": 4`）创建一个接受四维向量的字段。
+如果您还配置了 `dimensions`，请将其设置为相同的值：它控制验证，但不会重写映射中的固定大小。
+要让存储填写大小，请写入 `"dimension": %s`，它会成为配置的 `dimensions`，或者在未配置时成为嵌入模型的大小。
+要创建索引而不调用嵌入模型，请显式配置 `dimensions`。
+
+== 元数据过滤
+
+您还可以将通用、可移植的 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 OpenSearch 结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("author in ['john', 'jill'] && 'article_type' == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("author", "john", "jill"),
+        b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为专有的 OpenSearch link:https://opensearch.org/docs/latest/query-dsl/full-text/query-string/[Query 字符串 query]。
+
+例如，这个便携式过滤器表达式：
+
+[source,sql]
+----
+author in ['john', 'jill'] && 'article_type' == 'blog'
+----
+
+被转换为专有的 OpenSearch 过滤器格式：
+
+[source,text]
+----
+metadata.author:(john OR jill) AND metadata.article_type:blog
+----
+
+== 访问本机客户端
+
+OpenSearch 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 OpenSearch 客户端 (`OpenSearchClient`) 的访问：
+
+[source,java]
+----
+OpenSearchVectorStore vectorStore = context.getBean(OpenSearchVectorStore.class);
+Optional<OpenSearchClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    OpenSearchClient client = nativeClient.get();
+    // Use the native client for OpenSearch-specific operations
+}
+----
+
+本机客户端使您可以访问 OpenSearch 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 界面公开。

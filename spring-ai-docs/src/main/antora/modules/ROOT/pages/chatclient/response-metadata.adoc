@@ -1,0 +1,250 @@
+= 聊天回复元数据
+:page-aliases: api/usage-handling.adoc
+
+使用 AI（例如 OpenAI 的 ChatGPT）会消耗资源，并根据使用情况和通过 API 向 AI 发出的请求生成由 AI 提供程序返回的指标。
+消耗通常采用在给定时间范围内（例如每月）提出的请求或使用 Token 的形式，AI 提供商使用 AI 提供商来衡量此消耗并重置限制。
+您的费率限制直接由您与 AI 提供商注册时的计划决定。
+例如，您可以通过以下链接查看有关 OpenAI 的 https://platform.openai.com/docs/guides/rate-limits?context=tier-free[速率限制] 和 https://openai.com/pricing#language-models[计划] 的详细信息。
+
+为了帮助深入了解您的 AI（模型）消耗和一般用法，Spring AI 提供了一个 API 来内省 AI 提供商在其 API 中返回的元数据。
+
+Spring AI 定义了 3 个主要类型来检查这些指标：`ChatResponseMetadata`、`RateLimit` 和 `Usage`。
+所有这些类型都可以通过 AI 请求返回和启动的 `ChatResponse` 以编程方式访问。
+
+[[ChatResponseMetadata]]
+== `ChatResponseMetadata`
+
+当通过 AI 提供程序的 API 发出 AI 请求并返回 AI 响应时，Spring AI 会自动创建 `ChatResponseMetadata` 的实例。
+您可以使用以下命令从 `ChatResponse` 访问 AI 提供程序元数据：
+
+.从 `ChatResponse` 访问 `ChatResponseMetadata`
+[source,java]
+----
+ChatResponse response = chatModel.call(prompt);
+
+ChatResponseMetadata metadata = response.getMetadata();
+
+String id = metadata.getId();
+String model = metadata.getModel();
+RateLimit rateLimit = metadata.getRateLimit();
+Usage usage = metadata.getUsage();
+PromptMetadata promptMetadata = metadata.getPromptMetadata();
+----
+
+您可能会想象，您可以使用 AI 来限制您自己的 Spring 应用程序的速率，或者限制 `Prompt` 的大小，从而以自动化、智能和实时的方式影响您的 Token 使用。
+至少，您可以简单地收集这些指标来监控和报告您的消耗情况。
+
+[[RateLimit]]
+== 速率限制
+
+`RateLimit` 接口提供对 AI 提供商在发出 AI 请求时返回的有关 API 使用情况的实际信息的访问。
+
+.`RateLimit`接口
+[source,java]
+----
+interface RateLimit {
+
+	Long getRequestsLimit();
+
+	Long getRequestsRemaining();
+
+	Duration getRequestsReset();
+
+	Long getTokensLimit();
+
+	Long getTokensRemaining();
+
+	Duration getTokensReset();
+
+}
+----
+
+`requestsLimit` 和 `requestsRemaining` 让您知道根据您注册时选择的 AI 提供商计划，您总共可以发出多少个 AI 请求以及在给定时间范围内的剩余余额。
+`requestsReset` 返回时间范围到期之前的 `Duration` 时间，并根据您选择的计划重置您的限制。
+`tokensLimit`、`tokensRemaining` 和 `tokensReset` 的方法类似，但重点关注 Token 限制、平衡和重置。
+
+.从 `ChatResponseMetadata` 访问 `RateLimit`
+[source,java]
+----
+RateLimit rateLimit = metadata.getRateLimit();
+
+Long tokensRemaining = rateLimit.getTokensRemaining();
+
+// do something interesting with the RateLimit metadata
+----
+
+AI 提供程序（例如 https://developers.openai.com/api/docs/guides/rate-limits#rate-limits-in-headers[OpenAI]）在其 REST API 响应的 HTTP 标头中返回速率限制信息。
+当模型实现映射这些标头时，它们通过 `RateLimit` 公开。
+
+支持因模型实现而异。
+当速率限制信息不可用时，`getRateLimit()` 返回 `EmptyRateLimit`，其访问器返回零而不是 `null`。
+使用 `instanceof EmptyRateLimit` 区分不存在的速率限制和实际的零值。
+
+[[Usage]]
+== 用法
+
+`Usage` 数据可以从 `ChatResponseMetadata` 对象获取。
+`Usage` 接口定义为：
+
+.`Usage`接口
+[source,java]
+----
+interface Usage {
+
+	Integer getPromptTokens();
+
+	Integer getCompletionTokens();
+
+	default Integer getTotalTokens() { ... }
+
+	Object getNativeUsage();
+
+}
+----
+
+方法名称是不言自明的：它们告诉您 AI 处理 `Prompt` 并生成响应所需的 Token。
+`totalTokens` 是 `promptTokens` 和 `completionTokens` 之和。
+默认情况下，Spring AI 会计算此值，但该信息也会在来自 OpenAI 等提供商的 AI 响应中返回。
+
+=== 与 ChatModel 一起使用
+
+下面是一个完整的示例，展示了如何跟踪 OpenAI 的 ChatModel 的使用情况：
+
+[source,java]
+----
+@SpringBootConfiguration
+public class Configuration {
+
+	@Bean
+	public OpenAiChatModel openAiChatModel() {
+		return OpenAiChatModel.builder()
+			.options(OpenAiChatOptions.builder()
+				.apiKey(System.getenv("OPENAI_API_KEY"))
+				.build())
+			.build();
+	}
+
+}
+
+@Service
+public class ChatService {
+
+	private final OpenAiChatModel chatModel;
+
+	public ChatService(OpenAiChatModel chatModel) {
+		this.chatModel = chatModel;
+	}
+
+	public void demonstrateUsage() {
+		// Create a chat prompt
+		Prompt prompt = new Prompt("What is the weather like today?");
+
+		// Get the chat response
+		ChatResponse response = this.chatModel.call(prompt);
+
+		// Access the usage information
+		Usage usage = response.getMetadata().getUsage();
+
+		// Get standard usage metrics
+		System.out.println("Prompt Tokens: " + usage.getPromptTokens());
+		System.out.println("Completion Tokens: " + usage.getCompletionTokens());
+		System.out.println("Total Tokens: " + usage.getTotalTokens());
+
+		// Access native OpenAI usage data with detailed token information
+		if (usage.getNativeUsage() instanceof com.openai.models.completions.CompletionUsage nativeUsage) {
+
+			// Detailed prompt token information
+			nativeUsage.promptTokensDetails().ifPresent(details -> {
+				System.out.println("Prompt Tokens Details:");
+				details.audioTokens().ifPresent(tokens -> System.out.println("- Audio Tokens: " + tokens));
+				details.cachedTokens().ifPresent(tokens -> System.out.println("- Cached Tokens: " + tokens));
+			});
+
+			// Detailed completion token information
+			nativeUsage.completionTokensDetails().ifPresent(details -> {
+				System.out.println("Completion Tokens Details:");
+				details.reasoningTokens().ifPresent(tokens -> System.out.println("- Reasoning Tokens: " + tokens));
+				details.acceptedPredictionTokens().ifPresent(tokens -> System.out.println("- Accepted Prediction Tokens: " + tokens));
+				details.audioTokens().ifPresent(tokens -> System.out.println("- Audio Tokens: " + tokens));
+				details.rejectedPredictionTokens().ifPresent(tokens -> System.out.println("- Rejected Prediction Tokens: " + tokens));
+			});
+		}
+	}
+}
+----
+
+=== 与 ChatClient 一起使用
+
+如果您使用的是 `ChatClient`，则可以使用 `ChatResponse` 对象访问使用信息：
+
+[source,java]
+----
+ChatResponse response = chatClient.prompt("What is the weather like today?")
+		.call()
+		.chatResponse();
+
+Usage usage = response.getMetadata().getUsage();
+----
+
+== 提示词缓存使用指标
+
+对于支持提示词缓存的提供程序，`Usage` 接口提供对缓存指标的统一访问，而不需要提供程序特定的转换：
+
+[source,java]
+----
+Usage usage = response.getMetadata().getUsage();
+
+// Unified cache metrics — works across all providers
+Long cacheReadTokens = usage.getCacheReadInputTokens();
+Long cacheWriteTokens = usage.getCacheWriteInputTokens();
+
+if (cacheReadTokens != null && cacheReadTokens > 0) {
+	System.out.println("Cache hit: " + cacheReadTokens + " tokens read from cache");
+}
+if (cacheWriteTokens != null && cacheWriteTokens > 0) {
+	System.out.println("Cache write: " + cacheWriteTokens + " tokens written to cache");
+}
+----
+
+对于不支持提示词缓存的提供程序，这些方法返回 `null`。
+
+下表显示了按提供商划分的提示词缓存指标可用性：
+
+[cols="1,1,1"]
+|===
+|提供者 |缓存读取 Token |缓存写入 Token
+
+|Anthropic |是 |是 (`cacheCreationInputTokens`)
+|AWS Bedrock |是 |是
+|OpenAI |是 (`cachedTokens`) |否
+|Google Gemini |是 (`cachedContentTokenCount`) |否
+|DeepSeek |否 |否
+|Mistral |否 |否
+|Ollama |否 |否
+|堂吉诃德 AI Jinfer |是 |否
+|===
+
+NOTE: 对于详细的特定于提供程序的缓存指标（例如 Gemini 中的每种模式缓存细分），请使用 `getNativeUsage()` 访问提供程序的本机使用对象。
+
+== 多步骤流的累积使用量
+
+当通过多步骤流程（例如工具调用循环）生成响应时，`getUsage()` 会报告该交换中每个模型调用（而不仅仅是最后一次调用）的“累积”Token 使用情况。
+例如，触发一次工具调用的 `ChatClient` 会话至少执行两次模型调用，返回的 `getUsage()` 反映了两者的总和。
+
+[source,java]
+----
+ChatResponse response = chatClient.prompt("What is the weather in Paris?")
+		.tools(new WeatherTools())
+		.call()
+		.chatResponse();
+
+// Cumulative across all model calls in the tool-calling loop
+Usage usage = response.getMetadata().getUsage();
+int totalTokens = usage.getTotalTokens();
+----
+
+累积总数是通过 `org.springframework.ai.support.UsageCalculator` 计算的，它将标准 Token 计数和统一缓存指标 (ZZT1​​ZZ / `getCacheWriteInputTokens()`) 相加。
+
+WARNING: 特定于提供者的本机使用对象无法跨响应合并。
+因此，一旦在多个模型调用中聚合使用情况（例如在工具调用循环之后），`getNativeUsage()` 就会返回 `null`；它仅为单次调用响应而保留。
+如果您需要提供程序的本机使用对象，请从单个 `ChatModel` 调用而不是从多步骤 `ChatClient` 交换中读取它。

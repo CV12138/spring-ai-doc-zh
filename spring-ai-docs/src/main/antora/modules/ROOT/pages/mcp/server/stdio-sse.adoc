@@ -1,0 +1,457 @@
+= STDIO 和 SSE MCP 服务器
+:page-aliases: api/mcp/mcp-stdio-sse-server-boot-starter-docs.adoc
+
+STDIO 和 SSE MCP 服务器支持多种传输机制，每种机制都有其专用的启动器。
+
+使用 STDIO，客户端将服务器作为子进程启动，并通过标准输入和输出与其交换消息。
+
+WARNING: 自 Spring AI 2.0.0 起，SSE 服务器传输已弃用并将被删除。
+对于新服务器使用 xref:mcp/server/streamable-http.adoc[Streamable-HTTP]，并显式设置 `spring.ai.mcp.server.protocol=STREAMABLE`。
+当 `spring.ai.mcp.server.protocol` 为 `SSE` 或未设置时，WebMVC 和 WebFlux 启动器选择 SSE。
+
+TIP: 使用 xref:mcp/client/transports.adoc#_stdio_transport_properties[STDIO 客户端] 或 xref:mcp/client/transports.adoc#_sse_transport_properties[SSE 客户端] 连接到 STDIO 和 SSE 服务器。
+
+== STDIO MCP 服务器
+
+完整的 MCP 服务器功能支持 `STDIO` 服务器传输。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server</artifactId>
+</dependency>
+----
+
+* 适用于命令行和桌面工具
+* 不需要额外的网络依赖
+* 基本服务器组件的配置
+* 工具、资源和提示词规范的处理
+* 服务器功能和变更通知的管理
+* 支持同步和异步服务器实现
+
+== SSE WebMVC 服务器
+
+完整的 MCP 服务器功能支持基于 Spring MVC 的 `SSE`（服务器发送事件）服务器传输和可选的 `STDIO` 传输。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+</dependency>
+----
+
+* 使用 Spring MVC 的基于 HTTP 的传输 (`WebMvcSseServerTransportProvider`)
+* 自动配置的 SSE 端点
+* 可选的 `STDIO` 传输（通过设置 `spring.ai.mcp.server.stdio=true` 启用）
+* 包括 `spring-boot-starter-web` 和 `org.springframework.ai:mcp-spring-webmvc` 依赖项
+
+== SSE WebFlux 服务器
+
+完整的 MCP 服务器功能支持基于 Spring WebFlux 的 `SSE`（服务器发送事件）服务器传输和可选的 `STDIO` 传输。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server-webflux</artifactId>
+</dependency>
+----
+
+启动器激活 `McpServerSseWebFluxAutoConfiguration` 和 `McpServerAutoConfiguration` 自动配置以提供：
+
+* 使用 Spring WebFlux (`WebFluxSseServerTransportProvider`) 进行反应式传输
+* 自动配置反应式 SSE 端点
+* 可选的 `STDIO` 传输（通过设置 `spring.ai.mcp.server.stdio=true` 启用）
+* 包括 `spring-boot-starter-webflux` 和 `org.springframework.ai:mcp-spring-webflux` 依赖项
+
+[NOTE]
+====
+由于 Spring Boot 的默认行为，当 `org.springframework.web.servlet.DispatcherServlet` 和 `org.springframework.web.reactive.DispatcherHandler` 都出现在类路径上时，Spring Boot 将优先考虑 `DispatcherServlet`。
+因此，如果您的项目使用`spring-boot-starter-web`，建议使用`spring-ai-starter-mcp-server-webmvc`而不是`spring-ai-starter-mcp-server-webflux`。
+====
+
+== 配置属性
+
+=== 共同属性
+
+所有常见属性均以 `spring.ai.mcp.server` 为前缀：
+
+[options="header"]
+|===
+|属性|描述|默认
+|`enabled` |启用/禁用 MCP 服务器 |`true`
+|`tool-callback-converter` |启用/禁用 Spring AI ToolCallbacks 到 MCP 工具规范的转换 |`true`
+|`stdio` |启用/禁用 STDIO 传输 |`false`
+|`protocol` |WebMVC 和 WebFlux 启动器的服务器协议。 `SSE` 选择 SSE 传输，未设置该属性时也会选择该传输 |-
+|`name` |用于识别的服务器名称 |`mcp-server`
+|`version` |服务器版本 |`1.0.0`
+|`instructions` |为客户端提供有关如何与此服务器交互的指导的可选说明 |`null`
+|`type` |服务器类型（同步/异步）|`SYNC`
+|`capabilities.resource` |启用/禁用资源功能 |`true`
+|`capabilities.tool` |启用/禁用工具功能 |`true`
+|`capabilities.prompt` |启用/禁用提示词功能 |`true`
+|`capabilities.completion` |启用/禁用完成功能 |`true`
+|`resource-change-notification` |启用资源更改通知 |`true`
+|`prompt-change-notification` |启用提示词更改通知 |`true`
+|`tool-change-notification` |启用刀具更换通知 |`true`
+|`expose-mcp-client-tools` |是否将下游 MCP 工具（由 MCP 客户端提供）重新公开为本 MCP 服务器中的工具 |`false`
+|`tool-response-mime-type` |每个工具名称的可选响应 MIME 类型。例如，`spring.ai.mcp.server.tool-response-mime-type.generateImage=image/png` 会将 `image/png` MIME 类型与 `generateImage()` 工具名称 |`-` 相关联
+|`request-timeout` |请求超时之前等待服务器响应的持续时间。适用于通过客户端发出的所有请求，包括工具调用、资源访问和提示词操作 |`20 seconds`
+|===
+
+=== MCP 注释属性
+
+MCP 服务器注释提供了一种使用 Java 注释实现 MCP 服务器处理程序的声明性方法。
+
+服务器 MCP-annotations 属性以 `spring.ai.mcp.server.annotation-scanner` 为前缀：
+
+[cols="3,4,3"]
+|===
+|属性|描述|默认值
+
+|`enabled`
+|启用/禁用 MCP 服务器注释自动扫描
+|`true`
+
+|===
+
+=== SSE 属性
+
+所有 SSE 属性均以 `spring.ai.mcp.server` 为前缀：
+
+[options="header"]
+|===
+|属性|描述|默认
+|`sse-message-endpoint` |客户端用于发送消息的 Web 传输的自定义 SSE 消息端点路径 |`/mcp/message`
+|`sse-endpoint` |Web 传输的自定义 SSE 端点路径 |`/sse`
+|`base-url` |可选的 URL 前缀。例如，`base-url=/api/v1` 表示客户端应在 `/api/v1` + `sse-endpoint` 处访问 SSE 端点，消息端点为 `/api/v1` + `sse-message-endpoint` |`-`
+|`keep-alive-interval` |连接保持活动间隔 |`null`（禁用）
+|===
+
+NOTE: 出于向后兼容性的原因，SSE 属性没有附加后缀（如 `.sse`）。
+
+== 特性和功能
+
+MCP 服务器启动启动器允许服务器向客户端公开工具、资源和提示词。
+它会根据服务器类型自动将注册为 Spring bean 的自定义功能处理程序转换为同步/异步规范：
+
+=== link:https://modelcontextprotocol.io/specification/2024-11-05/server/tools[工具]
+允许服务器公开可由语言模型调用的工具。
+MCP 服务器引导启动器提供：
+
+* 变更通知支持
+* xref:tools/index.adoc[Spring AI Tools] 根据服务器类型自动转换为同步/异步规范
+* 通过 Spring beans 自动指定工具：
+
+[source,java]
+----
+@Bean
+public ToolCallbackProvider myTools(...) {
+    List<ToolCallback> tools = ...
+    return ToolCallbackProvider.from(tools);
+}
+----
+
+或使用低级 API：
+
+[source,java]
+----
+@Bean
+public List<McpServerFeatures.SyncToolSpecification> myTools(...) {
+    List<McpServerFeatures.SyncToolSpecification> tools = ...
+    return tools;
+}
+----
+
+
+自动配置将自动检测并注册来自以下位置的所有工具回调：
+
+- 单个 `ToolCallback` 豆
+- `ToolCallback` bean 列表
+- `ToolCallbackProvider` 豆子
+
+工具按名称进行重复数据删除，并使用每个工具名称第一次出现的位置。
+
+TIP: 您可以通过将 `tool-callback-converter` 设置为 `false` 来禁用所有工具回调的自动检测和注册。
+
+==== 工具上下文支持
+
+支持 xref:tools/reference.adoc#tool-context[ToolContext]，允许将上下文信息传递给工具调用。
+它包含 `exchange` 密钥下的 `McpSyncServerExchange` 实例，可通过 `McpToolUtils.getMcpExchange(toolContext)` 访问。
+请参阅此 https://github.com/spring-projects/spring-ai-examples/blob/3fab8483b8deddc241b1e16b8b049616604b7767/model-context-protocol/sampling/mcp-weather-webmvc-server/src/main/java/org/springframework/ai/mcp/sample/server/WeatherService.java#L59-L126[示例] 演示 `exchange.loggingNotification(...)` 和 `exchange.createMessage(...)`。
+
+=== link:https://modelcontextprotocol.io/specification/2024-11-05/server/resources[资源]
+
+为服务器提供向客户端公开资源的标准化方法。
+
+* 静态和动态资源规范
+* 可选的更改通知
+* 支持资源模板
+* 同步/异步资源规格自动转换
+* 通过 Spring beans 自动指定资源：
+
+[source,java]
+----
+@Bean
+public List<McpServerFeatures.SyncResourceSpecification> myResources(...) {
+    var systemInfoResource = McpSchema.Resource.builder(...).build();
+    var resourceSpecification = new McpServerFeatures.SyncResourceSpecification(systemInfoResource, (exchange, request) -> {
+        try {
+            var systemInfo = Map.of(...);
+            String jsonContent = new JsonMapper().writeValueAsString(systemInfo);
+            return McpSchema.ReadResourceResult.builder(
+                    List.of(McpSchema.TextResourceContents.builder(request.uri(), jsonContent).mimeType("application/json").build())).build();
+        }
+        catch (Exception e) {
+            throw new RuntimeException("Failed to generate system info", e);
+        }
+    });
+
+    return List.of(resourceSpecification);
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2024-11-05/server/prompts[提示词]
+
+为服务器提供向客户端公开提示词模板的标准化方法。
+
+* 变更通知支持
+* 模板版本控制
+* 同步/异步提示词规格之间的自动转换
+* 通过 Spring beans 自动指定提示词：
+
+[source,java]
+----
+@Bean
+public List<McpServerFeatures.SyncPromptSpecification> myPrompts() {
+    var prompt = McpSchema.Prompt.builder("greeting").description("A friendly greeting prompt")
+        .arguments(List.of(McpSchema.PromptArgument.builder("name").description("The name to greet").required(true).build())).build();
+
+    var promptSpecification = new McpServerFeatures.SyncPromptSpecification(prompt, (exchange, getPromptRequest) -> {
+        String nameArgument = (String) getPromptRequest.arguments().get("name");
+        if (nameArgument == null) { nameArgument = "friend"; }
+        var userMessage = PromptMessage.builder(Role.USER, TextContent.builder("Hello " + nameArgument + "! How can I assist you today?").build()).build();
+        return GetPromptResult.builder(List.of(userMessage)).description("A personalized greeting message").build();
+    });
+
+    return List.of(promptSpecification);
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2024-11-05/server/utilities/completion[完成]
+
+为服务器提供标准化方法来向客户端公开完成功能。
+
+* 支持同步和异步完成规范
+* 通过Spring bean自动注册：
+
+[source,java]
+----
+@Bean
+public List<McpServerFeatures.SyncCompletionSpecification> myCompletions() {
+    var completion = new McpServerFeatures.SyncCompletionSpecification(
+        McpSchema.PromptReference.builder("code-completion").title("Provides code completion suggestions").build(),
+        (exchange, request) -> {
+            // Implementation that returns completion suggestions
+            return new McpSchema.CompleteResult(
+                new McpSchema.CompleteResult.CompleteCompletion(List.of("python", "pytorch", "pyside"), 10, true));
+        }
+    );
+
+    return List.of(completion);
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/server/utilities/logging/[记录]
+
+为服务器提供向客户端发送结构化日志消息的标准化方法。 
+从工具、资源、提示词或完成调用处理程序中，使用提供的 `McpSyncServerExchange`/`McpAsyncServerExchange` `exchange` 对象发送日志消息：
+
+[source,java]
+----
+(exchange, request) -> {
+        exchange.loggingNotification(LoggingMessageNotification.builder(LoggingLevel.INFO, "This is a test log message")
+            .logger("test-logger")
+            .build());
+}
+----
+
+在 MCP 客户端上，您可以注册 xref::api/mcp/mcp-client-boot-starter-docs#_customization_types[logging 消费者 ] 来处理这些消息：
+
+[source,java]
+----
+mcpClientSpec.loggingConsumer((McpSchema.LoggingMessageNotification log) -> {
+    // Handle log messages
+});
+----
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/basic/utilities/progress[进度]
+
+为服务器提供向客户端发送进度更新的标准化方法。
+从工具、资源、提示词或完成调用处理程序中，使用提供的 `McpSyncServerExchange`/`McpAsyncServerExchange` `exchange` 对象发送进度通知：
+
+[source,java]
+----
+(exchange, request) -> {
+        exchange.progressNotification(ProgressNotification.builder("test-progress-token", 0.25)
+            .total(1.0)
+            .message("tool call in progress")
+            .build());
+}
+----
+
+MCP 客户端可以接收进度通知并相应更新其 UI。
+为此，它需要注册一个进度消费者。
+
+[source,java]
+----
+mcpClientSpec.progressConsumer((McpSchema.ProgressNotification progress) -> {
+    // Handle progress notifications
+});
+----
+
+=== link:https://modelcontextprotocol.io/specification/2024-11-05/client/roots#root-list-changes[根列表更改]
+
+当根更改时，支持 `listChanged` 的客户端会发送根更改通知。
+
+* 支持监控根更改
+* 自动转换为反应式应用程序的异步消费者
+* 通过 Spring beans 进行可选注册
+
+[source,java]
+----
+@Bean
+public BiConsumer<McpSyncServerExchange, List<McpSchema.Root>> rootsChangeHandler() {
+    return (exchange, roots) -> {
+        logger.info("Registering root resources: {}", roots);
+    };
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/basic/utilities/ping/[平]
+
+服务器验证其客户端是否仍处于活动状态的 Ping 机制。
+从工具、资源、提示词或完成调用处理程序中，使用提供的 `McpSyncServerExchange`/`McpAsyncServerExchange` `exchange` 对象发送 ping 消息：
+
+[source,java]
+----
+(exchange, request) -> {
+        exchange.ping();
+}
+----
+
+=== 保持活力
+
+服务器可以选择定期向连接的客户端发出 ping 来验证连接健康状况。
+
+默认情况下，保持活动状态处于禁用状态。 
+要启用保持活动状态，请在配置中设置 `keep-alive-interval` 属性：
+
+````yaml
+春天：
+  AI：
+    MCP：
+      服务器：
+        保活间隔：30s
+```
+
+== 使用示例
+
+=== 标准 STDIO 服务器配置
+[source,yaml]
+----
+# Using spring-ai-starter-mcp-server
+spring:
+  ai:
+    mcp:
+      server:
+        stdio: true
+        name: stdio-mcp-server
+        version: 1.0.0
+        type: SYNC
+----
+
+=== WebMVC 服务器配置
+[source,yaml]
+----
+# Using spring-ai-starter-mcp-server-webmvc
+spring:
+  ai:
+    mcp:
+      server:
+        protocol: SSE
+        name: webmvc-mcp-server
+        version: 1.0.0
+        type: SYNC
+        instructions: "This server provides weather information tools and resources"
+        capabilities:
+          tool: true
+          resource: true
+          prompt: true
+          completion: true
+        # sse properties
+        sse-message-endpoint: /mcp/messages
+        keep-alive-interval: 30s
+----
+
+=== WebFlux 服务器配置
+[source,yaml]
+----
+# Using spring-ai-starter-mcp-server-webflux
+spring:
+  ai:
+    mcp:
+      server:
+        protocol: SSE
+        name: webflux-mcp-server
+        version: 1.0.0
+        type: ASYNC  # Recommended for reactive applications
+        instructions: "This reactive server provides weather information tools and resources"
+        capabilities:
+          tool: true
+          resource: true
+          prompt: true
+          completion: true
+        # sse properties
+        sse-message-endpoint: /mcp/messages
+        keep-alive-interval: 30s
+----
+
+=== 使用 MCP 服务器创建 Spring Boot 应用程序
+
+[source,java]
+----
+@Service
+public class WeatherService {
+
+    @Tool(description = "Get weather information by city name")
+    public String getWeather(String cityName) {
+        // Implementation
+    }
+}
+
+@SpringBootApplication
+public class McpServerApplication {
+
+    private static final Logger logger = LoggerFactory.getLogger(McpServerApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(McpServerApplication.class, args);
+    }
+
+	@Bean
+	public ToolCallbackProvider weatherTools(WeatherService weatherService) {
+		return MethodToolCallbackProvider.builder().toolObjects(weatherService).build();
+	}
+}
+----
+
+自动配置会自动将工具回调注册为 MCP 工具。
+您可以让多个 bean 生成 ToolCallbacks，自动配置将合并它们。
+
+== 应用示例
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-webflux-server[天气服务器 (WebFlux)] - Spring AI MCP 使用 WebFlux 传输的服务器启动启动器
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-stdio-server[天气服务器 (STDIO)] - Spring AI MCP 服务器引导启动器，带 STDIO 传输
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/manual-webflux-server[天气服务器手动配置] - Spring AI MCP 服务器启动启动器不使用自动配置但使用 Java SDK 手动配置服务器

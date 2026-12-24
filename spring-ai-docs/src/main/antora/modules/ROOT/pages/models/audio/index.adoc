@@ -1,0 +1,24 @@
+[[audio-models]]
+= 音频模型
+:page-aliases: api/audio.adoc
+
+Spring AI 有两种音频模型类型：转录将语音转换为文本，文本转语音将文本转换为语音。
+两者都可以串流。
+
+[cols="1,2,2", options="header"]
+|===
+| 模型类型|接口及主要方法|实施
+
+| xref:models/audio/transcription.adoc[转录]
+| `TranscriptionModel`：`transcribe(Resource)` 返回一个 `String`； `streamTranscribe(Resource)` 返回 `Flux<String>`。
+| xref:integrations/models/openai/transcription.adoc[OpenAI]、xref:integrations/models/google-genai/transcription.adoc[Google GenAI]、xref:integrations/models/jinfer/transcription.adoc[Quixotic AI Jinfer]（社区）
+
+| xref:models/audio/speech.adoc[文字转语音]
+| `TextToSpeechModel`：`call(String)` 将音频返回为 `byte[]`； `stream(String)` 返回 `Flux<byte[]>`。
+| xref:integrations/models/openai/speech.adoc[OpenAI]、xref:integrations/models/elevenlabs.adoc[ElevenLabs]、xref:integrations/models/google-genai/speech.adoc[Google GenAI]、xref:integrations/models/jinfer/speech.adoc[Quixotic AI Jinfer]（社区）
+|===
+
+每个模型还有一个方法，它采用带有选项的提示词并返回带有元数据的响应：`call(AudioTranscriptionPrompt)` 和 `call(TextToSpeechPrompt)`。
+两种模型类型的页面描述了这些内容，以及如何编写适用于任何提供程序的代码。
+
+接受音频输入的 xref:models/chat.adoc[chat 模型 ] 也可以回答有关录音的问题，请参阅 xref:multimodality.adoc[Multimodality]。

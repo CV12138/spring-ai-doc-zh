@@ -1,0 +1,218 @@
+= 评估者
+:page-aliases: api/testing.adoc
+
+测试 AI 应用程序需要评估生成的内容，以确保 AI 模型没有产生幻觉响应。
+
+评估响应的一种方法是使用 AI 模型本身进行评估。
+选择最佳的 AI 模型进行评估，该模型可能与用于生成响应的模型不同。
+
+用于评估响应的 Spring AI 接口是 `Evaluator`，定义为：
+
+[source,java]
+----
+@FunctionalInterface
+public interface Evaluator {
+    EvaluationResponse evaluate(EvaluationRequest evaluationRequest);
+}
+----
+
+评估的输入是 `EvaluationRequest` 定义为
+
+[source,java]
+----
+public class EvaluationRequest {
+
+	private final String userText;
+
+	private final List<Document> dataList;
+
+	private final String responseContent;
+
+	public EvaluationRequest(String userText, List<Document> dataList, String responseContent) {
+		this.userText = userText;
+		this.dataList = dataList;
+		this.responseContent = responseContent;
+	}
+
+  ...
+}
+----
+
+* `userText`：用户的原始输入为 `String`
+* `dataList`：作为 `Document` 列表的上下文数据，例如检索增强生成（RAG） 检索的文档。
+* `responseContent`：AI 模型的响应内容为 `String`
+
+.社区：Spring AI 决策扩展
+[TIP]
+====
+link:{decision-extensions-docs}/judge/DecisionEvaluator/[`DecisionEvaluator`] 使用 xref:models/decision.adoc[决策模型] 实现 `Evaluator`。
+它会询问有关答案的键入问题，而不是提示词聊天模型并解析其结论。
+请参阅 xref:models/decision.adoc#decision-extensions[基于决策模型]。
+====
+
+== 相关性评估器
+
+`RelevancyEvaluator` 是 `Evaluator` 接口的实现，旨在评估 AI 生成的响应与所提供上下文的相关性。
+该评估器通过确定 AI 模型的响应是否与用户针对检索到的上下文的输入相关，帮助评估 RAG 流的质量。
+
+评估基于用户输入、AI 模型的响应和上下文信息。
+它使用提示词模板询问 AI 模型响应是否与用户输入和上下文相关。
+
+这是 `RelevancyEvaluator` 使用的默认提示词模板：
+
+[source,text]
+----
+Your task is to evaluate if the response for the query
+is in line with the context information provided.
+
+You have two options to answer. Either YES or NO.
+
+Answer YES, if the response for the query
+is in line with context information otherwise NO.
+
+Query:
+{query}
+
+Response:
+{response}
+
+Context:
+{context}
+
+Answer:
+----
+
+NOTE: 您可以通过 `.promptTemplate()` 构建器方法提供自己的 `PromptTemplate` 对象来自定义提示词模板。
+有关详细信息，请参阅 xref:_custom_template[ 自定义模板]。
+
+== 集成测试中的用法
+
+以下是在集成测试中使用 `RelevancyEvaluator` 的示例，使用 `RetrievalAugmentationAdvisor` 验证 RAG 流的结果：
+
+[source,java]
+----
+@Test
+void evaluateRelevancy() {
+    String question = "Where does the adventure of Anacletus and Birba take place?";
+
+    RetrievalAugmentationAdvisor ragAdvisor = RetrievalAugmentationAdvisor.builder()
+        .documentRetriever(VectorStoreDocumentRetriever.builder()
+            .vectorStore(pgVectorStore)
+            .build())
+        .build();
+
+    ChatResponse chatResponse = ChatClient.builder(chatModel).build()
+        .prompt(question)
+        .advisors(ragAdvisor)
+        .call()
+        .chatResponse();
+
+    EvaluationRequest evaluationRequest = new EvaluationRequest(
+        // The original user question
+        question,
+        // The retrieved context from the RAG flow
+        chatResponse.getMetadata().get(RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT),
+        // The AI model's response
+        chatResponse.getResult().getOutput().getText()
+    );
+
+    RelevancyEvaluator evaluator = new RelevancyEvaluator(ChatClient.builder(chatModel));
+
+    EvaluationResponse evaluationResponse = evaluator.evaluate(evaluationRequest);
+
+    assertThat(evaluationResponse.isPass()).isTrue();
+}
+----
+
+您可以在 Spring AI 项目中找到多个集成测试，这些测试使用 `RelevancyEvaluator` 来测试 `QuestionAnswerAdvisor`（请参阅 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-integration-tests/src/test/java/org/springframework/ai/integration/tests/client/advisor/QuestionAnswerAdvisorIT.java[tests]）和 `RetrievalAugmentationAdvisor`（请参阅 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-integration-tests/src/test/java/org/springframework/ai/integration/tests/client/advisor/RetrievalAugmentationAdvisorIT.java[tests]）的功能。
+
+=== 自定义模板
+
+`RelevancyEvaluator` 使用默认模板对提示词和 AI 模型进行评估。
+您可以通过 `.promptTemplate()` 构建器方法提供自己的 `PromptTemplate` 对象来自定义此行为。
+
+自定义 `PromptTemplate` 可以使用任何 `TemplateRenderer` 实现。
+默认情况下，它使用 `StTemplateRenderer`，它基于 https://www.stringtemplate.org/[StringTemplate] 引擎。
+模板必须包含以下占位符：
+
+* 用于接收用户问题的 `query` 占位符。
+* 用于接收 AI 模型响应的 `response` 占位符。
+* 用于接收上下文信息的 `context` 占位符。
+
+== 事实核查评估者
+
+FactCheckingEvaluator 是 Evaluator 接口的另一个实现，旨在根据提供的上下文评估 AI 生成的响应的事实准确性。
+该评估器通过验证给定的陈述（声明）是否得到所提供的上下文（文档）的逻辑支持，帮助检测和减少 AI 输出中的幻觉。
+
+将“声明”和“文档”提交给 AI 模型进行评估。
+可以使用专门用于此目的的更小、更高效的 AI 模型，例如 Bespoke 的 Minicheck，与 GPT-4 等旗舰模型相比，它有助于降低执行这些检查的成本。
+Minicheck 也可通过 Ollama 使用。
+
+
+=== 用法
+
+使用 `FactCheckingEvaluator.builder(ChatClient.Builder)` 创建评估器。
+当判断器是Bespoke Minicheck模型时，使用`FactCheckingEvaluator.forBespokeMinicheck(ChatClient.Builder)`代替：
+
+[source,java]
+----
+// a general-purpose model as the judge
+FactCheckingEvaluator evaluator = FactCheckingEvaluator.builder(ChatClient.builder(chatModel)).build();
+
+// Bespoke Minicheck as the judge
+FactCheckingEvaluator minicheckEvaluator = FactCheckingEvaluator.forBespokeMinicheck(ChatClient.builder(chatModel));
+----
+
+使用 `builder(...)` 构建的评估器使用以下提示词模板。
+在构建器上将其替换为 `evaluationPrompt(String)`。
+
+[source,text]
+----
+Evaluate whether or not the following claim is supported by the provided document.
+Respond with "yes" if the claim is supported, or "no" if it is not.
+
+Document:
+{document}
+
+Claim:
+{claim}
+----
+
+`forBespokeMinicheck(...)` 的评估员仅发送文档和声明，这是 Bespoke Minicheck 训练的输入。
+
+`+{document}+` 是上下文信息：请求的 `dataList` 中的文档文本，用行分隔符连接。
+`+{claim}+` 是要评估的 AI 模型的响应，即请求的 `responseContent`。
+当法官回答 `yes` 时，评估通过。
+
+=== 示例
+以下示例展示了如何将 FactCheckingEvaluator 与基于 Ollama 的 ChatModel（特别是 Bespoke-Minicheck 模型）结合使用：
+
+[source,java]
+----
+@Test
+void testFactChecking() {
+  // Set up the Ollama API
+  OllamaApi ollamaApi = OllamaApi.builder().baseUrl("http://localhost:11434").build();
+
+  ChatModel chatModel = OllamaChatModel.builder()
+      .ollamaApi(ollamaApi)
+      .options(OllamaChatOptions.builder().model("bespoke-minicheck").numPredict(2).temperature(0.0d).build())
+      .build();
+
+  // Create the FactCheckingEvaluator
+  var factCheckingEvaluator = FactCheckingEvaluator.forBespokeMinicheck(ChatClient.builder(chatModel));
+
+  // Example context and claim
+  String context = "The Earth is the third planet from the Sun and the only astronomical object known to harbor life.";
+  String claim = "The Earth is the fourth planet from the Sun.";
+
+  // Create an EvaluationRequest: the context is the document, the claim is the response
+  EvaluationRequest evaluationRequest = new EvaluationRequest(List.of(new Document(context)), claim);
+
+  // Perform the evaluation
+  EvaluationResponse evaluationResponse = factCheckingEvaluator.evaluate(evaluationRequest);
+
+  assertFalse(evaluationResponse.isPass(), "The claim should not be supported by the context");
+
+}
+----

@@ -1,0 +1,427 @@
+= MCP 客户端启动启动器
+:page-aliases: api/mcp/mcp-client-boot-starter-docs.adoc
+
+Spring AI MCP (模型上下文协议（MCP）) 客户端启动启动器为 Spring Boot 应用程序中的 MCP 客户端功能提供自动配置。
+它支持具有各种传输选项的同步和异步客户端实现。
+
+MCP 客户端引导启动器提供：
+
+* 管理多个客户端实例
+* 自动客户端初始化（如果启用）
+* 支持多种命名传输（STDIO、Streamable HTTP 和已弃用的 SSE）
+* 与Spring AI的工具执行框架集成
+* 用于选择性工具包含/排除的工具过滤功能
+* 可定制的工具名称前缀生成，以避免命名冲突
+* 适当的生命周期管理，在应用程序上下文关闭时自动清理资源
+* 通过定制器创建可定制的客户端
+
+== 初学者
+
+=== 标准 MCP 客户端
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-client</artifactId>
+</dependency>
+----
+
+标准启动器通过 `STDIO`、`Streamable-HTTP` 和 `SSE`（已弃用）传输同时连接到一台或多台 MCP 服务器。
+使用 `STDIO`，客户端将服务器作为子进程启动，并通过标准输入和输出与其交换消息。
+`Streamable-HTTP` 连接同时到达 Streamable-HTTP 和无状态 Streamable-HTTP 服务器。
+Streamable-HTTP 和 SSE 传输使用基于 JDK `HttpClient` 的传输实现。
+与 MCP 服务器的每个连接都会创建一个新的 MCP 客户端实例。
+您可以选择 `SYNC` 或 `ASYNC` MCP 客户端（注意：您不能混合同步和异步客户端）。
+对于生产部署，我们建议 `spring-ai-starter-mcp-client-webflux` 启动器使用基于 WebFlux 的 Streamable-HTTP 传输。
+
+NOTE: 自 Spring AI 2.0.0 起，客户端 SSE 传输及其 `spring.ai.mcp.client.sse` 属性已被弃用，并将被删除。
+请改为连接到 Streamable-HTTP 服务器，请参阅 xref:mcp/client/transports.adoc#_streamable_http_transport_properties[Streamable-HTTP 传输属性]。
+
+=== WebFlux客户端
+
+WebFlux 启动器提供与标准启动器类似的功能，但使用基于 WebFlux 的 Streamable-HTTP 和 SSE（已弃用）传输实现。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-client-webflux</artifactId>
+</dependency>
+----
+
+== 配置属性
+
+=== 共同属性
+
+公共属性以 `spring.ai.mcp.client` 为前缀：
+
+[cols="3,4,3"]
+|===
+|属性|描述|默认值
+
+|`enabled`
+|启用/禁用 MCP 客户端
+|`true`
+
+|`name`
+|MCP 客户端实例的名称
+|`spring-ai-mcp-client`
+
+|`version`
+|MCP 客户端实例的版本
+|`1.0.0`
+
+|`initialized`
+|是否在创建时初始化客户端
+|`true`
+
+|`request-timeout`
+|MCP 客户端请求的超时持续时间
+|`20s`
+
+|`type`
+|客户端类型（SYNC 或 ASYNC）。所有客户端必须是同步或异步的；不支持混合
+|`SYNC`
+
+|`root-change-notification`
+|为所有客户端启用/禁用根更改通知
+|`true`
+
+|`toolcallback.enabled`
+|启用/禁用 MCP 工具回调与 Spring AI 工具执行框架的集成
+|`true`
+|===
+
+=== MCP 注释属性
+
+MCP 客户端注释提供了一种使用 Java 注释实现 MCP 客户端处理程序的声明性方法。
+客户端 MCP-annotations 属性以 `spring.ai.mcp.client.annotation-scanner` 为前缀：
+
+[cols="3,4,3"]
+|===
+|属性|描述|默认值
+
+|`enabled`
+|启用/禁用 MCP 客户端注释自动扫描
+|`true`
+|===
+
+== 特征
+
+=== 同步/异步客户端类型
+
+Starter 支持两种类型的客户端：
+
+* 同步 - 默认客户端类型（`spring.ai.mcp.client.type=SYNC`），适用于具有阻塞操作的传统请求响应模式
+
+**注意：** SYNC 客户端将仅注册同步 MCP 带注释的方法。
+异步方法将被忽略。
+
+* 异步 - 适用于具有非阻塞操作的反应式应用程序，使用 `spring.ai.mcp.client.type=ASYNC` 配置
+
+**注意：** ASYNC 客户端将仅注册异步 MCP 带注释的方法。
+同步方法将被忽略。
+
+两种类型的工具都是通过阻塞`ToolCallback`合约来解析和调用的；对于现代连接，请参阅 xref:mcp/client/modern.adoc#_blocking_calls[Blocking Calls]。
+
+[[client-scope-and-session-boundaries]]
+=== 客户端范围和会话边界
+
+本节适用于旧连接。
+现代连接没有会话，其 `client-scope` 属性决定有多少客户端为其提供服务，请参阅 xref:mcp/client/modern.adoc#_client_scope_and_identity[Client Scope 和 Identity]。
+
+自动配置的 `McpSyncClient` 和 `McpAsyncClient` bean 是应用程序范围的单例。
+每个配置的 MCP 服务器连接都会创建一个客户端 Bean，并且该 Bean 被应用程序服务的每个请求共享。
+
+每个客户端代表一个 MCP 协议会话。
+会话在其整个生命周期中保持附加到客户端 bean，并且仅当服务器终止它（HTTP 404）或客户端关闭时才被替换。
+
+[WARNING]
+====
+*MCP 会话不是每用户边界。*
+
+通过 `transportContextProvider(...)`、`McpSyncHttpClientRequestCustomizer` 或 `WebClient` `ExchangeFilterFunction` 传播的每个请求凭据将应用于每个请求，并使用调用用户的身份到达服务器。
+它们下面的 MCP 协议会话仍然由该客户端 bean 的每个调用者共享。
+多用户应用程序应考虑以下因素：
+
+* `initialize` 和 `tools/list` 交换发生一次，无论客户端连接时可用的身份如何，而不是以后调用工具的用户的身份。
+* 任何仅在 MCP 会话上键入的服务器端状态都由客户端 bean 的所有用户共享。
+* 服务器发起的交互（例如采样和启发）到达共享流，并且不带有每个用户的归因。
+
+不要将 MCP 会话视为连接两侧的用户或租户边界。
+====
+
+这是否重要取决于您连接到的 MCP 服务器。
+共享客户端可以很好地对抗无状态服务器，也可以对抗有状态服务器，后者授权来自所提供的 Token 的每个请求，并且在会话中不保留对用户有意义的状态。
+在以下情况下，请考虑为每个用户或每个租户建立单独的会话：
+
+* 服务器按身份过滤 `tools/list`、资源或提示词，因为发现运行一次，然后每个用户都会看到第一个调用者的视图。
+* 服务器在会话上保留对用户有意义的状态，例如工作目录、订阅、分页游标或缓存的上下文。
+* 您使用采样或诱导，并且需要将这些服务器发起的请求归因于特定用户。
+* 服务器按会话审核或速率限制，或者您的部署要求租户不共享协议会话。
+* 您无法验证第三方服务器如何处理其会话。
+
+每个用户或每个租户需要单独的 MCP 协议会话的应用程序必须自行管理该生命周期，为每个主体创建一个传输和客户端，并在该主体的工作完成时将其关闭。
+自动配置的 bean 不适合于此，并且 Spring AI 不提供每用户客户端池。
+请参阅 xref:mcp/security.adoc#_working_around_spring_ai_autoconfiguration[围绕 Spring AI 自动配置] 进行编程客户端构建。
+这适用于旧协议：现代连接没有会话，可以为每个具有 `client-scope=CUSTOM` 的用户保留一个客户端，请参阅 xref:mcp/client/modern.adoc#_client_scope_and_identity[Client 范围和 Identity]。
+
+=== 客户定制
+
+自动配置通过回调接口提供广泛的客户端规范定制功能。
+这些定制器允许您配置 MCP 客户端行为的各个方面，从请求超时到事件处理和消息处理。
+
+==== 定制类型
+
+可以使用以下自定义选项：
+
+* *请求配置* - 设置自定义请求超时
+* link:https://modelcontextprotocol.io/specification/2025-06-18/client/sampling[*自定义采样处理程序*] - 服务器通过客户端从大语言模型请求大语言模型采样（`completions` 或 `generations`）的标准化方式。
+此流程允许客户端保持对模型访问、选择和权限的控制，同时使服务器能够利用 AI 功能 - 无需服务器 API 密钥。
+* link:https://modelcontextprotocol.io/specification/2025-06-18/client/roots[*文件系统（根）访问*] - 客户端向服务器公开文件系统 `roots` 的标准化方式。
+根定义了服务器在文件系统中可以操作的边界，使它们能够了解它们可以访问哪些目录和文件。
+服务器可以从支持客户端请求根列表，并在该列表发生更改时接收通知。
+* link:https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation[*Elicitation Handlers*] - 服务器在交互过程中通过客户端向用户请求附加信息的标准化方式。
+* *事件处理程序* - 当某个服务器事件发生时要通知的客户端处理程序：
+  - 工具更改通知 - 当可用服务器工具列表发生更改时
+  - 资源更改通知 - 当可用服务器资源列表发生更改时。
+  - 提示词更改通知 - 当可用服务器提示词列表更改时。
+  - link:https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/logging[*日志处理程序*] - 服务器向客户端发送结构化日志消息的标准化方式。
+  - link:https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/progress[*进度处理程序*] - 服务器向客户端发送结构化进度消息的标准化方式。
+
+客户端可以通过设置最小日志级别来控制日志记录的详细程度
+
+
+==== 客户端定制示例
+
+您可以为同步客户端实现 `McpClientCustomizer<McpClient.SyncSpec>`，或为异步客户端实现 `McpClientCustomizer<McpClient.AsyncSpec>`，具体取决于应用程序的需求。
+
+[tabs]
+======
+同步::
++
+[source,java]
+----
+@Component
+public class CustomMcpSyncClientCustomizer implements McpClientCustomizer<McpClient.SyncSpec> {
+    @Override
+    public void customize(String serverConfigurationName, McpClient.SyncSpec spec) {
+
+        // Customize the request timeout configuration
+        spec.requestTimeout(Duration.ofSeconds(30));
+
+        // Sets the root URIs that this client can access.
+        spec.roots(roots);
+
+        // Sets a custom sampling handler for processing message creation requests.
+        spec.sampling((CreateMessageRequest messageRequest) -> {
+            // Handle sampling
+            CreateMessageResult result = ...
+            return result;
+        });
+
+        // Sets a custom elicitation handler for processing elicitation requests.
+        spec.elicitation((ElicitFormRequest request) -> {
+          // handle elicitation
+          return new ElicitResult(ElicitResult.Action.ACCEPT, Map.of("message", request.message()));
+        });
+
+        // Adds a consumer to be notified when progress notifications are received.
+        spec.progressConsumer((ProgressNotification progress) -> {
+         // Handle progress notifications
+        });
+
+        // Adds a consumer to be notified when the available tools change, such as tools
+        // being added or removed.
+        spec.toolsChangeConsumer((List<McpSchema.Tool> tools) -> {
+            // Handle tools change
+        });
+
+        // Adds a consumer to be notified when the available resources change, such as resources
+        // being added or removed.
+        spec.resourcesChangeConsumer((List<McpSchema.Resource> resources) -> {
+            // Handle resources change
+        });
+
+        // Adds a consumer to be notified when the available prompts change, such as prompts
+        // being added or removed.
+        spec.promptsChangeConsumer((List<McpSchema.Prompt> prompts) -> {
+            // Handle prompts change
+        });
+
+        // Adds a consumer to be notified when logging messages are received from the server.
+        spec.loggingConsumer((McpSchema.LoggingMessageNotification log) -> {
+            // Handle log messages
+        });
+    }
+}
+----
+
+异步::
++
+[source,java]
+----
+@Component
+public class CustomMcpAsyncClientCustomizer implements McpClientCustomizer<McpClient.AsyncSpec> {
+    @Override
+    public void customize(String serverConfigurationName, McpClient.AsyncSpec spec) {
+        // Customize the async client configuration
+        spec.requestTimeout(Duration.ofSeconds(30));
+    }
+}
+----
+======
+`serverConfigurationName` 参数是应用定制程序并为其创建 MCP 客户端的服务器配置的名称。
+
+MCP 客户端自动配置自动检测并应用在应用程序上下文中找到的任何定制器。
+
+== MCP 客户端注释
+
+MCP 客户端启动启动器自动检测并注册用于处理各种 MCP 客户端操作的注释方法：
+
+* *@McpLogging* - 处理来自 MCP 服务器的日志消息通知
+* *@McpSampling* - 处理来自 MCP 服务器的采样请求以完成大语言模型
+* *@McpElicitation* - 处理启发请求以从用户那里收集更多信息
+* *@McpProgress* - 处理长时间运行的操作的进度通知
+* *@McpToolListChanged* - 当服务器的工具列表更改时处理通知
+* *@McpResourceListChanged* - 当服务器的资源列表更改时处理通知
+* *@McpPromptListChanged* - 当服务器的提示词列表更改时处理通知
+
+用法示例：
+
+[source,java]
+----
+@Component
+public class McpClientHandlers {
+
+    @McpLogging(clients = "server1")
+    public void handleLoggingMessage(LoggingMessageNotification notification) {
+        System.out.println("Received log: " + notification.level() +
+                          " - " + notification.data());
+    }
+
+    @McpSampling(clients = "server1")
+    public CreateMessageResult handleSamplingRequest(CreateMessageRequest request) {
+        // Process the request and generate a response
+        String response = generateLLMResponse(request);
+
+        return CreateMessageResult.builder(Role.ASSISTANT, response, "gpt-5.4-mini")
+            .build();
+    }
+
+    @McpProgress(clients = "server1")
+    public void handleProgressNotification(ProgressNotification notification) {
+        double percentage = notification.progress() * 100;
+        System.out.println(String.format("Progress: %.2f%% - %s",
+            percentage, notification.message()));
+    }
+
+    @McpToolListChanged(clients = "server1")
+    public void handleToolListChanged(List<McpSchema.Tool> updatedTools) {
+        System.out.println("Tool list updated: " + updatedTools.size() + " tools available");
+        // Update local tool registry
+        toolRegistry.updateTools(updatedTools);
+    }
+}
+----
+
+注解支持同步和异步实现，并且可以使用 `clients` 参数为特定客户端进行配置：
+
+[source,java]
+----
+@McpLogging(clients = "server1")
+public void handleServer1Logs(LoggingMessageNotification notification) {
+    // Handle logs from specific server
+    logToFile("server1.log", notification);
+}
+
+@McpSampling(clients = "server1")
+public Mono<CreateMessageResult> handleAsyncSampling(CreateMessageRequest request) {
+    return Mono.fromCallable(() -> {
+        String response = generateLLMResponse(request);
+        return CreateMessageResult.builder(Role.ASSISTANT, response, "gpt-5.4-mini")
+            .build();
+    }).subscribeOn(Schedulers.boundedElastic());
+}
+----
+
+有关所有可用注释及其使用模式的详细信息，请参阅 xref:mcp/annotations/client.adoc[MCP 客户端注释] 文档。
+
+== 使用示例
+
+将适当的启动依赖项添加到您的项目中，并在 `application.properties` 或 `application.yml` 中配置客户端：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      client:
+        enabled: true
+        name: my-mcp-client
+        version: 1.0.0
+        request-timeout: 30s
+        type: SYNC  # or ASYNC for reactive applications
+        root-change-notification: false
+        streamable-http:
+          connections:
+            server1:
+              url: http://localhost:8080
+            server2:
+              url: http://otherserver:8081
+              endpoint: /mcp
+        stdio:
+          connections:
+            server3:
+              command: /path/to/server
+              args:
+                - --port=8080
+                - --mode=production
+              env:
+                API_KEY: your-api-key
+                DEBUG: "true"
+----
+
+MCP 客户端 bean 将自动配置并可用于注入：
+
+[source,java]
+----
+@Autowired
+private List<McpSyncClient> mcpSyncClients;  // For sync client
+
+// OR
+
+@Autowired
+private List<McpAsyncClient> mcpAsyncClients;  // For async client
+----
+
+启用工具回调（默认行为）时，向所有 MCP 客户端注册的 MCP 工具将作为 `ToolCallbackProvider` 实例提供：
+
+[source,java]
+----
+@Autowired
+private SyncMcpToolCallbackProvider toolCallbackProvider;
+ToolCallback[] toolCallbacks = toolCallbackProvider.getToolCallbacks();
+----
+
+== 应用示例
+
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/web-search/brave-chatbot[Brave Web 搜索聊天机器人] - 使用模型上下文协议（MCP） 与 Web 搜索服务器交互的聊天机器人。
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/client-starter/starter-default-client[Default MCP Client Starter] - 使用默认 `spring-ai-starter-mcp-client` MCP 客户端启动启动器的简单示例。
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/client-starter/starter-webflux-client[WebFlux MCP 客户端启动器] - 使用 `spring-ai-starter-mcp-client-webflux` MCP 客户端启动启动器的简单示例。
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/modern-migration/modern-client-from-legacy[Modern MCP Client] - 具有现代连接的同步客户端：客户端作用域、采用 `ToolContext` 的带注释的引发和进度处理程序、列表更改处理程序以及现代连接旁边的旧连接。
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/modern-migration/modern-client-async[Asynchronous 现代 MCP 客户端 ] - 与 `spring.ai.mcp.client.type=ASYNC` 相同的客户端：反应式处理程序、调用者身份和反应式更改通知。
+- link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/modern-migration[迁移到现代协议] - 传统协议和现代协议上的相同票证应用程序（作为服务器和客户端），每次迁移都有哪些变化。
+
+== 其他资源
+
+* link:https://docs.spring.io/spring-ai/reference/[Spring AI 文档]
+* link:https://modelcontextprotocol.io/specification/latest[模型上下文协议规范]
+* link:https://docs.spring.io/spring-boot/docs/current/reference/html/features.html#features.developing-auto-configuration[Spring Boot 自动配置]
+
+== 在这个部分
+
+* xref:mcp/client/transports.adoc[客户端传输]
+* xref:mcp/client/modern.adoc[MCP 2026-07-28 连接]
+* xref:mcp/client/tools.adoc[MCP 工具回调]

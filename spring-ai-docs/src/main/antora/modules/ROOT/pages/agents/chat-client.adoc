@@ -1,0 +1,54 @@
+[[agent-chat-client]]
+= 代理为ChatClient
+
+xref:chatclient/index.adoc[`ChatClient`] 是 Spring AI 的稳定流式 API，并且本身就是一个代理：它的 xref:tools/loop.adoc[tool 调用循环 ] 让模型调用工具直到任务完成，它的 Advisor 形成代理的 xref:agents/index.adoc#agent-harness[harness]。
+
+对于构建在 `ChatClient` 上的代理，该工具的主干是客户端的 xref:advisors/index.adoc[Advisor链]。
+每个调用都贯穿整个链，只有最后一个 Advisor 调用模型：所有其他 Advisor 都是线束的一部分。
+该链还将工具连接到其外部，例如工具、MCP 服务器、会话存储和向量存储。
+
+image::spring-ai-agent-harness.svg["Agent = Model + Harness: the advisor chain of a ChatClient and what it calls form the harness, and the chat model is outside it",700,opts=inline]
+
+因此，在 `ChatClient` 上构建代理意味着选择其 Advisor 及其工具。
+下表将线束的职责映射到 Spring AI：
+
+[cols="2,5", options="header"]
+|===
+| 驾驭责任|在Spring AI
+
+| 循环
+| 由 `ToolCallingAdvisor` 运行的 xref:tools/loop.adoc[tool 调用loop]，执行模型请求的工具并将结果发送回，直到模型在不请求工具的情况下回答。
+
+| 工具
+| xref:tools/defining.adoc[Tools] 定义为 Java 方法，xref:tools/mcp.adoc[MCP 工具] 由 MCP 服务器提供。
+当代理拥有许多工具时，xref:tools/tool-search.adoc[工具搜索]使提示词保持较小。
+
+| 情境和记忆
+| xref:memory/session/index.adoc[会话记忆]保留会话，包括跨请求的工具调用，xref:memory/session/compaction.adoc[在其增长时压缩]它，并让模型xref:memory/session/recall.adoc[搜索]它。
+
+| 挂钩
+| xref:advisors/custom.adoc[您自己的Advisor]，它们围绕每次调用或每轮循环运行，具体取决于它们的顺序。
+
+| 权限
+| xref:tools/confirmation.adoc[ 工具调用确认] 暂停循环，以便人员可以批准工具调用。
+随着社区 xref:integrations/community/index.adoc#session-extensions[Session Extensions] 的转向 Advisor，暂停将保留在会话中，并在任何实例上恢复，即使在使用持久会话存储库重新启动后也是如此。
+
+| 护栏和验证
+| xref:resilience/guardrails.adoc[Guardrails] 使用 `SafeGuardAdvisor` 检查输入，或者使用决策或调节模型检查输入和答案。
+xref:structured-output/validation.adoc[架构验证] 当答案与其架构不匹配时再次调用模型。
+xref:advisors/recursive.adoc[递归Advisor]是模式验证背后的机制，可用于您自己的自我纠正循环。
+
+| 步骤之间的切换
+| xref:structured-output/index.adoc[结构化输出] 让一步将输入的数据传递给下一步。
+
+| 录音
+| xref:observability/index.adoc[Observability]：每个 Advisor 和每个工具调用都是调用跟踪中的一个跨度。
+
+| 代理技能、文件系统、shell、沙箱、向用户提问、长期记忆
+| *社区：* xref:agents/agent-utils.adoc[Spring AI 代理 Utils]。
+|===
+
+`ChatClient` 还可以与其他代理组合：
+
+* 它调用任何 `Agent<I, O>` 作为工具，请参阅 xref:agents/subagents.adoc#subagents-as-tools[Agent 作为 Tool]。
+* `ChatClientAgent` 将其公开为 `Agent<String, O>`，以便它作为图的步骤运行，请参阅 xref:agents/subagents.adoc#graph-agent[GraphAgent]，或作为 A2A 代理运行，请参阅 xref:agents/protocols.adoc#a2a[A2A]。

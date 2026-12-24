@@ -1,0 +1,440 @@
+[[ToolCallConfirmation]]
+= 工具调用确认
+:page-aliases: api/tools/tool-call-confirmation.adoc
+
+有些工具不应该仅仅因为模型需要它们而运行。
+预订航班、删除文件或发送电子邮件是人们可能首先希望批准的操作。
+Spring AI 允许您将此类工具标记为需要确认。
+当模型调用其中一个时，工具调用循环_暂停_：不会运行该回复的工具调用，并且回复将返回到您的应用程序，并包含等待决策的调用。
+您的应用程序将它们显示给某人，按照该人的决定运行回复的调用，并继续与结果进行对话。
+
+循环在等待时不保留任何内容。
+暂停是普通响应，恢复是普通请求。
+这使得该功能在框架端保持无状态，并且只要您的应用程序保持对话，它就可以在重新启动后继续存在。
+
+NOTE: 自 Spring AI 2.1.0 起，工具调用确认可用。
+
+[[how-it-works]]
+== 它是如何运作的
+
+确认检查位于执行工具调用的组件 `ToolCallingManager` 中。
+管理器的每个调用者都会获得它，包括 `ToolCallingAdvisor` 循环、自定义循环和 xref:tools/loop.adoc#user-controlled-tool-execution[用户控制的执行]。
+
+. 模型通过一个或多个工具调用进行回复。
+. 在任何呼叫回复运行之前，管理器会询问其 `ToolCallConfirmationPolicy` 哪些呼叫需要确认。
+. 如果有的话，管理器会抛出 `ToolCallConfirmationRequiredException`，并且不会运行任何回复。
+. `ToolCallingAdvisor` 捕获异常并将回复返回给调用者，在响应元数据中列出等待决策的调用的键。
+密钥通常是呼叫的 ID。
+. 您的应用程序会在每次工具调用回复时收集一个 `ToolCallDecision`：允许它，或通过消息拒绝它。
+. 您的应用程序通过 `ToolCallingManager.executeToolCalls(prompt, reply, decisions)` 运行回复的调用以及这些决策。
+允许的调用运行，拒绝的调用用决策消息应答模型而不是运行。
+. 您的应用程序将工具结果作为其下一个请求发送到模型，然后对话继续。
+
+[[marking-tools]]
+== 需要确认的标记工具
+
+使用默认策略，当工具的元数据如此表示时，需要确认。
+对于 `@Tool` 方法，设置 `requiresConfirmation`：
+
+[source,java]
+----
+class BookingTools {
+
+    @Tool(description = "Book a flight", requiresConfirmation = true)
+    String bookFlight(String flightNumber) {
+        return bookingService.book(flightNumber);
+    }
+
+    @Tool(description = "Get the status of a flight")
+    String flightStatus(String flightNumber) {
+        return bookingService.status(flightNumber);
+    }
+
+}
+----
+
+对于编程工具，将其设置在 `ToolMetadata` 上：
+
+[source,java]
+----
+ToolCallback bookFlight = FunctionToolCallback.builder("bookFlight", bookingService::book)
+    .description("Book a flight")
+    .inputType(BookingRequest.class)
+    .toolMetadata(ToolMetadata.builder().requiresConfirmation(true).build())
+    .build();
+----
+
+`flightStatus` 的呼叫照常运行。
+要求 `flightStatus` 和 `bookFlight` 的回复会整体暂停，以便用户在任何回复运行之前决定回复。
+
+[[confirmation-policy]]
+== 确认政策
+
+`ToolCallConfirmationPolicy` 决定哪些呼叫需要确认。
+它可以看到工具调用及其名称和参数，以及调用运行时使用的工具的元数据。
+
+[cols="1,3"]
+|===
+| 政策 |需要确认的电话
+
+| `ToolCallConfirmationPolicy.fromToolMetadata()`
+| 调用标记为 `requiresConfirmation` 的工具。这是默认设置。
+
+| `ToolCallConfirmationPolicy.forTools("bookFlight", "cancelBooking")`
+| 调用指定的工具，无论它们的元数据说什么。
+对于您不拥有的工具很有用，例如 MCP 工具。
+
+| `ToolCallConfirmationPolicy.none()`
+| 没有来电。
+
+| `policy.or(other)`
+| 调用任一策略名称。
+|===
+
+由于策略是一个函数式接口，因此它还可以查看参数：
+
+[source,java]
+----
+ToolCallConfirmationPolicy expensiveTransfers = (toolCall, toolMetadata) ->
+        toolCall.name().equals("transferMoney") && amountOf(toolCall.arguments()) > 1_000;
+----
+
+在 `ToolCallingManager` 上配置策略，并将该管理器传递给调用工具的 Advisor：
+
+[source,java]
+----
+ToolCallingManager toolCallingManager = ToolCallingManager.builder()
+    .toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()
+        .or(ToolCallConfirmationPolicy.forTools("deleteFile")))
+    .build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(ToolCallingAdvisor.builder().toolCallingManager(toolCallingManager).build())
+    .defaultTools(new BookingTools())
+    .build();
+----
+
+当您恢复工作时，请使用同一位经理来执行决策。
+
+[[spring-boot]]
+=== Spring Boot
+
+默认情况下，自动配置的 `ToolCallingManager` 遵循 `requiresConfirmation` 标志。
+`ChatClient` 和工具搜索工具自动配置使用该管理器，因此您的应用程序在恢复时也可以通过注入它。
+
+使用属性命名其他工具，例如无法注释的工具，例如 MCP 工具：
+
+[source,properties]
+----
+spring.ai.tools.confirmation.tools=deleteFile,transferMoney
+----
+
+使用模型看到的名称，包括任何前缀，因为与任何工具都不匹配的名称没有任何效果。
+
+对于查看调用本身的规则，声明 `ToolCallConfirmationPolicy` beans：
+
+[source,java]
+----
+@Bean
+ToolCallConfirmationPolicy largeTransfers() {
+    return (toolCall, toolMetadata) -> toolCall.name().equals("transferMoney")
+            && amountOf(toolCall.arguments()) > 1_000;
+}
+----
+
+自动配置将标志、属性和每个策略 bean 与 `or` 结合在一起：当其中任何一个这么说时，调用需要确认。
+因此，属性或 bean 只能添加需要确认的调用，而不能删除它们。
+停止遵守 `requiresConfirmation` 标志的一种方法是显式禁用它，这会在启动时记录警告：
+
+[source,properties]
+----
+spring.ai.tools.confirmation.enabled=false
+----
+
+仅在无人可以确认的情况下执行此操作，例如测试或批处理作业。
+列出的工具和策略豆仍然适用。
+
+[cols="5,4,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| `spring.ai.tools.confirmation.enabled` |标记为`requiresConfirmation`的工具的调用是否需要人确认。 | `true`
+| `spring.ai.tools.confirmation.tools` |其调用需要确认的工具名称，无论其元数据说什么。 | —
+|====
+
+要完全控制该策略，请声明您自己的 `ToolCallingManager` bean，它将替换自动配置的 bean。
+
+[[pausing]]
+== 识别暂停回复
+
+暂停回复是常规的 `ChatResponse`，其辅助消息保存工具调用。
+`ToolCallDecisions.awaitingDecision(response)` 返回等待决定的调用的键，以及任何其他响应的空列表。
+键通常是呼叫的 ID，请参阅 xref:#tool-call-keys[Tool 呼叫键 ]。
+
+[source,java]
+----
+ChatResponse reply = chatClient.prompt()
+    .user("Book flight VX205 for tomorrow")
+    .call()
+    .chatResponse();
+
+List<String> awaiting = ToolCallDecisions.awaitingDecision(reply);
+if (!awaiting.isEmpty()) {
+    List<AssistantMessage.ToolCall> toolCalls = reply.getResult().getOutput().getToolCalls();
+    // Show the calls, with their names and arguments, to the person
+}
+----
+
+IMPORTANT: 阅读带有 `chatResponse()` 或 `chatClientResponse()` 的回复。
+`content()` 返回暂停回复的文本，该文本通常为空，并且没有给出循环暂停的迹象。
+流式传输的 `content()` 就这样结束了。
+
+这些按键命名需要确认的呼叫。
+决策仍必须覆盖回复的每一个调用，请参阅 xref:#decisions[Decisions]。
+
+当流式输出时，回复的文本像往常一样流动，最后一个块携带工具调用和等待的键。
+检查最后一个块，因为聚合响应不携带密钥：
+
+[source,java]
+----
+List<ChatResponse> chunks = chatClient.prompt()
+    .user("Book flight VX205 for tomorrow")
+    .stream()
+    .chatResponse()
+    .collectList()
+    .block();
+
+ChatResponse last = chunks.get(chunks.size() - 1);
+List<String> awaiting = ToolCallDecisions.awaitingDecision(last);
+----
+
+最后一个块保留了回复的结束原因，因此循环外的 Advisor 像往常一样看到回合的结束。
+
+[[tool-call-keys]]
+=== 工具调用键
+
+决策通过按键命名响应的调用。
+呼叫的关键是其 id。
+一些模型提供者返回没有 id 的工具调用，并且回复可以为两个调用提供相同的 id。
+此类调用根据其在回复中的位置来命名：第一次调用为 `#0`，第二次调用为 `#1`，依此类推。
+
+`ToolCallDecisions.toolCallKeys(message)` 按 `message.getToolCalls()` 的顺序返回回复调用的键，因此您可以在其键旁边显示每个调用：
+
+[source,java]
+----
+AssistantMessage message = reply.getResult().getOutput();
+List<String> keys = ToolCallDecisions.toolCallKeys(message);
+for (int i = 0; i < keys.size(); i++) {
+    AssistantMessage.ToolCall toolCall = message.getToolCalls().get(i);
+    // Show toolCall.name() and toolCall.arguments() for keys.get(i)
+}
+----
+
+回复本身永远不会改变：暂停的回复和工具结果携带模型提供的 ID。
+位置键取决于回复工具调用的顺序，因此恢复存储时的回复，并按其原始顺序进行调用。
+
+[[decisions]]
+== 决定
+
+`ToolCallDecisions` 在暂停回复的每个工具调用中保留一个 `ToolCallDecision`：
+
+[source,java]
+----
+ToolCallDecisions decisions = ToolCallDecisions.of(
+        ToolCallDecision.allow("call_1"),
+        ToolCallDecision.deny("call_2"),
+        ToolCallDecision.deny("call_3", "The user wants an aisle seat, ask again."));
+----
+
+* `allow(key)` 让呼叫运行。
+* `deny(key)` 使用 `ToolCallDecision.DEFAULT_DENY_MESSAGE` 作为调用结果来应答模型。
+* `deny(key, message)` 使用您的消息回答模型，因此它可以做出反应，例如通过询问用户问题。
+
+管理器在任何运行之前强制执行三项规则，并在其中一项被破坏时抛出 `IllegalArgumentException`：
+
+* *每个回复调用都需要一个决定*，包括策略未标记的调用。
+恢复时不会再次咨询该策略，因此不会因为工具或策略在期间发生变化而漏掉呼叫。
+* *决定必须命名响应的调用。*
+* *允许的呼叫仅使用提示词携带的工具运行。*
+恢复永远不会退回到按名称解析工具。
+
+[[resuming]]
+== 恢复对话
+
+通过模型回答的提示词、携带工具和暂停的回复，通过经理来运行决策。
+结果的对话历史记录以回复和 `ToolResponseMessage` 结尾，每个调用按模型要求的顺序保存一个结果。
+
+你如何继续取决于谁继续谈话。
+
+[[resuming-application-conversation]]
+=== 您的应用程序保持对话
+
+将对话作为提示词传递，并将整个历史记录发送到：
+
+[source,java]
+----
+ToolCallingChatOptions options = ToolCallingChatOptions.builder()
+    .toolCallbacks(ToolCallbacks.from(new BookingTools()))
+    .build();
+
+// The conversation the model answered with the paused reply
+Prompt prompt = new Prompt(conversation, options);
+
+ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, reply, decisions);
+
+String answer = chatClient.prompt()
+    .messages(result.conversationHistory())
+    .call()
+    .content();
+----
+
+提示词可能会以暂停回复本身结束，然后历史记录将其保存一次。
+
+[[resuming-chat-memory]]
+=== 聊天记忆 Advisor 保持对话
+
+NOTE: `MessageChatMemoryAdvisor` 和 `ChatMemory` API 自 2.1.0 起已弃用，在 3.0.0 中删除，转而使用 xref:memory/session/index.adoc[会话记忆]；请参阅 xref:upgrading/session-memory.adoc[迁移到会话记忆]。
+
+内存已经保存了用户消息和暂停的回复。
+仅发送工具结果，这是历史记录的最后一条消息：
+
+[source,java]
+----
+ToolExecutionResult result = toolCallingManager.executeToolCalls(
+        new Prompt(List.of(), options), reply, decisions);
+
+List<Message> history = result.conversationHistory();
+
+String answer = chatClient.prompt()
+    .messages(history.get(history.size() - 1))
+    .advisors(a -> a.param(MemoryAdvisor.CONVERSATION_ID, conversationId))
+    .call()
+    .content();
+----
+
+这适用于循环外部的内存 Advisor xref:tools/loop.adoc#outside-the-loop[（默认）和循环内部的 xref:tools/loop.adoc#inside-the-loop[ ]。
+在这两种情况下，内存最终都会包含用户消息、工具调用的回复、工具结果和最终答案，这是模型提供商期望的顺序。
+
+
+[[multi-round-turns]]
+=== 转几圈
+
+转弯可以在暂停之前运行工具。
+例如，该模型使用非门控工具查找航班，然后要求使用门控工具进行预订。
+暂停的响应仅携带暂停的回复，而不携带前几轮的轮次：它们的工具调用和工具结果保留在循环内。
+
+这些回合最终的位置取决于内存 Advisor 的放置：
+
+* *在循环之外*（默认），内存永远看不到它们。
+恢复的请求到达模型时没有早期结果，因此模型可能缺少基于暂停的调用的信息。
+保持对话本身的应用程序也有同样的差距，因为它只接收暂停的回复。
+* *在循环内部*，内存会存储每一轮发生的情况。
+恢复的请求携带整个回合，包括早期的工具调用和结果。
+
+如果您的应用程序可以在门控工具之前运行工具，请将内存 Advisor 放入循环内：
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory)
+        .order(ToolCallingAdvisor.DEFAULT_ORDER + 100)
+        .build())
+    .defaultTools(new BookingTools())
+    .build();
+----
+
+自动注册的`ToolCallingAdvisor`然后只转发系统消息和每轮的最新消息，并将历史记录留在内存中。
+如果您自己注册 `ToolCallingAdvisor`，请在其构建器上调用 `disableInternalConversationHistory()`。
+如 xref:#resuming-chat-memory[A 聊天记忆 Advisor 中所示继续保持对话 ]。
+在循环内部，内存存储工具调用和工具结果，因此请检查您的 `ChatMemoryRepository` 是否支持它们。
+请参阅 xref:tools/loop.adoc#inside-the-loop[工具调用：循环内部]。
+
+[[return-direct]]
+=== 直接返回
+
+当回复的每次调用都被允许并且每个被调用的工具都有`returnDirect = true`时，`result.returnDirect()`就是`true`。
+工具结果就是答案，模型不需要看到它们。
+使用 `ToolExecutionResult.buildGenerations(result)` 将它们变成调用者的世代。
+被拒绝的调用始终会将结果发送回模型。
+
+[[limits]]
+=== 工具调用限制
+
+xref:tools/reference.adoc#tool-call-limits[工具调用限制] 适用于允许的调用。
+恢复时，管理器会计算在提示词中找到的当前回合的跟注，因此没有该回合较早回合的提示词会计算较少的跟注。
+当默认的 `onLimitExceeded(THROW)` 超出限制时，管理器会将 `ToolCallLimitExceededException` 抛出到您的应用程序，因为没有循环将其转换为回复。
+有了 `RETURN_ERROR_RESPONSE`，违规行为就变成了工具结果。
+
+[[security]]
+== 安全考虑
+
+管理器运行您给出的回复的工具调用以及他们的参数。
+*从最终用户无法更改的存储中读取暂停的回复*：您自己的对话存储、聊天记忆或会话日志。
+切勿从客户请求中获取它。
+可以编辑回复的客户端可以运行带有任何参数的任何工具，并批准调用本身。
+
+该框架不：
+
+* *验证审批者身份。*
+检查决定的人是否可以批准通话是您的应用程序的工作。
+* *防止重播。*
+运行相同的决策两次会运行工具两次。
+使恢复幂等，或记录暂停已解决。
+* *清理拒绝消息。*
+拒绝消息作为工具结果发送至模型。
+将其视为提供决策者的模型输入。
+
+[[abandoned-pauses]]
+== 被放弃的停顿
+
+如果此人从未做出决定，聊天记忆会保留带有工具调用的回复，但不会显示任何工具结果。
+大多数模型提供者在下一个请求时都会拒绝此类对话。
+在接受带有挂起暂停的对话的新输入之前，请解决暂停问题，例如通过使用诸如“用户已继续”之类的消息拒绝其所有呼叫。
+
+使用 xref:memory/session/chat-client.adoc#session-chat-client-integrity[会话记忆]，`SessionTurnAdvisor` 在下一回合开始时应答待处理暂停的呼叫，并显示中性“此工具呼叫未记录任何结果。”，因此，如果您不解决暂停问题，对话将保持有效。
+当模型应该得知此人拒绝接听电话时，请拒绝自己的来电。
+接受新输入后，不要继续暂停。
+
+.社区：Spring AI 会话扩展
+[TIP]
+====
+使用xref:memory/session/index.adoc[会话记忆]，link:{session-extensions-docs}/[Spring AI会话扩展]（社区维护的项目）的link:{session-extensions-docs}/turn/chat-client/[turn Advisors]，保持暂停并恢复它。
+它们将待处理的呼叫记录在会话日志中，因此任何实例都可以向该人员显示它们，即使在重新启动后也是如此。
+仅携带该人的决定的调用将运行允许的工具并继续轮流。
+相反，当新输入到达时，它们会在接受之前拒绝待处理的调用。
+====
+
+[[tool-search]]
+== 工具搜索工具
+
+工具调用确认与 xref:tools/tool-search.adoc[Tool 搜索工具 ] 配合使用。
+搜索公开的工具带有元数据，因此标记为 `requiresConfirmation` 的公开工具会像其他工具一样暂停循环。
+使用携带完整工具集的提示词继续操作，该工具集与您在 `ChatClient` 上配置的工具集相同。
+
+循环仅返回暂停的回复，而不返回之前的搜索轮次，就像具有几轮 ] 的任何 xref:#multi-round-turns[ 轮次一样。
+当存储器Advisor xref:tools/loop.adoc#inside-the-loop[在循环]内时，存储器保留这些回合，并且在恢复之后再次提供所公开的工具。
+否则，模型只会再次看到搜索工具，并在需要其他工具时重新搜索。
+
+[[custom-tool-calling-managers]]
+== 自定义工具调用管理器
+
+`ToolCallingManager.executeToolCalls(Prompt, ChatResponse, ToolCallDecisions)` 是抛出 `UnsupportedOperationException` 的默认方法。
+委托给 `DefaultToolCallingManager` 的自定义管理器也应该委托此方法，就像 `GoogleGenAiToolCallingManager` 所做的那样。
+
+== 向用户提问
+
+确认要求人们批准模型已经决定的工具调用。
+为了让模型在工作时向用户询问问题，例如在选项之间进行选择，请为其提供一个工具。
+
+.社区：Spring AI 代理实用程序
+[TIP]
+====
+xref:agents/agent-utils.adoc[Spring AI Agent Utils] 提供 `AskUserQuestionTool`，它通过应用程序实现的处理程序向用户询问多项选择问题。
+====
+
+[[see-also]]
+== 参见
+
+* xref:tools/loop.adoc#user-controlled-tool-execution[工具调用：用户控制的工具执行] — 自己驱动整个循环
+* xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor] — 暂停的循环
+* xref:tools/loop.adoc#memory-and-the-tool-loop[工具调用：内存和工具循环] — 内存 Advisor 放置
+* xref:tools/tool-search.adoc[Tool 搜索工具] — 渐进式工具披露

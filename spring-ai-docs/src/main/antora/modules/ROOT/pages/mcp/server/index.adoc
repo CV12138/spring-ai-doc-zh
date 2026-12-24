@@ -1,0 +1,343 @@
+= MCP 服务器启动启动器
+:page-aliases: api/mcp/mcp-server-boot-starter-docs.adoc
+
+link:https://modelcontextprotocol.io/docs/learn/server-concepts[模型上下文协议 (MCP) 服务器] 是通过标准化协议接口向 AI 应用程序公开特定功能的程序。
+每个服务器都为特定域提供集中的功能。
+
+Spring AI MCP 服务器引导启动器提供自动配置，用于在 Spring Boot 应用程序中设置 link:https://modelcontextprotocol.io/docs/learn/server-concepts[MCP 服务器]。
+它们可实现 MCP 服务器功能与 Spring Boot 的自动配置系统的无缝集成。
+
+MCP 服务器引导启动器提供：
+
+* 自动配置MCP服务器组件，包括工具、资源和提示词
+* 支持不同的MCP协议版本，包括STDIO、SSE、Streamable-HTTP、无状态和2026-07-28服务器
+* 支持同步和异步操作模式
+* 多种传输层选项
+* 灵活的工具、资源和提示词规范
+* 更改通知功能
+* xref:mcp/annotations/server.adoc[基于注释的服务器开发]，具有自动bean扫描和注册功能
+
+[WARNING]
+====
+基于 HTTP 的服务器传输（SSE、Streamable-HTTP 和 Stateless）默认公开未经身份验证的 JSON-RPC 端点。
+启动者本身不应用任何身份验证或授权，因此可以到达端点的任何客户端都可以列出并调用每个已注册的工具、资源和提示词。
+您必须在 MCP 服务器前面放置一个安全边界，即使是仅侦听本地主机的服务器。
+在本地浏览器中打开的网页可以通过跨域请求和 DNS 重新绑定到达本地主机服务器。
+详细信息请参见 <<securing-the-mcp-server>>。
+
+这不适用于 `STDIO` 传输，它不可通过网络访问：客户端将服务器作为子进程启动，并通过标准输入和输出与其交换消息。
+====
+
+== MCP 服务器引导启动器
+
+MCP 服务器支持多种协议和传输机制。
+使用专用启动器和正确的 `spring.ai.mcp.server.protocol` 属性来配置您的服务器：
+
+=== STDIO
+
+[options="header"]
+|===
+|服务器类型 |依赖|财产
+| xref:mcp/server/stdio-sse.adoc[标准输入/输出(STDIO)] | `spring-ai-starter-mcp-server` | `spring.ai.mcp.server.stdio=true`
+| xref:mcp/server/modern.adoc#_stdio_server[MCP 2026-07-28 STDIO] | `spring-ai-starter-mcp-server` | `spring.ai.mcp.server.stdio=true` 和 `spring.ai.mcp.server.protocol=MODERN`
+|===
+
+=== WebMVC
+
+|===
+|服务器类型 |依赖|财产
+| xref:mcp/server/stdio-sse.adoc#_sse_webmvc_server[SSE WebMVC]（自 2.0.0 起已弃用，请改用 STREAMABLE）| `spring-ai-starter-mcp-server-webmvc` | `spring.ai.mcp.server.protocol=SSE`
+| xref:mcp/server/streamable-http.adoc#_streamable_http_webmvc_server[Streamable-HTTP WebMVC] | `spring-ai-starter-mcp-server-webmvc` | `spring.ai.mcp.server.protocol=STREAMABLE`
+| xref:mcp/server/stateless.adoc#_stateless_webmvc_server[无状态WebMVC] | `spring-ai-starter-mcp-server-webmvc` | `spring.ai.mcp.server.protocol=STATELESS`
+| xref:mcp/server/modern.adoc#_webmvc_server[MCP 2026-07-28 WebMVC] | `spring-ai-starter-mcp-server-webmvc` | `spring.ai.mcp.server.protocol=MODERN`
+|===
+
+=== WebFlux（反应式）
+|===
+|服务器类型 |依赖|财产
+| xref:mcp/server/stdio-sse.adoc#_sse_webflux_server[SSE WebFlux]（自 2.0.0 起已弃用，请改用 STREAMABLE）| `spring-ai-starter-mcp-server-webflux` | `spring.ai.mcp.server.protocol=SSE`
+| xref:mcp/server/streamable-http.adoc#_streamable_http_webflux_server[Streamable-HTTP WebFlux] | xref:mcp/server/streamable-http.adoc#_streamable_http_webflux_server[Streamable-HTTP `spring-ai-starter-mcp-server-webflux` | `spring.ai.mcp.server.protocol=STREAMABLE`
+| xref:mcp/server/stateless.adoc#_stateless_webflux_server[无状态WebFlux] | `spring-ai-starter-mcp-server-webflux` | `spring.ai.mcp.server.protocol=STATELESS`
+| xref:mcp/server/modern.adoc#_webflux_server[MCP 2026-07-28 WebFlux] | `spring-ai-starter-mcp-server-webflux` | `spring.ai.mcp.server.protocol=MODERN`
+|===
+
+== 服务器能力
+
+根据服务器和传输类型，MCP 服务器可以支持各种功能，例如：
+
+* **工具** - 允许服务器公开可由语言模型调用的工具
+* **资源** - 为服务器提供标准化方法来向客户端公开资源
+* **提示词** - 为服务器提供标准化方法来向客户端公开提示词模板
+* **实用程序/完成** - 为服务器提供标准化方法，为提示词和资源 URI 提供参数自动完成建议
+* **实用程序/日志记录** - 为服务器提供标准化方法来向客户端发送结构化日志消息
+* **实用程序/进度** - 通过通知消息对长时间运行的操作进行可选进度跟踪
+* **Utility/Ping** - 可选的健康检查机制，用于服务器报告其状态
+
+默认情况下启用所有功能。
+禁用某项功能将阻止服务器注册并向客户端公开相应的功能。
+
+== 服务器协议
+
+MCP 提供多种协议类型，包括：
+
+* xref:mcp/server/stdio-sse.adoc[**STDIO**] - 客户端将服务器作为子进程启动，并通过标准输入和标准输出与其进行通信。
+要启用 `STDIO`，请设置 `spring.ai.mcp.server.stdio=true`。
+* xref:mcp/server/stdio-sse.adoc#_sse_webmvc_server[**SSE**]（自 2.0.0 起已弃用） - 用于实时更新的服务器发送事件协议。
+服务器作为一个独立的进程运行，可以处理多个客户端连接。
+要启用它，请设置 `spring.ai.mcp.server.protocol=SSE`。
+* xref:mcp/server/streamable-http.adoc[**Streamable-HTTP**] - link:https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http[Streamable HTTP Transport] 允许 MCP 服务器作为独立进程运行，可以使用 HTTP POST 和 GET 请求处理多个客户端连接，并为多个服务器消息提供可选的服务器发送事件 (SSE) 流式输出。
+它取代了 SSE 传输。
+要启用 `STREAMABLE` 协议，请设置 `spring.ai.mcp.server.protocol=STREAMABLE`。
+* xref:mcp/server/stateless.adoc[**无状态**] - 无状态 MCP 服务器专为简化部署而设计，其中在请求之间不维护会话状态。
+它们非常适合微服务架构和云原生部署。
+要启用 `STATELESS` 协议，请设置 `spring.ai.mcp.server.protocol=STATELESS`。
+* xref:mcp/server/modern.adoc[**MCP 2026-07-28**] - 规范的 2026-07-28 修订版没有 `initialize` 握手，也没有会话，因此任何服务器实例都可以应答任何请求。
+要启用它，请设置 `spring.ai.mcp.server.protocol=MODERN`。
+它可用于 WebMVC、WebFlux 和 STDIO。
+
+`STREAMABLE` 是具有会话的 WebMVC 或 WebFlux 服务器的推荐协议：显式设置 `spring.ai.mcp.server.protocol=STREAMABLE`。
+如果没有 `protocol` 属性，WebMVC 或 WebFlux 服务器将使用已弃用的 `SSE` 协议。
+请参阅 xref:mcp/index.adoc#modern-or-legacy[Modern or Legacy?] 在 2026-07-28 服务器和其他服务器之间进行选择。
+
+[[securing-the-mcp-server]]
+== 保护 MCP 服务器的安全
+
+MCP 服务器传输有意与身份验证无关：自动配置连接端点，但不强制执行身份验证或授权。
+与任何其他 Spring Web 端点一样，保护基于 HTTP 的 MCP 服务器（SSE、Streamable-HTTP 或无状态）是您在其前面添加的专用安全层的责任 - 它不是由传输提供的。
+安全库的示例包括 Spring Security 和 xref:mcp/security.adoc[MCP Security]（一个在 Spring AI 外部维护的社区项目）。
+
+IMPORTANT: 使用默认配置，MCP 端点（默认为 `POST /mcp`）接受所有请求，允许任何可通过网络访问的客户端枚举和调用您注册的工具、资源和提示词，而无需凭据。
+将工具、资源或提示词的注册视为公开它的决定，并保护端点，即使它只在本地主机上侦听。
+
+默认情况下，传输也不验证传入请求的 `Origin` 标头。
+MCP 规范要求服务器对其进行验证，以防止 DNS 重新绑定攻击，在这种攻击中，恶意网页使用浏览器向本地主机或专用网络上的 MCP 服务器发送请求。
+使用验证 `Origin` 的安全层或反向代理，例如 MCP Security，默认情况下仅允许本地来源。
+或者，通过构建器的 `securityValidator(...)` 方法定义使用 `DefaultServerTransportSecurityValidator` 配置的您自己的传输 bean，这将替换自动配置的传输。
+
+== 同步/异步服务器 API 选项
+
+MCP 服务器 API 支持命令式（即同步）和反应式（例如异步）编程模型。
+
+* **同步服务器** - 使用 `McpSyncServer` 实现的默认服务器类型。
+它专为应用程序中简单的请求响应模式而设计。
+要启用此服务器类型，请在配置中设置 `spring.ai.mcp.server.type=SYNC`。
+激活后，它会自动处理同步工具规格的配置。
+
+**注意：** SYNC 服务器将仅注册同步 MCP 带注释的方法。
+异步方法将被忽略。
+
+* **异步服务器** - 异步服务器实现使用 `McpAsyncServer` 并针对非阻塞操作进行了优化。
+要启用此服务器类型，请使用 `spring.ai.mcp.server.type=ASYNC` 配置您的应用程序。
+此服务器类型通过内置的 Project Reactor 支持自动设置异步工具规范。
+
+**注意：** ASYNC 服务器将仅注册异步 MCP 带注释的方法。
+同步方法将被忽略。
+
+
+
+== MCP 服务器注释
+
+MCP 服务器启动启动器为基于注释的服务器开发提供全面支持，允许您使用声明性 Java 注释而不是手动配置来创建 MCP 服务器。
+
+=== 关键注释
+
+* **xref:mcp/annotations/server.adoc#_mcptool[@McpTool]** - 将方法标记为具有自动 JSON 模式生成的 MCP 工具
+* **xref:mcp/annotations/server.adoc#_mcpresource[@McpResource]** - 通过 URI 模板提供对资源的访问
+* **xref:mcp/annotations/server.adoc#_mcpprompt[@McpPrompt]** - 为 AI 交互生成提示词消息
+* **xref:mcp/annotations/server.adoc#_mcpcomplete[@McpComplete]** - 为提示词提供自动完成功能
+
+=== 特殊参数
+
+注释系统支持 xref:mcp/annotations/special-params.adoc[特殊参数类型] 提供附加上下文：
+
+* **`McpMeta`** - 从 MCP 请求访问元数据
+* **`@McpProgressToken`** - 接收长时间运行操作的进度 Token
+* **`McpSyncServerExchange`/`McpAsyncServerExchange`** - 用于高级操作的完整服务器上下文
+* **`McpTransportContext`** - 无状态操作的轻量级上下文
+* **`CallToolRequest`** - 对灵活工具的动态模式支持
+
+=== 简单的例子
+
+[source,java]
+----
+@Component
+public class CalculatorTools {
+
+    @McpTool(name = "add", description = "Add two numbers together")
+    public int add(
+            @McpToolParam(description = "First number", required = true) int a,
+            @McpToolParam(description = "Second number", required = true) int b) {
+        return a + b;
+    }
+
+    @McpResource(uri = "config://{key}", name = "Configuration")
+    public String getConfig(String key) {
+        return configData.get(key);
+    }
+}
+----
+
+=== 将数据添加到 McpTransportContext
+
+默认情况下，`McpTransportContext` 为空 (ZZT1​​ZZ)。
+这是设计使然，目的是保持 MCP 服务器与传输无关。
+
+如果您的工具中需要特定于传输的元数据（例如，HTTP 标头、远程主机等），
+使用 xref:#_customizing_the_server_and_the_transport[传输定制器] 在您的传输提供商上配置 `TransportContextExtractor`。
+
+对于 WebMVC：
+
+[source,java]
+----
+@Bean
+public McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder> transportCustomizer() {
+    return builder -> builder.contextExtractor(serverRequest -> {
+        String authorization = serverRequest.headers().firstHeader("Authorization");
+        if (authorization == null) {
+            return McpTransportContext.EMPTY;
+        }
+        return McpTransportContext.create(Map.of("authorization", authorization));
+    });
+}
+----
+
+对于 WebFlux（反应式）：
+
+[source,java]
+----
+@Bean
+public McpServerCustomizer<WebFluxStreamableServerTransportProvider.Builder> transportCustomizer() {
+    return builder -> builder.contextExtractor(serverRequest -> {
+        String authorization = serverRequest.headers().firstHeader("Authorization");
+        if (authorization == null) {
+            return McpTransportContext.EMPTY;
+        }
+        return McpTransportContext.create(Map.of("authorization", authorization));
+    });
+}
+----
+
+配置完成后，通过工具中的 `McpSyncRequestContext`（或 `McpAsyncRequestContext`）访问上下文。
+
+[source,java]
+----
+@McpTool
+public String accessProtectedResource(McpSyncRequestContext requestContext) {
+    McpTransportContext context = requestContext.transportContext();
+    String authorization = (String) context.get("authorization");
+
+    return "Successfully accessed protected resource.";
+}
+----
+
+=== 自动配置
+
+使用 Spring Boot 自动配置，带注释的 bean 会被自动检测和注册：
+
+[source,java]
+----
+@SpringBootApplication
+public class McpServerApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(McpServerApplication.class, args);
+    }
+}
+----
+
+自动配置将：
+
+1. 扫描带有 MCP 注释的 bean
+2. 创建适当的规格
+3. 将它们注册到 MCP 服务器
+4. 根据配置处理同步和异步实现
+
+=== 配置属性
+
+配置服务器注释扫描器：
+
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      server:
+        type: SYNC  # or ASYNC
+        annotation-scanner:
+          enabled: true
+----
+
+=== 其他资源
+
+* xref:mcp/annotations/server.adoc[服务器注释参考] - 服务器注释的完整指南
+* xref:mcp/annotations/special-params.adoc[特殊参数] - 高级参数注入
+* xref:mcp/annotations/examples.adoc[Examples] - 综合示例和用例
+
+== 自定义服务器和传输
+
+自动配置的服务器和 HTTP 传输构建器可以在构建之前通过声明一个或多个定制器 bean 进行定制。
+将应用与构建器匹配的所有定制器 bean，按 `@Order` 或 `Ordered` 排序。
+
+服务器和传输构建器是使用 `McpServerCustomizer<B>` 自定义的，其中 `B` 是构建器类型。
+类型参数必须完全匹配，例如 `SyncSpecification<?>` 而不是 `StreamableSyncSpecification`，否则不会应用定制器：
+
+[cols="1,2"]
+|===
+|组件|定制器
+
+|同步服务器
+|`McpServerCustomizer<McpServer.SyncSpecification<?>>`
+
+|异步服务器
+|`McpServerCustomizer<McpServer.AsyncSpecification<?>>`
+
+|无状态同步服务器
+|`McpServerCustomizer<McpServer.StatelessSyncSpecification>`
+
+|无状态异步服务器
+|`McpServerCustomizer<McpServer.StatelessAsyncSpecification>`
+
+|现代服务器
+|`McpServerCustomizer<io.modelcontextprotocol.modern.server.McpServer.Builder>`
+
+|现代 WebMVC 传输
+|`McpServerCustomizer<WebMvcModernServerTransport.Builder>`
+
+|现代 WebFlux 传输
+|`McpServerCustomizer<WebFluxMcpTransport.Builder>`
+
+|Streamable-HTTP WebMVC 传输
+|`McpServerCustomizer<WebMvcStreamableServerTransportProvider.Builder>`
+
+|Streamable-HTTP WebFlux 传输
+|`McpServerCustomizer<WebFluxStreamableServerTransportProvider.Builder>`
+
+|无状态 WebMVC 传输
+|`McpServerCustomizer<WebMvcStatelessServerTransport.Builder>`
+
+|无状态 WebFlux 传输
+|`McpServerCustomizer<WebFluxStatelessServerTransport.Builder>`
+
+|SSE WebMVC 传输
+|`McpServerCustomizer<WebMvcSseServerTransportProvider.Builder>`
+
+|SSE WebFlux 传输
+|`McpServerCustomizer<WebFluxSseServerTransportProvider.Builder>`
+|===
+
+与替换传输 bean 不同，定制程序保留自动配置从 `spring.ai.mcp.server` 属性派生的值，例如端点和保持活动间隔。
+有关示例，请参阅 xref:#_adding_data_to_mcptransportcontext[向 McpTransportContext] 添加数据。
+
+== 应用示例
+
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-webflux-server[天气服务器 (SSE WebFlux)] - Spring AI MCP 服务器引导启动器，带 WebFlux 传输
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/starter-stdio-server[天气服务器 (STDIO)] - Spring AI MCP 服务器引导启动器，带 STDIO 传输
+* link:https://github.com/spring-projects/spring-ai-examples/tree/main/model-context-protocol/weather/manual-webflux-server[天气服务器手动配置] - Spring AI MCP 服务器启动启动器不使用自动配置但使用 Java SDK 手动配置服务器
+
+== 其他资源
+
+* xref:mcp/annotations/server.adoc[MCP 服务器注释] - 使用注释的声明式服务器开发
+* xref:mcp/annotations/special-params.adoc[特殊参数] - 高级参数注入和上下文访问
+* xref:mcp/annotations/examples.adoc[MCP 注释示例] - 综合示例和用例
+* link:https://docs.spring.io/spring-ai/reference/[Spring AI 文档]
+* link:https://modelcontextprotocol.io/specification[模型上下文协议规范]
+* link:https://docs.spring.io/spring-boot/docs/current/reference/html/features.html#features.developing-auto-configuration[Spring Boot 自动配置]

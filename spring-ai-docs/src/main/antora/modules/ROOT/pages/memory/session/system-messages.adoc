@@ -1,0 +1,119 @@
+[[session-system-messages]]
+= 系统消息
+:page-aliases: api/session/system-messages.adoc
+
+系统消息告诉模型如何行为：它的角色、规则、输出格式。
+会话将其视为“配置”而不是对话的一部分，并且此页面说明工作的哪一部分属于谁。
+
+简而言之：
+
+* *将系统消息排除在会话之外。*
+根据代码中的每个请求提供系统提示词，并将每个会话设置保留在 `Session.metadata` 中。
+然后会话仅保留对话。
+* *库默认强制执行此操作。*
+`DefaultSessionService` 拒绝存储的 `SystemMessage`，除非启用 `allowSystemMessages`。
+如果是，*最新存储的系统消息获胜*：它是会话的系统提示词，并且较早的系统消息将被取代并在稍后的压缩剪切时离开视图。
+* *集成*仅使用最新存储的系统消息，将系统消息放在第一位，删除精确的重复项，并且不会在工具循环内重新发送历史记录。
+`SessionMemoryAdvisor` 为 `ChatClient` 执行此操作；任何其他集成都必须自行完成。
+
+== 对话还是配置？
+
+对话是参与者之间交换的记录：用户、助手和助手调用的工具。
+每个条目都是参与者在某个时间点所说或所做的事情，其位置很重要。
+该记录是会话存储、过滤和压缩的内容。
+
+系统消息通常由其他人编写：部署代理的开发人员。
+有几件事将其标记为配置：
+
+* *不同的作者。*没有参与者这么说；它来自代码或模板。
+* *不同的生命周期。*它随应用程序一起进行版本控制和部署，并立即应用于每个会话；对话条目属于一个会话并且永远不会改变。
+* *没有有意义的位置。*“始终用法语回答”在第 1 圈和第 50 圈的意思相同。
+* *API 模型将其视为单独的输入。* Anthropic 的 `system` 参数、Gemini 的 `system_instruction` 和 OpenAI 的 `instructions` 位于消息列表之外。
+
+将配置存储为会话会导致内存框架中出现众所周知的问题：提示词在应用程序更改后就会过时，当它也按请求发送时会被复制，它会被修剪或汇总，并且在历史记录中重写它会破坏提示词缓存。
+因此，大多数会话记忆框架都会针对每个请求重新发送系统提示词并将其保留在存储的历史记录之外，并且会话是针对相同的方法设计的。
+
+但并非每条指令都是配置。
+有些发生在某个时间点，并且它们的位置很重要：“用户刚刚升级到高级版”，“您现在已移交给计费代理”。
+这些是对话：将它们作为用户消息或应用程序自身的事件发送，并让它们轮流压缩。
+
+== 图书馆做什么
+
+这些规则适用于每个集成，因为 `SessionService`、存储库和压缩策略都实现了它们。
+
+*它仅存储您附加的内容，默认情况下不存储系统消息。*
+该库从不创建或注入系统消息：日志准确保存集成传递给 `appendEvent` 或 `appendMessage` 的消息。
+`DefaultSessionService` 拒绝用解释替代方案的 `IllegalArgumentException` 包装 `SystemMessage` 的事件。
+这捕获了自定义集成中的一个常见错误：每次都附加整个提示词，包括系统提示词。
+只有 `DefaultSessionService` 强制执行该规则；不检查自定义 `SessionService` 或直接 `SessionRepository` 访问。
+
+*它返回视图，而不是日志。*
+`getActiveMessages(id)` 和 `getEvents(id, EventFilter.active())` 按日志顺序返回视图，直到第一次压缩；之后，视图从固定的最新系统消息开始，然后是摘要，然后是保留的事件和后续事件。
+读取不会重复系统消息；剩下的就是整合了。
+
+*压缩：最新存储的系统消息获胜。*
+如果存储了系统消息，则最新的一条是会话的系统提示词；存储新的内容会替换以前的内容，因此它必须包含完整的预期内容。
+压缩首先将其固定在视图中，从不覆盖或总结它，并且不给它任何事件槽或转动窗口； Token 预算减去其 Token，因为它是与会话一起发送的。
+早期的被取代：下一次压缩会覆盖它们，无论它们位于何处，甚至在保留的窗口内，并且从不总结它们。
+最多只有一条存储的系统消息处于活动状态，因此每轮存储一条的集成无法扩展视图。
+
+== 集成的作用是什么
+
+无论发送到模型的提示词是什么构建，都具有以下步骤：
+
+. *根据每个请求*从代码或从 `Session.metadata` 渲染提供系统提示词；不要将其附加到会话中。
+. *仅加载活动视图*：`getActiveMessages(id)` 或 `getEvents(id, EventFilter.active())`。
+. *仅使用加载历史记录中最新存储的系统消息*，并将系统消息放在前面：许多模型拒绝或忽略不在开始处的系统消息。
+. *删除精确的重复项*，例如，也随请求提供的存储的系统消息；不合并或重写文本，因此提示词对于提示词缓存保持字节稳定。
+. *仅保留对话*：用户消息、模型回复以及工具调用和结果。
+. *在工具调用循环中*，不要将存储的历史记录添加到已经携带它的提示词中。
+. 当扳机扣动后，*紧凑*。
+
+`SessionMemoryAdvisor` 为 `ChatClient` 实现了所有这些。
+
+image::session/session-prompt-assembly-activity.svg[How the memory advisor builds the prompt, width=700, align="center"]
+系统提示词来自 `defaultSystem` 或 `.system(...)` 并且从不持久化；在存储的系统消息中，Advisor 仅发送最新的消息，将每个 `SystemMessage` 放在第一位，发送一次精确的重复消息，并且在工具循环内仅预先考虑该回合的提示词尚未携带的历史记录。
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultSystem("You are a helpful travel assistant. Answer concisely in {language}.")
+    .defaultAdvisors(SessionAdvisors.builder(sessionService).build())
+    .build();
+
+// Session setup rendered from Session.metadata on each request; a per-request
+// .system(s -> s.text(...)) would replace the default system text, so pass only the parameter
+String answer = chatClient.prompt()
+    .system(s -> s.param("language", session.metadata().get("language")))
+    .user(question)
+    .advisors(SessionAdvisors.session(session.id()))
+    .call()
+    .content();
+----
+
+直接构建在会话服务上的代理，使用自己的循环或另一个框架，自行实现步骤：读取`getEvents(id, EventFilter.active())`，将最新的非合成`SYSTEM`事件作为存储的提示词（如果有），将系统消息放在第一位并通过文本进行重复数据删除，附加对话消息，调用模型，仅保留用户消息和回复。
+
+== 何时可以接受存储系统消息
+
+在指令无法来自每个请求的代码的情况下，支持存储，例如，当一个会话由一个服务创建并由另一个不知道其设置的服务继续时。
+首先启用它，因为默认情况下它是禁用的：
+
+[source,java]
+----
+SessionService sessionService = DefaultSessionService.builder()
+    .sessionRepository(sessionRepository)
+    .allowSystemMessages(true)
+    .build();
+----
+
+或者，使用自动配置、`spring.ai.session.allow-system-messages=true`。
+然后存储session的系统提示词；它保持活动状态并免受压缩，直到存储新的：
+
+[source,java]
+----
+sessionService.appendMessage(session.id(), new SystemMessage("Answer in French."));
+// later: the latest one wins, the previous one is superseded
+sessionService.appendMessage(session.id(), new SystemMessage("Answer in German."));
+----
+
+请记住权衡：当代码更改时它不会更改，它的 Token 会在每个请求上发送并计入 Token 预算，并且自定义循环仍必须选择最新的循环，将其放在第一位并删除重复项。

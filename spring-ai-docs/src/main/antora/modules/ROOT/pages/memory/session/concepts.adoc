@@ -1,0 +1,308 @@
+[[session-concepts]]
+= 会话概念
+:page-aliases: api/session/concepts.adoc
+
+四个概念描述了如何存储和读取对话：会话、其事件、它们形成的轮次以及模型看到的日志视图。
+
+image::session/session-core-classes.svg[The core session types, width=800, align="center"]
+
+[[session-concepts-session]]
+== 会议
+
+`Session` 是一个连续对话的标识。
+它是一个不可变的值，仅包含元数据；事件单独存储并按需读取。
+
+[cols="1,3"]
+|===
+| 领域 |描述
+
+| `id`
+| 会话的标识符：请求的标识符，或随机的 UUID。
+
+| `createdAt`
+| 会话创建时。
+
+| `expiresAt`
+| 当会话过期时。
+服务创建的会话始终有一个：请求的 `timeToLive`，或服务的默认 60 天。
+直接构建的 `Session` 没有，因此它永远不会过期，除非它的构建者设置了一个。
+
+| `metadata`
+| 任意元数据：所有者、代理属性、标签以及应用程序添加的任何内容。
+|===
+
+会话没有所有者字段。
+它属于谁是它的元数据的一个属性，采用 Spring Session 的主体名称索引的形式：每个存储索引 `SessionAttributes.PRINCIPAL_NAME`，因此 `findByMetadata(SessionAttributes.PRINCIPAL_NAME, "alice")` 列出了用户的会话。
+`SessionAttributes.AGENT_NAME`、`AGENT_VERSION` 和 `AGENT_MODEL` 标记会话运行的代理，用于列表和 UI； `SessionAttributes.agentName(session)` 读回它们。
+
+[source,java]
+----
+Session session = sessionService.create(CreateSessionRequest.builder()
+    .id("session-abc")                       // optional: a random UUID otherwise
+    .timeToLive(Duration.ofDays(7))          // optional: the service's default otherwise
+    .metadata(SessionAttributes.PRINCIPAL_NAME, "alice")
+    .metadata(SessionAttributes.AGENT_NAME, "support")
+    .build());
+----
+
+所获取的 id 的 `create` 会抛出 `SessionAlreadyExistsException`，并且现有会话保持不变：同时创建相同 id 的两个调用者会获得一个会话和一个异常，因此第二个调用者可以读取第一个创建的内容。
+
+[[session-concepts-event]]
+== 会话事件
+
+`SessionEvent` 是具有 `EventType` 的不可变值。
+`MESSAGE` 事件包装 Spring AI `Message` 并仅添加消息有意省略的内容：身份、所有权、排序和框架标志。
+所有其他事件类型都会在同一日志中记录运行时状态，并在 `payload` 映射（而不是消息）中携带其数据。
+
+[cols="1,3"]
+|===
+| 领域 |描述
+
+| `id`
+| 事件的标识，默认为随机 UUID。
+事件 ID 在会话中是唯一的。
+
+| `sessionId`
+| 事件所属的会话。
+
+| `timestamp`
+| 记录事件时，默认为 `Instant.now()`。
+
+| `type`
+| 事件记录了什么； `MESSAGE`，默认值，用于对话消息。
+
+| `message`
+| `MESSAGE` 事件的 Spring AI 消息。
+`getMessage()` 为没有事件的事件抛出；首先用 `hasMessage()` 进行测试。
+
+| `payload`
+| JSON-不是消息的事件的可序列化数据；消息事件为空。
+
+| `metadata`
+| 框架标志，例如 `METADATA_SYNTHETIC`、`METADATA_COMPACTION_SOURCE` 和 `METADATA_COMPACTION_ID`，以及应用程序添加的任何内容。
+|===
+
+事件被附加一次并且永远不会改变。
+压缩不会标记或移动它：它会附加一个 `COMPACTION` 事件，该事件定义此后的视图（请参阅 <<session-concepts-view>>）。
+
+[source,java]
+----
+// A message event, timestamped now
+SessionEvent event = SessionEvent.builder()
+    .sessionId(sessionId)
+    .message(new UserMessage("Hello"))
+    .build();
+
+// With metadata and a deterministic timestamp
+SessionEvent custom = SessionEvent.builder()
+    .sessionId(sessionId)
+    .timestamp(Instant.parse("2026-06-01T12:00:00Z"))
+    .message(new AssistantMessage("Response"))
+    .metadata("model", "gpt-5.4-mini")
+    .build();
+
+// An event of the application's own: no message, a payload instead
+SessionEvent progress = SessionEvent.builder()
+    .sessionId(sessionId)
+    .type(EventType.of("MY_APP.PROGRESS"))
+    .payload("step", "research")
+    .build();
+----
+
+=== 事件类型
+
+`EventType` 是开放的：类型就是它的名称。
+众所周知的类型是 `MESSAGE`（会话消息）和 `COMPACTION`（压缩边界，其有效负载为 `CompactionBoundary`）。
+应用程序用 `EventType.of("MY_APP.PROGRESS")` 定义自己的：大写字母、数字、下划线和点，最多 64 个字符。
+每个商店都会保留名称，并且按类型过滤器适用于其中任何一个商店；只有 `MESSAGE` 事件参与提示词组装和压缩。
+
+`EventType.canCarryMessage()` 表示该类型的事件是否包含消息。
+`SessionService.getMessages()` 和 `getActiveMessages()` 跳过不包含的事件。
+
+=== 消息类型
+
+[cols="2,1,3,3"]
+|===
+| 留言 |合成 |意义|压缩
+
+| `UserMessage`
+| 不
+| 真实的用户输入；它开始转动
+| 轮流覆盖
+
+| `AssistantMessage`
+| 不
+| 代理的回复，带或不带工具调用
+| 覆盖其转，从未与其工具结果分离
+
+| `ToolResponseMessage`
+| 不
+| 工具的输出
+| 轮流覆盖
+
+| `SystemMessage`
+| 不
+| 存储系统提示词：配置，不是会话；存储一个是选择加入的
+| 最新的内容首先固定在视图中，较早的内容被覆盖；从来没有总结过。
+查看xref:memory/session/system-messages.adoc[系统消息]
+
+| `UserMessage`
+| 是的
+| 开启总结回合的影子提示词
+| 由一扇普通的窗户固定；由下一个摘要替换并涵盖
+
+| `AssistantMessage`
+| 是的
+| 结束总结回合的总结
+| 如上所述；其文本将作为先前的摘要输入到下一个摘要中
+|===
+
+`SessionEvent.isSynthetic()` 是压缩写入的事件的 `true`； `EventFilter.excludeSynthetic(true)` 隐藏它们以防止读取。
+
+[[session-concepts-turn]]
+== 转动
+
+回合是对话的原子单位：一条用户消息加上直到下一条用户消息的所有内容，即助理回复、工具调用和工具结果。
+它也是由xref:memory/chat-memory.adoc[聊天存储器]逐出的单元，一个`ChatClient`用它的工具轮调用的相当于；其中的一个模型调用是一轮。
+
+----
+Turn 1: [USER "What is Spring AI?"]  [ASSISTANT "Spring AI is..."]
+Turn 2: [USER "Can it use tools?"]   [ASSISTANT (tool call)]  [TOOL result]  [ASSISTANT "Yes, ..."]
+Turn 3: [USER "Show me an example"]  [ASSISTANT "Here is..."]
+----
+
+使用轮流而不是消息计数可以防止压缩分裂工具调用及其结果，或者在保留提示词问题的同时覆盖答复。
+读取遵循相同的规则：`lastN` 窗口会延伸回其着陆的回合开始处（`SessionEvent.isTurnStart()` 标记用户消息），因此从窗口构建的提示词也不会在回合中开始。
+`CompactionRequest.currentTurnCount()` 对非合成用户消息进行计数，因此摘要回合的影子提示词不会增加 `TurnCountTrigger` 看到的计数。
+
+[[session-concepts-view]]
+== 活动视图
+
+日志是仅附加的：事件仅附加一次，并且不会被编辑、移动或标记。
+随着时间的推移发生变化的是*视图*，即发送到模型的日志部分。
+压缩附加一个 `COMPACTION` 边界事件，该事件按 id 命名视图开始的事件：固定事件（最新存储的系统消息，对于普通窗口，早期摘要）、代表所覆盖内容的摘要事件以及保留的最近事件。
+边界后面附加的所有内容也都在视图中； *覆盖*之前的所有其他内容。
+
+image::session/session-event-lifecycle.svg[The lifecycle of an event, width=500, align="center"]
+
+* *在视图中：*上下文窗口的一部分。
+* *涵盖：*最新的边界没有命名它：旧的回合、被新的消息取代的存储的系统消息，或者新的摘要替换的摘要。
+后来的边界仅从其压缩的视图中命名事件，因此被覆盖的事件保持被覆盖。
+它保留在日志中，`EventFilter.all()` 仍然可以读取它。
+* *消失：*仅当整个会话被删除时，`delete` 或 `deleteExpiredSessions`。
+压缩永远不会删除。
+
+该视图是一个投影。
+使用 `EventFilter.active()` 进行读取将按顺序返回事件的最新边界名称，后跟此后附加的所有内容； `CompactionBoundary.project(log)` 是参考实现。
+视图就是对话：边界命名消息事件，因此在视图之前记录的另一种类型的事件不在视图中，而在视图之后记录。
+使用 `eventTypes` 和不使用视图从日志中读取运行时状态。
+
+[[session-concepts-service]]
+== 会话服务
+
+`SessionService`是API的一个应用程序和Advisor的使用； `DefaultSessionService` 在 `SessionRepository` 之上实现它。
+从创建到清理的会话，由任何集成、您自己的循环或 `ChatClient` Advisor 驱动：
+
+image::session/session-lifecycle-sequence.svg[A session from creation to cleanup, width=800, align="center"]
+
+[source,java]
+----
+SessionService sessionService = DefaultSessionService.builder()
+    .sessionRepository(InMemorySessionRepository.builder().build())
+    .defaultTimeToLive(Duration.ofDays(30))    // 60 days by default
+    .allowSystemMessages(false)                // the default; see System Messages
+    .build();
+
+// 1. Create
+Session session = sessionService.create(CreateSessionRequest.builder().build());
+
+// 2. Append events; the shorthand wraps a Message in a SessionEvent
+sessionService.appendMessage(session.id(), new UserMessage("What is Spring AI?"));
+sessionService.appendMessage(session.id(), new AssistantMessage("Spring AI is..."));
+
+// 3. The active view, as messages for a prompt
+List<Message> history = sessionService.getActiveMessages(session.id());
+
+// 4. The whole log, as events
+List<SessionEvent> log = sessionService.getEvents(session.id(), EventFilter.all());
+
+// 5. Compact when a trigger fires
+sessionService.compact(session.id(), new TurnCountTrigger(20),
+        WindowCompactionStrategy.builder().lastTurns(10).build());
+
+// 6. Delete one session, or every expired one from a scheduler
+sessionService.delete(session.id());
+int removed = sessionService.deleteExpiredSessions(Instant.now());
+----
+
+[cols="1,3"]
+|===
+| 方法|描述
+
+| `create(CreateSessionRequest)`
+| 使用请求的 id、生存时间和元数据创建会话。
+对于已获取的 id，抛出 `SessionAlreadyExistsException`。
+
+| `findOrCreate(CreateSessionRequest)`
+| 具有请求 ID 的会话，当没有请求 ID 时从请求创建。
+在并发首次使用下安全：存储的会话获胜。
+
+| `findById(id)`
+| 会话，或 `null`。
+
+| `findByMetadata(name, value)`
+| 元数据的会话在索引键下保存值，最旧的在前。
+
+| `appendEvent(event)`、`appendMessage(id, message)`
+| 将事件附加到日志。
+除非设置了 `allowSystemMessages(true)`，否则 `SystemMessage` 将被拒绝。
+
+| `appendEvents(id, events, expectedVersion)`、`getEventVersion(id)`
+| 仅当日志的版本仍然是读取的版本时，一次附加多个事件； `false` 移动时。
+版本会在新事件的每次附加以及每个成功批次时前进一次。
+参见 <<optimistic-concurrency>>。
+
+| `getEvents(id, filter)`、`getEvents(id)`
+| xref:memory/session/event-filter.adoc[filter] 按日志顺序选择的事件；整个日志没有一个。
+
+| `getMessages(id)`、`getActiveMessages(id)`
+| 整个日志或活动视图的消息。
+
+| `searchEvents(id, query)`
+| 关键字搜索在整个日志中找到的消息事件，一次一页；请参阅 xref:memory/session/recall.adoc[Recall]。
+
+| `compact(id, trigger, strategy)`
+| 评估活动视图上的触发器，并在触发时运行策略并记录结果。
+请参阅 xref:memory/session/compaction.adoc[压缩]。
+
+| `delete(id)`
+| 删除会话及其事件。
+没有墓碑。
+
+| `deleteExpiredSessions(before)`
+| 删除在该时刻之前过期的每个会话及其事件，并返回计数。
+会话不会自动扫描：从调度程序调用它。
+|===
+
+=== 幂等追加
+
+对已提交的 id 重试 `appendEvent` 是无操作，不是错误或重复，并且不会推进日志的版本。
+`InMemorySessionRepository` 检查会话事件的 id； `JdbcSessionRepository` 在插入之前先查找它。
+在 JDBC 存储中，事件 id 是整个事件表的主键，因此重用属于另一个会话的 id 会抛出 `IllegalStateException`，而不是被视为重播。
+默认 id 是随机的 UUID，因此仅当调用者提供自己的 id 时这才重要。
+
+[[optimistic-concurrency]]
+=== 乐观并发
+
+`SessionRepository.getEventVersion(sessionId)` 是一个计数器，它会在新事件的每次附加和每次成功的 `appendEvents` 调用时前进。
+两者也都在 `SessionService` 上，具有相同的含义，因此在日志上构建的任何内容都可以以与压缩相同的方式写入：读取版本，读取写入所依赖的内容，然后 `appendEvents(sessionId, events, expectedVersion)`，并在 `false` 上再次读取。
+`DefaultSessionService.compact` 读取它，然后是最新的边界，然后是视图，根据策略的结果构建边界和摘要事件，并将版本传递给 `appendEvents(sessionId, events, expectedVersion)`。
+当另一个编写者更改其间的日志时，比较和交换将返回 `false`。
+如果有新的边界登陆，这个结果就会被丢弃：它站在一个已经消失的视图上。
+如果是追加，则结果将重新设置基础：自读取视图以来追加的事件逐字加入保留的尾部，相同的摘要成立，并且重试写入，最多两次。
+因此，追加不会浪费摘要，压缩永远不会覆盖模型将要看到的内容，只有不断超越写入的会话才会使其停止，直到下一次通过。
+
+=== 订购
+
+事件按插入顺序返回，而不是按挂钟时间戳返回。
+JDBC 存储库为此保留了一个单调的 `seq` 列，因此压缩写入的摘要事件（标有压缩时间）位于边界放置它们的位置。

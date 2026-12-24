@@ -1,0 +1,88 @@
+= 文档编写者
+
+== 文件
+
+`FileDocumentWriter` 是 `DocumentWriter` 实现，它将 `Document` 对象列表的内容写入文件。
+
+=== 用法
+
+[source,java]
+----
+@Component
+class MyDocumentWriter {
+
+    public void writeDocuments(List<Document> documents) {
+        FileDocumentWriter writer = new FileDocumentWriter("output.txt", true, MetadataMode.ALL, false);
+        writer.accept(documents);
+    }
+}
+----
+
+=== 构造函数
+
+`FileDocumentWriter` 提供了三个构造函数：
+
+1. `FileDocumentWriter(String fileName)`
+2. `FileDocumentWriter(String fileName, boolean withDocumentMarkers)`
+3. `FileDocumentWriter(String fileName, boolean withDocumentMarkers, MetadataMode metadataMode, boolean append)`
+
+=== 参数
+
+* `fileName`：要写入文档的文件的名称。
+* `withDocumentMarkers`：是否在输出中包含文档标记（默认值：false）。
+* `metadataMode`：指定要写入文件的文档内容（默认值：MetadataMode.NONE）。
+* `append`：如果为 true，数据将写入文件末尾而不是开头（默认值：false）。
+
+=== 行为
+
+`FileDocumentWriter` 处理文档如下：
+
+1. 它为指定的文件名打开一个 FileWriter。
+2. 对于输入列表中的每个文档：
+a.如果 `withDocumentMarkers` 为 true，它会写入一个文档标记，包括文档索引和页码。
+b.它根据指定的`metadataMode`写入文档的格式化内容。
+3. 所有文档写入后，文件将关闭。
+
+
+
+=== 文档标记
+
+当 `withDocumentMarkers` 设置为 true 时，编写器会按以下格式包含每个文档的标记：
+
+[source]
+----
+### Doc: [index], pages:[start_page_number,end_page_number]
+----
+
+=== 元数据处理
+
+作者使用了两个特定的元数据键：
+
+* `page_number`：表示文档的起始页码。
+* `end_page_number`：表示文档的结束页码。
+
+这些在编写文档标记时使用。
+
+=== 例子
+
+[source,java]
+----
+List<Document> documents = // initialize your documents
+FileDocumentWriter writer = new FileDocumentWriter("output.txt", true, MetadataMode.ALL, true);
+writer.accept(documents);
+----
+
+这会将所有文档写入“output.txt”，包括文档标记，使用所有可用的元数据，并附加到文件（如果已存在）。
+
+=== 笔记
+
+* 编写器使用`FileWriter`，因此它使用操作系统的默认字符编码写入文本文件。
+* 如果在写入过程中发生错误，则会抛出 `RuntimeException` 并将原始异常作为其原因。
+* `metadataMode` 参数允许控制如何将现有元数据合并到书面内容中。
+* 该编写器对于调试或创建文档集合的人类可读输出特别有用。
+
+
+== 向量存储
+
+提供与各种向量存储的集成。
+有关完整列表，请参阅 xref:rag/vector-store/index.adoc[Vector DB 文档]。

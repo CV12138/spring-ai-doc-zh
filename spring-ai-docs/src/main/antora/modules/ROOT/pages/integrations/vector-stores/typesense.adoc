@@ -1,0 +1,265 @@
+= 类型感应
+:page-aliases: api/vectordbs/typesense.adoc
+
+本部分将引导您完成设置 `TypesenseVectorStore` 以存储文档嵌入并执行相似性搜索。
+
+link:https://typesense.org[Typesense] 是一款开源容错搜索引擎，针对即时低于 50 毫秒的搜索进行了优化，同时提供直观的开发人员体验。
+它提供矢量搜索功能，允许您存储和查询高维矢量以及常规搜索数据。
+
+== 先决条件
+
+* 正在运行的 Typesense 实例。
+可以使用以下选项：
+** link:https://typesense.org/docs/guide/install-typesense.html[Typesense Cloud]（推荐）
+** link:https://hub.docker.com/r/typesense/typesense/[Docker] 镜像 _typesense/typesense:latest_
+* 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `TypesenseVectorStore` 存储的嵌入。
+
+== 自动配置
+
+Spring AI 为 Typesense 向量存储提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-typesense</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-typesense'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+请查看向量存储的 xref:#_configuration_properties[配置参数] 列表，了解默认值和配置选项。
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+此外，您还需要一个已配置的 `EmbeddingModel` bean。
+有关详细信息，请参阅 xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 部分。
+
+现在，您可以在应用程序中将 `TypesenseVectorStore` 自动连接为向量存储：
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List<Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Typesense
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+=== 配置属性
+
+要连接到 Typesense 并使用 `TypesenseVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置：
+
+[source,yaml]
+----
+spring:
+  ai:
+    vectorstore:
+      typesense:
+        initialize-schema: true
+        collection-name: vector_store
+        embedding-dimension: 1536
+        client:
+          protocol: http
+          host: localhost
+          port: 8108
+          api-key: xyz
+----
+
+以 `spring.ai.vectorstore.typesense.*` 开头的属性用于配置 `TypesenseVectorStore`：
+
+[cols="2,5,1",stripes=even]
+|===
+|属性|描述|默认值
+
+|`spring.ai.vectorstore.typesense.initialize-schema`
+|是否初始化所需的schema
+|`false`
+
+|`spring.ai.vectorstore.typesense.collection-name`
+|存储向量的集合的名称
+|`vector_store`
+
+|`spring.ai.vectorstore.typesense.embedding-dimension`
+|向量的维数。
+如果未设置，则从集合架构中读取，或者对于新集合，从嵌入模型中读取。
+如果嵌入模型无法报告其大小，则新集合的大小为 `1536`。
+|-
+
+|`spring.ai.vectorstore.typesense.client.protocol`
+|HTTP协议
+|`http`
+
+|`spring.ai.vectorstore.typesense.client.host`
+|主机名
+|`localhost`
+
+|`spring.ai.vectorstore.typesense.client.port`
+|港口
+|`8108`
+
+|`spring.ai.vectorstore.typesense.client.api-key`
+|API 钥匙
+|`xyz`
+|===
+
+== 手动配置
+
+您可以手动配置 Typesense 向量存储，而不是使用 Spring Boot 自动配置。
+为此，您需要将 `spring-ai-typesense-store` 添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-typesense-store</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-typesense-store'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+创建一个 Typesense `Client` bean：
+
+[source,java]
+----
+@Bean
+public Client typesenseClient() {
+    List<Node> nodes = new ArrayList<>();
+    nodes.add(new Node("http", "localhost", "8108"));
+    Configuration configuration = new Configuration(nodes, Duration.ofSeconds(5), "xyz");
+    return new Client(configuration);
+}
+----
+
+然后使用构建器模式创建 `TypesenseVectorStore` bean：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(Client client, EmbeddingModel embeddingModel) {
+    return TypesenseVectorStore.builder(client, embeddingModel)
+        .collectionName("custom_vectors")     // Optional: defaults to "vector_store"
+        .embeddingDimension(1536)            // Optional: defaults to the schema or model size
+        .initializeSchema(true)              // Optional: defaults to false
+        .batchingStrategy(new TokenCountBatchingStrategy()) // Optional: defaults to TokenCountBatchingStrategy
+        .build();
+}
+
+// This can be any EmbeddingModel implementation
+@Bean
+public EmbeddingModel embeddingModel() {
+    return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().apiKey(System.getenv("OPENAI_API_KEY")).build());
+}
+----
+
+== 更新插入支持
+
+`TypesenseVectorStore` 实现了 `upsert(List<EmbeddedDocument>)`，因此您可以将文档与您在其他地方计算的嵌入一起编写，而不是让存储嵌入它们。
+再次写入相同的 id 会替换整个文档，因此内容、元数据和嵌入将被替换，并且您遗漏的元数据键将被删除。
+向量大小是从配置的`embeddingDimension`中获取或从集合模式中的嵌入字段的`num_dim`中读取的，因此不会调用嵌入模型。
+Typesense 一次写入一批文档，因此它拒绝的文档不会阻止其他文档的写入。
+当存储知道向量大小时，它会在写入任何内容之前检查整个批次；否则，在写入其他文档后，被拒绝的文档将无法更新插入。
+Typesense 客户端遗漏了无法序列化为 JSON 的文档，例如具有 `java.time.Instant` 元数据值的文档，并且在写入其他文档后更新插入会失败。
+有关详细信息，请参阅 xref:rag/vector-store/index.adoc#writing-precomputed-embeddings[编写用户提供的嵌入]。
+
+== 元数据过滤
+
+您还可以将通用便携式 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 Typesense 商店结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+        .query("The World")
+        .topK(TOP_K)
+        .similarityThreshold(SIMILARITY_THRESHOLD)
+        .filterExpression("country in ['UK', 'NL'] && year >= 2020").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("country", "UK", "NL"),
+        b.gte("year", 2020)).build()).build());
+----
+
+NOTE: 这些（便携式）过滤器表达式会自动转换为 link:https://typesense.org/docs/27.1/api/search.html#filter-parameters[Typesense 搜索过滤器]。
+
+例如这个便携式过滤器表达式：
+
+[source,sql]
+----
+country in ['UK', 'NL'] && year >= 2020
+----
+
+被转换为专有的 Typesense 过滤器格式：
+
+[source,text]
+----
+metadata.country: ["UK","NL"] && metadata.year: >= 2020
+----
+
+[NOTE]
+====
+如果您未按预期顺序检索文档或搜索结果与预期不符，请检查您正在使用的嵌入模型。
+
+嵌入模型可能会对搜索结果产生重大影响（即，确保您的数据是否为西班牙语，才能使用西班牙语或多语言嵌入模型）。
+====
+
+== 访问本机客户端
+
+Typesense 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Typesense 客户端 (`Client`) 的访问：
+
+[source,java]
+----
+TypesenseVectorStore vectorStore = context.getBean(TypesenseVectorStore.class);
+Optional<Client> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    Client client = nativeClient.get();
+    // Use the native client for Typesense-specific operations
+}
+----
+
+本机客户端使您可以访问可能无法通过 `VectorStore` 界面公开的 Typesense 特定功能和操作。

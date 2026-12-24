@@ -1,0 +1,540 @@
+[[vector-databases]]
+= 向量存储 API
+:page-aliases: api/vectordbs.adoc
+
+矢量数据库是一种特殊类型的数据库，在 AI 应用程序中发挥着重要作用。
+
+在矢量数据库中，查询与传统的关系数据库不同。
+他们执行相似性搜索，而不是精确匹配。
+当给定向量作为查询时，向量数据库将“`similar`”向量返回到查询向量。
+xref:rag/vector-store/vectors.adoc#vectordbs-similarity[Vector Comparison] 中提供了有关如何在高层计算此相似度的更多详细信息。
+
+矢量数据库用于将您的数据与 AI 模型集成。
+使用它们的第一步是将数据加载到矢量数据库中。
+然后，当用户查询要发送到 AI 模型时，首先检索一组相似文档。
+然后，这些文档将用作用户问题的上下文，并与用户的查询一起发送到 AI 模型。
+该技术称为 xref:concepts.adoc#concept-rag[ 检索增强生成 (RAG)]。
+
+以下部分描述了用于使用多个向量数据库实现的 Spring AI 接口以及一些高级示例用法。
+
+最后一部分旨在揭开向量数据库中相似性搜索的基本方法的神秘面纱。
+
+[[api-overview]]
+== API概述
+本节用作 Spring AI 框架中的 `VectorStore` 接口及其关联类的指南。
+
+Spring AI 提供了一个抽象的 API，用于通过 `VectorStore` 接口及其只读对应物 `VectorStoreRetriever` 接口与矢量数据库进行交互。
+
+=== VectorStoreRetriever 接口
+
+Spring AI 提供了一个名为 `VectorStoreRetriever` 的只读接口，它仅公开文档检索功能：
+
+[source,java]
+----
+@FunctionalInterface
+public interface VectorStoreRetriever {
+
+    List<Document> similaritySearch(SearchRequest request);
+
+    default List<Document> similaritySearch(String query) {
+        return this.similaritySearch(SearchRequest.builder().query(query).build());
+    }
+
+    default List<Document> similaritySearch(float[] queryEmbedding, SearchRequest request) { ... }
+}
+----
+
+此功能接口专为您只需要从向量存储检索文档而无需执行任何突变操作的用例而设计。
+它遵循最小特权原则，仅公开文档检索所需的功能。
+
+=== 向量存储接口
+
+`VectorStore` 接口扩展了 `VectorStoreRetriever` 并添加了变异功能：
+
+[source,java]
+----
+public interface VectorStore extends DocumentWriter, VectorStoreRetriever {
+
+    default String getName() {
+		return this.getClass().getSimpleName();
+	}
+
+    void add(List<Document> documents);
+
+    default void upsert(List<EmbeddedDocument> entries) { ... }
+
+    void delete(List<String> idList);
+
+    void delete(Filter.Expression filterExpression);
+
+    default void delete(String filterExpression) { ... }
+
+    default <T> Optional<T> getNativeClient() {
+		return Optional.empty();
+	}
+}
+----
+
+`VectorStore` 接口结合了读取和写入操作，允许您在矢量数据库中添加、删除和搜索文档。
+`add` 为您计算嵌入，而 `upsert` 则编写您自己提供的嵌入；请参阅 <<writing-precomputed-embeddings, 编写用户提供的嵌入 >>。
+
+=== 搜索请求生成器
+
+[source,java]
+----
+public class SearchRequest {
+
+	public static final double SIMILARITY_THRESHOLD_ACCEPT_ALL = 0.0;
+
+	public static final int DEFAULT_TOP_K = 4;
+
+	private String query = "";
+
+	private int topK = DEFAULT_TOP_K;
+
+	private double similarityThreshold = SIMILARITY_THRESHOLD_ACCEPT_ALL;
+
+	@Nullable
+	private Filter.Expression filterExpression;
+
+    public static Builder from(SearchRequest originalSearchRequest) {
+		return builder().query(originalSearchRequest.getQuery())
+			.topK(originalSearchRequest.getTopK())
+			.similarityThreshold(originalSearchRequest.getSimilarityThreshold())
+			.filterExpression(originalSearchRequest.getFilterExpression());
+	}
+
+	public static class Builder {
+
+		private final SearchRequest searchRequest = new SearchRequest();
+
+		public Builder query(String query) {
+			Assert.notNull(query, "Query can not be null.");
+			this.searchRequest.query = query;
+			return this;
+		}
+
+		public Builder topK(int topK) {
+			Assert.isTrue(topK >= 0, "TopK should be positive.");
+			this.searchRequest.topK = topK;
+			return this;
+		}
+
+		public Builder similarityThreshold(double threshold) {
+			Assert.isTrue(threshold >= 0 && threshold <= 1, "Similarity threshold must be in [0,1] range.");
+			this.searchRequest.similarityThreshold = threshold;
+			return this;
+		}
+
+		public Builder similarityThresholdAll() {
+			this.searchRequest.similarityThreshold = 0.0;
+			return this;
+		}
+
+		public Builder filterExpression(@Nullable Filter.Expression expression) {
+			this.searchRequest.filterExpression = expression;
+			return this;
+		}
+
+		public Builder filterExpression(@Nullable String textExpression) {
+			this.searchRequest.filterExpression = (textExpression != null)
+					? new FilterExpressionTextParser().parse(textExpression) : null;
+			return this;
+		}
+
+		public SearchRequest build() {
+			return this.searchRequest;
+		}
+
+	}
+
+	public String getQuery() {...}
+	public int getTopK() {...}
+	public double getSimilarityThreshold() {...}
+	public Filter.Expression getFilterExpression() {...}
+}
+
+----
+
+要将数据插入矢量数据库，请将其封装在 `Document` 对象中。
+`Document` 类封装来自数据源（例如 PDF 或 Word 文档）的内容，并包含表示为字符串的文本。
+它还包含键值对形式的元数据，包括文件名等详细信息。
+
+插入向量数据库后，文本内容将使用嵌入模型转换为数值数组或 `float[]`，称为向量嵌入。
+嵌入模型，例如https://en.wikipedia.org/wiki/Word2vec[Word2Vec]、https://en.wikipedia.org/wiki/GloVe_(machine_learning)[GLoVE]和https://en.wikipedia.org/wiki/BERT_(language_model)[BERT]，或OpenAI的`text-embedding-ada-002`，用于将单词、句子或段落转换为这些向量嵌入。
+
+矢量数据库的作用是存储和促进这些嵌入的相似性搜索。
+它本身不会生成嵌入。
+要创建矢量嵌入，应使用 `EmbeddingModel`。
+
+接口中的 `similaritySearch` 方法允许检索类似于给定查询字符串的文档。
+可以使用以下参数对这些方法进行微调：
+
+* `k`：一个整数，指定要返回的相似文档的最大数量。
+这通常称为“前 K”搜索或“K 最近邻居”(KNN)。
+* `threshold`：范围从 0 到 1 的双精度值，其中值越接近 1 表示相似度越高。
+例如，默认情况下，如果您设置阈值 0.75，则仅返回相似度高于该值的文档。
+* `Filter.Expression`：用于传递流畅的 DSL（域特定语言）表达式的类，其功能与 SQL 中的“where”子句类似，但它仅适用于 `Document` 的元数据键值对。
+* `filterExpression`：基于 ANTLR4 的外部 DSL，接受过滤器表达式作为字符串。
+例如，对于元数据键（例如国家/地区、年份和 `isActive`），您可以使用如下表达式：`country == 'UK' && year >= 2020 && isActive == true.`
+
+在 xref:rag/vector-store/filters.adoc[ 元数据过滤器] 部分中查找有关 `Filter.Expression` 的更多信息。
+
+== 用法示例
+
+要计算矢量数据库的嵌入，您需要选择与所使用的更高级别 AI 模型相匹配的嵌入模型。
+
+例如，对于 OpenAI 的 ChatGPT，我们使用 `OpenAiEmbeddingModel` 和名为 `text-embedding-ada-002` 的模型。
+
+Spring Boot 启动器的 OpenAI 的自动配置使 `EmbeddingModel` 的实现可在 Spring 应用程序上下文中用于依赖项注入。
+
+=== 写入向量存储
+
+将数据加载到向量存储的一般用法是在类似批处理的作业中执行的操作，首先将数据加载到 Spring AI 的 `Document` 类中，然后调用 `VectorStore` 接口上的 `add` 方法。
+
+给定对源文件的 `String` 引用，该源文件表示 JSON 文件，其中包含我们要加载到向量数据库中的数据，我们使用 Spring AI 的 `JsonReader` 加载 JSON 中的特定字段，它将它们分成小块，然后将这些小块传递给向量存储实现。
+`VectorStore` 实现计算嵌入并将 JSON 和嵌入存储在矢量数据库中：
+
+[source,java]
+----
+@Autowired
+VectorStore vectorStore;
+
+void load(String sourceFile) {
+    JsonReader jsonReader = new JsonReader(new FileSystemResource(sourceFile),
+            "price", "name", "shortDescription", "description", "tags");
+    List<Document> documents = jsonReader.get();
+    this.vectorStore.add(documents);
+}
+----
+
+`add` 为您计算嵌入。
+如果您已经有了向量，请按原样使用 `upsert` 来编写它们；请参阅 <<writing-precomputed-embeddings, 编写用户提供的嵌入 >>。
+
+[[writing-precomputed-embeddings]]
+=== 写入用户提供的嵌入
+
+`add` 使用商店的嵌入模型为商店内的每个文档计算嵌入。
+有时，您已经拥有向量，并且希望在不使用嵌入任何内容的情况下再次编写它们：提供商的批次 API 以半价隔夜计算它们，另一个团队拥有嵌入管道，或者您正在从一起导出文本和向量的系统迁移。
+对于这些情况，`VectorStore` 接口提供了 `upsert`，它将文档及其向量在 `EmbeddedDocument` 中配对在一起，并且本身从不嵌入任何内容：
+
+[source,java]
+----
+public record EmbeddedDocument(Document document, float[] embedding) {
+}
+----
+
+顾名思义，`upsert` 替换为 id：再次写入相同的 id 会覆盖现有行，而不是添加重复行。
+这使得使用稳定的 ID 重新运行是安全的，这对于失败后可能重试的摄取作业很有用。
+
+[source,java]
+----
+@Autowired
+VectorStore vectorStore;
+
+// a vector you computed elsewhere
+float[] embedding = ...;
+Document document = new Document("8f14e45f-ceea-467a-9a3e-5b1c2d6f7a90", "some text",
+        Map.of("source", "manual"));
+
+this.vectorStore.upsert(List.of(new EmbeddedDocument(document, embedding)));
+----
+
+NOTE: 有些商店限制文档 ID。
+Qdrant 需要 UUID，而 `PgVectorStore` 将 id 存储在 UUID 列中，除非您配置 `idType`，因此任意字符串都会失败。
+从您自己的密钥（例如 `UUID.nameUUIDFromBytes(key.getBytes(UTF_8))`）派生 UUID 可以使 id 在运行过程中保持稳定，这使得重新运行时替换该行而不是添加第二行。
+
+通过`upsert`写入纯文本，先嵌入，然后交出结果：
+
+[source,java]
+----
+@Autowired
+EmbeddingModel embeddingModel;
+
+float[] vector = this.embeddingModel.embed(document);
+this.vectorStore.upsert(List.of(new EmbeddedDocument(document, vector)));
+----
+
+`upsert` 是每个商店选择加入的：默认实现会抛出 `UnsupportedOperationException`，因此商店仅在实现后才支持它。
+它可在 pgvector、Redis、Elasticsearch、Qdrant、OpenSearch、Chroma、MariaDB、MongoDB Atlas、Typesense、Neo4j 和 Couchbase 上使用，后续还会有更多商店。
+扩展 `AbstractObservationVectorStore` 的自定义商店通过实现 `doUpsert` 并覆盖 `supportsUpsert()` 以返回 `true` 来选择加入；对于使用查询嵌入进行搜索，该对是 `doSimilaritySearch(float[], SearchRequest)` 和 `supportsQueryEmbeddingSearch()`。
+`EmbeddedDocument` 拒绝空向量或包含 `NaN` 或无穷大的向量，当向量来自您无法控制的管道时，这一点值得了解：否则 `NaN` 会破坏距离数学而不是失败。
+有些商店对向量进行余弦相似度归一化，其中包括 Redis 和 Qdrant，因此商店保留的内容可能与您在指向相同方向时编写的长度不同。
+搜索不受影响，但不依赖于从商店的本机客户端读取准确的原始向量。
+当存储知道其索引维度时，它会在写入任何内容之前检查批次中的每个向量，因此大小错误的向量会快速失败并且无法部分写入。
+存储根据您配置的 `dimensions` 值计算出该维度，或者从现有索引、表或集合中读取该维度。
+仅当它必须创建索引本身时，它才向嵌入模型询问宽度，并且永远不会根据已存在的索引检查向量，因为模型的宽度没有说明现有索引的宽度。
+因此，仅更新插入现有索引或配置 `dimensions` 的应用程序永远不会联系嵌入模型，也不需要能够访问它。
+如果无法确定维度，例如因为现在无法读取索引，则将检查留给数据库，数据库会拒绝带有自身错误的向量。
+商店会在下次调用时尝试再次读取尺寸。
+声明为普通 `vector` 的 pgvector 列（没有大小）接受任何宽度，因此也不会检查任何内容。
+Redis 无法将检查留给数据库：它毫无怨言地存储了错误大小的向量，并且再也找不到它，因此 `RedisVectorStore` 拒绝写入。
+一旦尺寸已知，存储就会记住它，因此在重新创建具有不同宽度的索引后创建一个新的存储实例。
+
+因为向量来自商店外部，所以您可以将它们与索引对齐。
+三件事必须一致，并且只为您检查第一件事：
+
+宽度:: 您的嵌入模型决定宽度，并且必须使用相同的宽度创建索引，例如商店构建器上的 `dimensions(1024)` 或映射为 1024 的预创建索引。
+第一次写入时不匹配会失败。
+向量空间：没有任何内容记录哪个模型生成了一行，因此由一个模型编写并使用来自不同嵌入空间的模型进行搜索的向量返回的结果看似合理，但毫无意义，任何地方都没有错误。
+将模型名称和版本写入元数据不需要任何成本，并且可以告诉后来的读者一行实际包含什么。
+带有查询文本的查询端:: `similaritySearch` 将查询嵌入到商店自己的 `EmbeddingModel` 中，因此该模型必须在与您插入的向量相同的空间和相同宽度中生成向量。
+为了将商店的模型排除在外，请自己使用相同的模型嵌入查询并使用向量进行搜索；请参阅 <<searching-with-precomputed-embeddings, 使用用户提供的查询嵌入进行搜索>>。
+
+=== 为非文本或超大内容建立索引
+
+对于文本，商店将文档及其向量放在一行中：在向量上搜索匹配并返回文本。
+多模态模型打破了这一假设。
+它为您提供图像、视频片段或音频剪辑的可搜索向量，但内容本身位于 S3、CDN 或数据库中，并且没有可放入行中的文本。
+这同样适用于对于行而言太大的文本，例如其块已建立索引的完整文章。
+
+然后，该行保留除内容之外的所有内容：id、元数据、向量和指向内容所在位置的指针。
+指针位于 `DocumentMetadata.CONTENT_REF` 下的元数据中，存储从不解释它：它是一个 S3 URI、一个 CDN URL 或一个只有您的应用程序才能解析的数据库密钥。
+这样的行用 `upsert` 编写，因为您自己提供多模态模型中的向量：
+
+[source,java]
+----
+byte[] frame = ...;                                 // the image/video/audio bytes
+float[] embedding = multimodalModel.embed(frame);   // your multimodal model
+
+String key = "video-42/frame-4711";
+
+Document reference = Document.builder()
+    // Stable and UUID-shaped, so a re-run replaces this row
+    .id(UUID.nameUUIDFromBytes(key.getBytes(UTF_8)).toString())
+    .text("")                                       // empty: the content lives elsewhere
+    .metadata(DocumentMetadata.CONTENT_REF.value(), "s3://media/video-42.mp4#t=4711")
+    .metadata("camera", "north-gate")               // still filterable like any row
+    .build();
+
+this.vectorStore.upsert(List.of(new EmbeddedDocument(reference, embedding)));
+----
+
+NOTE: 空文本使文档有效；这不是内容。
+即使 `isText()` 报告为 true，携带 `CONTENT_REF` 的文档也是参考行。
+`upsert` 需要文本的原因是：没有存储可以保留不包含任何内容的行，因此媒体文档被拒绝而不是半写入。
+
+该指针是一个普通的元数据条目。
+框架中没有任何内容读取或验证它，因此保持它非空取决于您。
+仍然具有自己的真实文本的行可以使用 `add` 编写，这就是摘要或块保持指向完整文章的指针的方式：
+
+[source,java]
+----
+Document chunk = Document.builder()
+    .text(chunkText)                                                  // real text, so add can embed it
+    .metadata(DocumentMetadata.CONTENT_REF.value(), "articles/1042")  // where the full article lives
+    .build();
+
+this.vectorStore.add(List.of(chunk));
+----
+
+只有包含空文本的行才需要经过 `upsert`，因为 `add` 会嵌入文本，并且不会嵌入任何内容。
+
+搜索没有变化。
+`similaritySearch` 匹配向量并一如既往地返回 `Document` ，对于这些行，调用者遵循指针：
+
+[source,java]
+----
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder()
+    .query("a truck at the north gate after dark")   // embedded by the same multimodal model
+    .filterExpression("camera == 'north-gate'")
+    .build());
+
+for (Document doc : results) {
+    String ref = (String) doc.getMetadata().get(DocumentMetadata.CONTENT_REF.value());
+    byte[] frame = mediaStorage.fetch(ref);           // S3, CDN, wherever the pointer leads
+}
+----
+
+WARNING: 这里有两个模型在起作用，它们必须在相同的空间和相同的宽度中生成向量：您嵌入内容的模型，以及商店自己的 `EmbeddingModel`，它将查询嵌入到 `similaritySearch` 中。
+Spring AI 的 `VertexAiMultimodalEmbeddingModel` 将文本和图像放在一个 1408 维空间中，但它实现的是 `DocumentEmbeddingModel` 而不是 `EmbeddingModel`，因此在两侧使用它意味着将其包装到存储中。
+相反，连接一个普通的文本模型，您的查询将完全落在其他地方：如果宽度不同，则会出现错误；如果它们碰巧匹配，则会产生毫无意义的结果。
+
+NOTE: Redis 仅返回构建存储时声明的元数据字段，因此必须声明 `content_ref` 才能使指针在读取中幸存：`.metadataFields(MetadataField.tag(DocumentMetadata.CONTENT_REF.value()))`。
+这同样适用于您过滤的任何字段，例如上面的 `camera`。
+向已有索引的存储添加字段意味着重新创建索引。
+
+=== 从向量存储读取
+
+随后，当用户问题传递到 AI 模型时，会进行相似性搜索来检索相似文档，然后将这些文档“填充”到提示词作为用户问题的上下文。
+
+对于只读操作，您可以使用 `VectorStore` 接口或更集中的 `VectorStoreRetriever` 接口：
+
+[source,java]
+----
+@Autowired
+VectorStoreRetriever retriever; // Could also use VectorStore here
+
+String question = "<question from user>";
+List<Document> similarDocuments = retriever.similaritySearch(question);
+
+// Or with more specific search parameters
+SearchRequest request = SearchRequest.builder()
+    .query(question)
+    .topK(5)                       // Return top 5 results
+    .similarityThreshold(0.7)      // Only return results with similarity score >= 0.7
+    .build();
+
+List<Document> filteredDocuments = retriever.similaritySearch(request);
+----
+
+可以将其他选项传递到 `similaritySearch` 方法中，以定义要检索的文档数量以及相似性搜索的阈值。
+
+[[searching-with-precomputed-embeddings]]
+=== 使用用户提供的查询嵌入进行搜索
+
+使用文本搜索会将查询嵌入商店自己的 `EmbeddingModel`。
+如果您的应用程序本身计算其嵌入，例如因为向量是用 `upsert` 编写的，则它可以以相同的方式嵌入查询并使用向量进行搜索：
+
+[source,java]
+----
+float[] queryEmbedding = myEmbeddingPipeline.embed(question);
+
+SearchRequest request = SearchRequest.builder()
+    .topK(5)
+    .similarityThreshold(0.7)
+    .filterExpression("tenant == 'acme'")
+    .build();
+
+List<Document> documents = retriever.similaritySearch(queryEmbedding, request);
+----
+
+该请求提供除查询之外的所有内容：`topK`、相似性阈值和过滤器表达式。
+其查询文本（如果设置）将被忽略。
+商店的 `EmbeddingModel` 从未使用过，因此使用 `upsert` 写入并以这种方式搜索的应用程序不需要能够访问它。
+
+查询嵌入必须来自与其比较的向量位于同一嵌入空间中的兼容编码器。
+这通常是相同的模型，但一些提供商希望文档和查询有不同的设置，例如每个都有单独的输入类型，因此请使用适用于查询的设置。
+当宽度恰好匹配时，来自不同嵌入空间的查询向量不会被拒绝；搜索只是返回看起来合理但毫无意义的结果。
+为您检查的内容：向量不能为空或包含 `NaN` 或无穷大，并且当商店知道时，其宽度必须与商店的尺寸相匹配。
+
+使用查询嵌入进行搜索是每个商店都选择加入的，就像 `upsert` 一样：默认实现会抛出 `UnsupportedOperationException`。
+它可在 pgvector、Redis、Elasticsearch、Qdrant、OpenSearch、Chroma、MariaDB、MongoDB Atlas、Typesense、Neo4j 和 Couchbase 上使用。
+
+=== 读写操作分离
+
+使用单独的接口可以让您清楚地定义哪些组件需要写访问权限，哪些组件只需要读访问权限：
+
+[source,java]
+----
+// Write operations in a service that needs full access
+@Service
+class DocumentIndexer {
+    private final VectorStore vectorStore;
+
+    DocumentIndexer(VectorStore vectorStore) {
+        this.vectorStore = vectorStore;
+    }
+
+    public void indexDocuments(List<Document> documents) {
+        vectorStore.add(documents);
+    }
+}
+
+// Read-only operations in a service that only needs retrieval
+@Service
+class DocumentRetriever {
+    private final VectorStoreRetriever retriever;
+
+    DocumentRetriever(VectorStoreRetriever retriever) {
+        this.retriever = retriever;
+    }
+
+    public List<Document> findSimilar(String query) {
+        return retriever.similaritySearch(query);
+    }
+}
+----
+
+这种关注点分离通过将对突变操作的访问限制为仅真正需要它们的组件，有助于创建更可维护和更安全的应用程序。
+
+== 使用 VectorStoreRetriever 进行检索操作
+
+`VectorStoreRetriever` 界面提供向量存储的只读视图，仅公开相似性搜索功能。
+这遵循最小权限原则，在 RAG（检索增强生成）应用程序中特别有用，在这些应用程序中您只需要检索文档而不修改底层数据。
+
+=== 使用 VectorStoreRetriever 的好处
+
+1. **关注点分离**：明确区分读操作和写操作。
+2. **接口隔离**：仅需要检索功能的客户端不会暴露于突变方法。
+3. **函数式接口**：可以使用 lambda 表达式或方法引用来实现简单用例。
+4. **减少依赖性**：只需要执行搜索的组件不需要依赖于完整的 `VectorStore` 接口。
+
+=== 用法示例
+
+当只需要进行相似性搜索时，可以直接使用`VectorStoreRetriever`：
+
+[source,java]
+----
+@Service
+public class DocumentRetrievalService {
+
+    private final VectorStoreRetriever retriever;
+
+    public DocumentRetrievalService(VectorStoreRetriever retriever) {
+        this.retriever = retriever;
+    }
+
+    public List<Document> findSimilarDocuments(String query) {
+        return retriever.similaritySearch(query);
+    }
+
+    public List<Document> findSimilarDocumentsWithFilters(String query, String country) {
+        SearchRequest request = SearchRequest.builder()
+            .query(query)
+            .topK(5)
+            .filterExpression("country == '" + country + "'")
+            .build();
+
+        return retriever.similaritySearch(request);
+    }
+}
+----
+
+在此示例中，该服务仅依赖于 `VectorStoreRetriever` 接口，这表明它仅执行检索操作，不会修改向量存储。
+
+=== 与 RAG 应用程序集成
+
+`VectorStoreRetriever` 接口在 RAG 应用程序中特别有用，您需要检索相关文档来为 AI 模型提供上下文：
+
+[source,java]
+----
+@Service
+public class RagService {
+
+    private final VectorStoreRetriever retriever;
+    private final ChatModel chatModel;
+
+    public RagService(VectorStoreRetriever retriever, ChatModel chatModel) {
+        this.retriever = retriever;
+        this.chatModel = chatModel;
+    }
+
+    public String generateResponse(String userQuery) {
+        // Retrieve relevant documents
+        List<Document> relevantDocs = retriever.similaritySearch(userQuery);
+
+        // Extract content from documents to use as context
+        String context = relevantDocs.stream()
+            .map(Document::getText)
+            .collect(Collectors.joining("\n\n"));
+
+        // Generate response using the retrieved context
+        String prompt = "Context information:\n" + context + "\n\nUser query: " + userQuery;
+        return chatModel.call(prompt);
+    }
+}
+----
+
+此模式允许在 RAG 应用程序中完全分离检索组件和生成组件。
+
+== 理解向量
+
+xref:rag/vector-store/vectors.adoc[理解向量]
+
+== 在这个部分
+
+* xref:rag/vector-store/filters.adoc[元数据过滤器]
+* xref:rag/vector-store/batching.adoc[批处理和模式初始化]
+* xref:rag/vector-store/delete.adoc[删除文档]
+* xref:rag/vector-store/vectors.adoc[理解向量]

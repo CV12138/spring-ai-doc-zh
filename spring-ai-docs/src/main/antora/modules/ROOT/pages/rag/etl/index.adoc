@@ -1,0 +1,109 @@
+= ETL管道
+:page-aliases: api/etl-pipeline.adoc
+
+提取、转换和加载 (ETL) 框架充当检索增强生成（RAG） (ZZT1​​ZZ) 用例中数据处理的支柱。
+
+ETL 管道协调从原始数据源到结构化向量存储的流，确保数据采用 AI 模型检索的最佳格式。
+
+RAG 用例是文本，通过从数据体中检索相关信息来增强生成模型的功能，以提高生成输出的质量和相关性。
+
+== API概述
+
+ETL 管道创建、转换和存储 `Document` 实例。
+
+image::spring-ai-document1-api.jpg[Spring AI Message API, width=400, align="center"]
+
+`Document` 类包含文本、元数据和可选的附加媒体类型，如图像、音频和视频。
+
+ETL 管道由三个主要组件组成：
+
+* 实现 `Supplier<List<Document>>` 的 `DocumentReader`
+* 实现 `Function<List<Document>, List<Document>>` 的 `DocumentTransformer`
+* 实现 `Consumer<List<Document>>` 的 `DocumentWriter`
+
+`Document` 类内容是在 `DocumentReader` 的帮助下从 PDF、文本文件和其他文档类型创建的。
+
+要构建简单的 ETL 管道，您可以将每种类型的实例链接在一起。
+
+image::etl-pipeline.jpg[align="center"]
+
+假设我们有这三种 ETL 类型的以下实例
+
+* `PagePdfDocumentReader` `DocumentReader` 的实现
+* `TokenTextSplitter` `DocumentTransformer` 的实现
+* `VectorStore` `DocumentWriter` 的实现
+
+要执行将数据基本加载到矢量数据库以与检索增强生成（RAG） 模式一起使用的操作，请使用 Java 函数样式语法中的以下代码。
+
+[source,java]
+----
+vectorStore.accept(tokenTextSplitter.apply(pdfReader.get()));
+----
+
+或者，您可以使用更自然地表达领域的方法名称
+
+[source,java]
+----
+vectorStore.write(tokenTextSplitter.split(pdfReader.read()));
+----
+
+== ETL接口
+
+ETL 管道由以下接口和实现组成。
+详细的 ETL 类图显示在 <<etl-class-diagram>> 部分。
+
+=== 文档阅读器
+
+提供来自不同来源的文档来源。
+[source,java]
+----
+public interface DocumentReader extends Supplier<List<Document>> {
+
+    default List<Document> read() {
+		return get();
+	}
+}
+----
+
+
+=== 文档转换器
+
+作为处理工作流程的一部分，转换一批文档。
+
+[source,java]
+----
+public interface DocumentTransformer extends Function<List<Document>, List<Document>> {
+
+    default List<Document> transform(List<Document> transform) {
+		return apply(transform);
+	}
+}
+----
+
+
+=== 文档编写器
+
+管理 ETL 流程的最后阶段，准备存储文档。
+
+``Java
+公共接口 DocumentWriter 扩展 Consumer<List<Document>> {
+
+默认 void write(List<Document> 文档) {
+		接受（文件）；
+	}
+}
+```
+
+
+[[etl-class-diagram]]
+=== ETL类图
+
+以下类图说明了 ETL 接口和实现。
+
+// image::etl-class-diagram.jpg[align="center", width="800px"]
+image::etl-class-diagram.jpg[align="center"]
+
+== 在这个部分
+
+* xref:rag/etl/transformers.adoc[Transformers]
+* xref:rag/etl/writers.adoc[写入器]

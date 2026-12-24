@@ -1,0 +1,2519 @@
+= 升级至2.0
+
+[[upgrading-to-2-0-3]]
+== 升级到2.0.3
+
+=== 提示词 Token 与缓存一起使用
+
+Anthropic 和 Bedrock Converse 现在包括 `Usage.getPromptTokens()` 中的缓存读取和缓存写入 Token 以及 `gen_ai.usage.input_tokens` 观察属性，用于同步和流式输出响应。
+以前，这些值仅计算未缓存的输入 Token。
+Anthropic的`Usage.getTotalTokens()`还包括缓存的输入Token； Bedrock 的提供商报告的总数已包括它们。
+单独的缓存读取和缓存写入使用字段仍然可用。
+如果您的应用程序手动将缓存 Token 添加到提示词 Token 计数以补偿之前的行为，请删除该调整以避免对它们进行两次计数。
+
+=== TikaDocumentReader 文本提取限制
+
+`TikaDocumentReader` 现在最多从文档中提取 `TikaDocumentReader.DEFAULT_MAX_CHARACTERS` (10,000,000) 个字符。
+以前，整个文档被提取到内存中，因此读取所使用的内存仅受文档大小的限制。
+
+==== 影响
+
+读取文本超过 10,000,000 个字符的文档现在会抛出 `IllegalStateException`，而不是返回 `Document`。
+这大约有几千页文本，因此典型文档不受影响。
+
+采用 `ContentHandler` 的构造函数不受影响，因为处理程序不断控制其自己的写入限制。
+
+==== 迁移
+
+传递明确的限制以读取较大的文档，或通过 `-1` 恢复以前的行为。
+由于提取的文本保存在内存中，因此禁用该限制仅对于来自可信来源的文档是安全的。
+
+[source,java]
+----
+// Before
+new TikaDocumentReader(resource, ExtractedTextFormatter.defaults());
+
+// After, reading documents of up to 50,000,000 characters
+new TikaDocumentReader(resource, 50_000_000, ExtractedTextFormatter.defaults());
+
+// After, without any limit
+new TikaDocumentReader(resource, -1, ExtractedTextFormatter.defaults());
+----
+
+=== Typesense 向量存储过滤器值转义硬化
+
+`TypesenseFilterExpressionConverter` 不再将过滤器值序列化为 JSON。
+`filter_by` 语法不是 JSON：仅用反引号分隔字符串文字，并且双引号作为值的一部分而不是分隔符进行匹配。
+现在，值以反引号文字形式发出，包含反引号的值将被拒绝，并且 `java.util.Date` 值以纪元毫秒形式发出。
+
+==== 影响
+
+* 为字符串值过滤器生成的 `filter_by` 字符串更改了格式，用反引号而不是双引号分隔值：
+
+[source]
+----
+# Before
+metadata.country: "BG"
+
+# After
+metadata.country: `BG`
+----
+
+对于不包含反引号、双引号、括号、方括号、逗号、`&&` 或 `||` 的值，Typesense 对两种形式进行相同的评估，因此大多数应用程序不会看到超出有线格式的行为变化。
+在此更改之前，包含任何这些字符的值匹配不正确。
+* 现在，包含反引号字符的过滤器值在转换时会被 `IllegalArgumentException` 拒绝。
+Typesense 的 `filter_by` 解析器没有针对嵌入式反引号的转义机制，因此此类值无法安全地表示，并且在此更改之前已经不可靠。
+* 既不是 `Number`、`Boolean` 也不是 `Date` 的值将使用 `String#valueOf` 进行转换并作为反引号文字发出。
+以前，这些值是 JSON 序列化的，用双引号将它们引用。
+例如，枚举过滤器值现在生成 ``metadata.day: `MONDAY` `` instead of `metadata.day: "MONDAY"`。
+* `java.util.Date` 过滤器值现在以纪元毫秒的形式发出，与 Typesense 客户端在存储它们时使用的表示形式相匹配：
+
+[source]
+----
+# Before
+metadata.activationDate: "1970-01-01T00:00:02.000Z"
+
+# After
+metadata.activationDate: 2000
+----
+
+日期过滤器无法匹配此更改之前的任何文档，因为存储的值是数字，而过滤器与带引号的字符串进行比较。
+
+==== 迁移
+
+不需要更改代码，除非您的应用程序：
+
+* 断言 `TypesenseFilterExpressionConverter#convertExpression()` 生成的确切字符串，例如在测试中。
+将期望更新为反引号分隔格式。
+* 将包含反引号字符的元数据值传递到 `SearchRequest.filterExpression()` 中，以获得 Typesense 支持的向量存储。
+删除或替换反引号，因为此类值不再被接受。
+* 解决之前损坏的日期过滤问题，例如将纪元毫秒作为数字而不是 `Date` 传递。
+这样的过滤器继续工作，并且现在可以直接传递 `Date` 值。
+
+[[upgrading-to-2-0-2]]
+== 升级到2.0.2
+
+=== 文本转语音和转录模型的观察
+
+OpenAI 文本转语音和转录模型、ElevenLabs 文本转语音模型和Stability AI 图像模型现在在 `ObservationRegistry` 可用时报告观察结果（`gen_ai.client.operation` 且 `gen_ai.operation.name` 设置为 `text_to_speech`、`transcription` 或 `image`）。
+具有注册表的应用程序将看到这些调用的新指标系列和跨度。
+内容记录处理程序默认处于关闭状态；参见 xref:observability/index.adoc[可观测性 ]。
+
+=== Neo4j 聊天记忆存储库
+
+==== 过时的索引替换为正确的属性索引
+
+`Neo4jChatMemoryRepositoryConfig` 创建的索引引用了错误的节点属性
+因此总是空的，导致每个对话查找都回退到完整标签扫描。
+
+===== 影响
+
+现有部署有两个陈旧索引，它们索引节点不携带的属性：
+
+* `Session.conversationId` 上的 `session_conversation_id_index`（存储库查询 `Session.id`）
+* `Message.index` 上的 `message_index_index`（存储库按 `Message.idx` 排序）
+
+启动时会创建两个具有正确属性的新索引：
+
+* `session_id_index` 上 `Session.id`
+* `message_idx_index` 上 `Message.idx`
+
+===== 迁移
+
+过时的索引无害，但浪费空间。
+升级后手动删除它们：
+
+[source,cypher]
+----
+DROP INDEX session_conversation_id_index IF EXISTS;
+DROP INDEX message_index_index IF EXISTS;
+----
+
+=== `SemanticCacheAdvisor` 的强制范围解析器
+
+`SemanticCacheAdvisor` 现在需要一个返回每个请求范围的 `SemanticCacheScopeResolver`，例如租户或用户标识符。
+缓存的响应仅在解析到同一范围的请求之间共享，因此为一个用户生成的响应不再返回给提出类似问题的另一用户。
+请参阅 xref:rag/semantic-cache.adoc#semantic-cache-scope[ 缓存范围]。
+
+==== 影响
+
+* `SemanticCacheAdvisor` 构造函数将 `SemanticCacheScopeResolver` 作为第二个参数，如果未设置 `scopeResolver`，则 `SemanticCacheAdvisor.Builder.build()` 将失败。
+* 当解析器返回 `null` 或空白字符串时，请求将绕过缓存：不会从缓存中读取或写入任何内容。
+* 当应用程序定义 `SemanticCacheScopeResolver` bean 时，自动配置仅注册 `SemanticCacheAdvisor` bean。
+* 作用域替换系统提示词作为隔离边界：不同系统提示词的请求在作用域内共享缓存的响应，除非解析器将系统提示词包含在作用域中。
+* 自定义 `SemanticCache` 实现必须实现上下文哈希方法，请参阅 <<semantic-cache-interface-changes>>。
+* `SemanticCacheAdvisor` 通过 `SemanticCacheAdvisor.Builder.ttl(Duration)` 接受缓存响应的可选生存时间，或自动配置的 Advisor 的 `spring.ai.vectorstore.redis.semantic-cache.ttl` 属性。
+没有它，缓存的响应永远不会像以前一样过期。
+* 与每个缓存条目一起存储的上下文哈希现在是范围的哈希，因此不再返回先前版本缓存的条目；使用 `SemanticCache.clear()` 删除它们，或者如果它们使用 TTL 存储，则让它们过期。
+
+==== 迁移
+
+提供从可信源派生范围的范围解析器，例如应用程序从经过身份验证的主体设置的 Advisor 参数：
+
+[source,java]
+----
+SemanticCacheAdvisor cacheAdvisor = SemanticCacheAdvisor.builder()
+    .cache(semanticCache)
+    .scopeResolver(request -> (String) request.context().get("tenantId"))
+    .build();
+
+chatClient.prompt()
+    .user(question)
+    .advisors(a -> a.param("tenantId", tenantId))
+    .call();
+----
+
+当依赖自动配置时，将解析器声明为 bean：
+
+[source,java]
+----
+@Bean
+SemanticCacheScopeResolver semanticCacheScopeResolver() {
+    return request -> (String) request.context().get("tenantId");
+}
+----
+
+要保持单个缓存的先前行为由所有用户共享并由系统提示词隔离，请将系统提示词包含在常量范围内，例如 `request -> "shared|" + request.prompt().getSystemMessage().getText()`。
+
+[[semantic-cache-interface-changes]]
+=== `SemanticCache` 界面变更
+
+`SemanticCacheAdvisor` 通过将范围的哈希值作为上下文哈希值传递给 `SemanticCache` 来隔离缓存的响应。
+`SemanticCache` 的上下文哈希方法曾经是忽略上下文哈希的默认方法，因此不覆盖它们的自定义实现在所有范围内共享缓存响应。
+
+==== 影响
+
+* `set(String query, ChatResponse response, @Nullable String contextHash)` 和 `get(String query, @Nullable String contextHash)` 现在是抽象的。
+* 新的抽象方法 `set(String query, ChatResponse response, @Nullable String contextHash, Duration ttl)` 存储在给定生存时间后过期的缓存响应。
+配置 TTL 时，`SemanticCacheAdvisor` 将使用它。
+* 自定义 `SemanticCache` 实现在实现这些方法之前不再编译。
+`DefaultSemanticCache` 实现它们；它的 TTL 变体要求底层向量存储是 `RedisVectorStore`，否则抛出 `UnsupportedOperationException`。
+
+==== 迁移
+
+在自定义 `SemanticCache` 实现中实现这三个方法。
+将上下文哈希与每个条目一起存储，并且仅返回使用相同上下文哈希存储的条目：
+
+[source,java]
+----
+@Override
+public void set(String query, ChatResponse response, @Nullable String contextHash) {
+    // store the entry together with the context hash
+}
+
+@Override
+public void set(String query, ChatResponse response, @Nullable String contextHash, Duration ttl) {
+    // store the entry together with the context hash, expiring after the TTL
+}
+
+@Override
+public Optional<ChatResponse> get(String query, @Nullable String contextHash) {
+    // only match entries stored with the same context hash
+}
+----
+
+不要在忽略上下文哈希的情况下委托给 `set(String, ChatResponse)` 或 `get(String)`，因为这会跨范围共享缓存的响应。
+
+[[upgrading-to-2-0-1]]
+== 升级到2.0.1
+
+=== Redis 聊天记忆存储库自动配置模块重命名
+
+Redis 聊天记忆自动配置模块重命名为 `spring-ai-autoconfigure-model-chat-memory-repository-redis`。
+
+==== 影响
+
+Redis 聊天记忆自动配置模块的工件 ID 和配置属性已更改：
+
+* *神器：* `spring-ai-autoconfigure-model-chat-memory-redis` → `spring-ai-autoconfigure-model-chat-memory-repository-redis`
+* *配置属性：* `spring.ai.chat.memory.redis.*` → `spring.ai.chat.memory.repository.redis.*`
+
+==== 迁移
+
+- 更新您的 Maven/Gradle 依赖项以使用新的工件 ID：
+
+[source,xml]
+----
+<!-- Before -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-autoconfigure-model-chat-memory-redis</artifactId>
+</dependency>
+
+<!-- After -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-autoconfigure-model-chat-memory-repository-redis</artifactId>
+</dependency>
+----
+
+- 更新您的配置属性以使用新前缀：
+
+[source,properties]
+----
+# Before
+spring.ai.chat.memory.redis.*=xxx
+
+# After
+spring.ai.chat.memory.repository.redis.*=xxx
+----
+
+==== 平稳过渡
+
+新模块提供了从已弃用模块的平滑过渡：
+
+- 已弃用的 `spring-ai-autoconfigure-model-chat-memory-redis` 模块仍然存在，并通过传递依赖项依赖于新模块，因此现有依赖项无需更改即可继续工作。
+- 已弃用的 `RedisChatMemoryProperties` (ZZT1​​ZZ) 将每个属性委托给当前的 `RedisChatMemoryRepositoryProperties` (`spring.ai.chat.memory.repository.redis`)，这与本页下面的 `.options` 弃用所使用的委托机制相同，因此现有的属性配置可以继续工作。
+
+NOTE: 已弃用的模块和旧配置前缀都将在未来版本中删除。
+
+=== Mistral AI 审核类别重组
+
+Mistral AI 审核模型已从 `mistral-moderation-2411`（于 2026 年 6 月 30 日停用）迁移到 `mistral-moderation-2603`。
+作为此迁移的一部分，单个 `dangerousAndCriminalContent` 类别已分为两个不同的类别：`dangerous` 和 `criminal`。
+还添加了新的 `jailbreaking` 类别。
+
+==== 影响
+
+`Categories` 和 `CategoryScores` 上的以下方法已弃用，并将在未来版本中删除：
+
+* `Categories.isDangerousAndCriminalContent()`
+* `Categories.Builder.dangerousAndCriminalContent(boolean)`
+* `CategoryScores.getDangerousAndCriminalContent()`
+* `CategoryScores.Builder.dangerousAndCriminalContent(double)`
+
+==== 迁移
+
+将已弃用的 `dangerousAndCriminalContent` 方法的用法替换为新的 `criminal` 和 `dangerous` 等效方法：
+
+[source,java]
+----
+// Before
+boolean flagged = categories.isDangerousAndCriminalContent();
+double score = categoryScores.getDangerousAndCriminalContent();
+
+Categories categories = Categories.builder()
+    .dangerousAndCriminalContent(true)
+    .build();
+
+// After
+boolean flagged = categories.isCriminal() || categories.isDangerous();
+double score = categoryScores.getCriminal() + categoryScores.getDangerous();
+
+Categories categories = Categories.builder()
+    .criminal(true)
+    .dangerous(true)
+    .build();
+----
+
+您还可以检查新的 `jailbreaking` 类别，该类别之前没有等效项：
+
+[source,java]
+----
+boolean jailbreakAttempt = categories.isJailbreaking();
+double jailbreakScore = categoryScores.getJailbreaking();
+----
+
+=== Mistral AI 聊天模型枚举已更新
+
+`MistralAiApi.ChatModel` 已更新为跟踪 Mistral AI 的 https://docs.mistral.ai/models/overview#legacy-models[当前模型阵容]。
+有几个常量指向 Mistral AI 已退役的模型。
+
+==== 影响
+
+* `ChatModel.MAGISTRAL_MEDIUM`、`ChatModel.MAGISTRAL_SMALL`、`ChatModel.DEVSTRAL` 和 `ChatModel.OPEN_MISTRAL_NEMO` 已被删除。
+他们指向的模型（`magistral-medium-latest`、`magistral-small-latest`、`devstral-latest`、`open-mistral-nemo`）都已过了其退休日期，因此引用这些常量的代码将不再编译。
+* `ChatModel.MISTRAL_SMALL` 现在以 `mistral-small-2603`（以前为 `mistral-small-latest`）为目标。
+* `ChatModel.MISTRAL_MEDIUM` 现在以 `mistral-medium-3-5`（以前为 `mistral-medium-latest`）为目标。
+* `ChatModel.MISTRAL_LARGE` 现在也以 `mistral-medium-3-5` 为目标。
+Mistral Large已退役，Mistral AI推荐Mistral Medium 3.5作为其替代品； `MISTRAL_LARGE` 仅保留作为向后兼容的别名。
+
+==== 迁移
+
+用支持的模型替换对已删除常量的任何引用：
+
+[source,java]
+----
+// Before
+String model = MistralAiApi.ChatModel.MAGISTRAL_MEDIUM.getValue();
+
+// After
+String model = MistralAiApi.ChatModel.MISTRAL_MEDIUM.getValue();
+----
+
+如果您依赖 Magistral 的推理（“思考”）输出，请将 `MistralAiApi.ChatCompletionRequest.ReasoningEffort` 与 `MISTRAL_SMALL` 或 `MISTRAL_MEDIUM` 一起使用。
+
+=== MCP 工具异常处理
+
+==== 更改：`@McpTool` 异常处理现在镜像 `@Tool`
+
+`@McpTool` 注释的服务器方法的异常处理协定已与 `@Tool` 保持一致。
+以前，`@McpTool` 方法引发的所有异常（包括声明的检查异常、`Error` 子类型和协议级 `McpError`）都会被捕获并静默转换为传递给模型的错误 `CallToolResult`。
+从 2.0.1 开始，异常调度遵循 `@Tool` 使用的相同基于类型的规则：
+
+[cols="1,2", options="header"]
+|===
+| 异常类型 |行为
+| `RuntimeException`（不是 `McpError`）|转换为错误 `CallToolResult` 并传递给模型
+| 声明已检查异常 |冒泡为 `UndeclaredThrowableException` — 硬故障，永远不会达到模型
+| `Error` 亚型 |泡沫不变——硬失败
+| `McpError` |冒泡不变 — 硬故障（协议级信号，例如 URL 引出）
+|===
+
+===== 影响
+
+故意抛出已检查异常的 `@McpTool` 方法或 `Error` 来发出问题信号，期望将异常作为错误消息传递给模型，现在将改为传播异常。
+
+===== 迁移
+
+如果您的 `@McpTool` 方法抛出已检查异常或 `Error` 并且您希望模型看到错误消息，请在抛出之前将其转换为方法主体中的 `RuntimeException` （或子类）：
+
+[source,java]
+----
+// Before — checked exception was silently converted to an error result
+@McpTool(description = "Look up an order")
+public String lookupOrder(String orderId) throws NotFoundException {
+    throw new NotFoundException("Order not found: " + orderId);
+}
+
+// After — wrap in RuntimeException to convey error to model,
+//         or remove the checked-exception declaration and let it propagate
+@McpTool(description = "Look up an order")
+public String lookupOrder(String orderId) {
+    throw new RuntimeException("Order not found: " + orderId); // reaches model as error result
+}
+----
+
+如果您希望受检查的异常成为硬故障，则无需进行任何更改 - 默认情况下它已经作为 `UndeclaredThrowableException` 冒泡。
+
+==== 已弃用：`toolCallExceptionClass` 构造函数参数
+
+以下类中的 `toolCallExceptionClass` 参数已弃用，并将在 2.1.0 中删除。
+它在运行时被忽略——异常分派现在是基于类型的，而不是基于类的。
+
+* `SyncMcpToolMethodCallback(ReturnMode, Method, Object, Class<? extends Throwable>)`
+* `AsyncMcpToolMethodCallback(ReturnMode, Method, Object, Class<? extends Throwable>)`
+* `SyncStatelessMcpToolMethodCallback(ReturnMode, Method, Object, Class<? extends Throwable>)`
+* `AsyncStatelessMcpToolMethodCallback(ReturnMode, Method, Object, Class<? extends Throwable>)`
+* `AbstractMcpToolProvider.doGetToolCallException()`
+
+===== 迁移
+
+使用三参数构造函数。
+`toolCallExceptionClass` 参数被接受，但不再有任何效果：
+
+[source,java]
+----
+// Before
+new SyncMcpToolMethodCallback(ReturnMode.TEXT, method, provider, Exception.class);
+
+// After
+new SyncMcpToolMethodCallback(ReturnMode.TEXT, method, provider);
+----
+
+=== 工具调用
+
+==== 新功能：工具调用限制
+
+`DefaultToolCallingManager` 现在限制了每转工具调用的上限 — 每个工具 `DefaultToolCallingManager.DEFAULT_MAX_CALLS_PER_TOOL` (40)，总体 `DEFAULT_MAX_TOTAL_TOOL_CALLS` (150) — 以前根本没有限制。
+
+大多数应用程序不会注意到，因为这些默认值非常慷慨。
+如果合法工作负载超过它们，请通过 `ToolCallingManager.builder().maxCallsPerTool(...)` / `.unlimitedCallsPerTool()` （或 `spring.ai.tools.limits.*` 属性）提高或禁用限制。
+请参阅 xref:tools/reference.adoc#tool-call-limits[工具调用限制]。
+
+==== 更改：`ToolCallingAdvisor` 使用量现在在循环中累积
+
+`ToolCallingAdvisor` 现在在工具调用循环中的每个内部模型调用中组合 Token 的使用，而不是仅在最终的 `ChatClientResponse` 上公开最后一次调用的 `Usage`。
+在工具调用交换之后断言精确的 `Usage`/Token 计数的代码或测试将观察到更高的当前累积值。
+无需进行 API 更改。
+
+=== OpenAI
+
+==== 更改：工具调用严格模式现在默认为 `false`
+
+`OpenAiChatModel` 不再将工具架构默认为 `strict(true)`。
+`JsonSchemaGenerator` 省略了 `required` 中的可选参数，而不是使用 OpenAI 的严格模式要求的可空类型模式，因此任何具有可选参数的工具都会被 OpenAI 拒绝，并在旧默认值下出现 400 错误。
+
+===== 影响
+
+除非明确请求，否则依赖隐式 `strict(true)` 默认值的工具现在作为非严格发送。
+这仅影响 OpenAI 自己的模式一致性检查；工具执行和结果不变。
+
+===== 迁移
+
+通过 `OpenAiChatOptions#strict(true)` 选择重新加入。
+启用后，可选参数会自动扩展为可为 null 的类型并回填到 `required` 中，因此架构仍然满足 OpenAI 的严格模式约定：
+
+[source,java]
+----
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+    .strict(true)
+    .build();
+----
+
+==== 更改：`OpenAiAudioSpeechModel` 流式输出现在发出真实的音频块
+
+`OpenAiAudioSpeechModel.stream(TextToSpeechPrompt)` 之前缓冲了整个响应并将其作为单个 `Flux` 元素发出。
+现在，它从 OpenAI 请求 `stream_format=audio` 并在它们到达时发出块。
+
+===== 影响
+
+仅消耗 `Flux` 第一个元素的代码（例如通过 `blockFirst()`），假设它保存完整的音频，现在仅获取第一个块。
+
+===== 迁移
+
+连接每个发出的块而不是获取第一个元素。
+有关完整示例，请参阅 xref:models/audio/speech.adoc#streaming-consume-inputstream[桥接流式输出响应]。
+
+=== TranscriptionModel 现在扩展了 StreamingTranscriptionModel
+
+`TranscriptionModel` 现在扩展了 `StreamingTranscriptionModel`，使流式输出转录成为每个转录模型的一流功能。
+
+`StreamingTranscriptionModel` 提供返回 `Flux.error(new UnsupportedOperationException(...))` 的默认 `stream(AudioTranscriptionPrompt)` 实现，因此 `TranscriptionModel` 的现有自定义实现可以继续编译而无需更改。
+
+==== 影响
+
+在不覆盖它的自定义实现上调用 `stream()` 将返回发出 `UnsupportedOperationException` 的 `Flux`。
+
+==== 迁移
+
+如果您的自定义 `TranscriptionModel` 需要支持流式输出转录，请覆盖 `stream(AudioTranscriptionPrompt)` 方法。
+您可以提供本机流式输出实现，或将同步 `call()` 结果包装在单元素 `Flux` 中：
+
+[source,java]
+----
+public class CustomTranscriptionModel implements TranscriptionModel {
+
+    @Override
+    public AudioTranscriptionResponse call(AudioTranscriptionPrompt prompt) {
+        // ...
+    }
+
+    @Override
+    public Flux<AudioTranscriptionResponse> stream(AudioTranscriptionPrompt prompt) {
+        // Wrap the synchronous call result as a single-element Flux
+        return Flux.just(call(prompt));
+    }
+}
+----
+
+如果不需要流式输出，则无需执行任何操作 - 默认实现会自动继承。
+
+=== 媒体生成器：类型化 `data()` 重载替换 `data(Object)`
+
+`Media.Builder.data(Object)` 已替换为类型重载：`data(byte[])`、`data(String)`、`data(URI)`、`data(URL)` 和 `data(Resource)`。
+
+==== 影响
+
+使用静态类型为 `Object` 的参数调用 `.data(...)` 的代码不再编译 - 没有匹配的重载。
+
+==== 迁移
+
+在调用 `.data(...)` 之前缩小具体类型：
+
+[source,java]
+----
+// Before
+Object data = getMediaData();
+Media.builder().mimeType(mimeType).data(data).build();
+
+// After
+Object data = getMediaData();
+if (data instanceof byte[] bytes) {
+    Media.builder().mimeType(mimeType).data(bytes).build();
+}
+else if (data instanceof String s) {
+    Media.builder().mimeType(mimeType).data(s).build();
+}
+----
+
+=== 默认情况下禁用工具分辨率回退
+
+默认情况下，已禁用解析和执行注册为 bean 但未附加到请求的工具的后备。
+以前，当模型返回未附加到请求的工具的工具调用时，`DefaultToolCallingManager` 会回退到应用程序范围的 `ToolCallbackResolver`（由应用程序上下文中的每个 `ToolCallback` bean 支持）并执行已解析的工具。
+从 2.0.1 开始，附加到请求的工具（通过 `.tools(...)`、`.defaultTools(...)` 或 `ToolCallingChatOptions.toolCallbacks(...)`）是唯一可以针对该请求执行的工具。
+
+要恢复以前的行为，请重新启用分辨率回退：
+
+[source,properties]
+----
+spring.ai.tools.resolution.fallback.enabled=true
+----
+
+直接构建 `ToolCallingManager` 时，请使用构建器开关：
+
+[source,java]
+----
+ToolCallingManager toolCallingManager = ToolCallingManager.builder()
+    .toolCallbackResolver(toolCallbackResolver)
+    .resolutionFallbackEnabled(true) // default is false
+    .build();
+----
+
+详细信息请参见xref:tools/reference.adoc#tool-resolution[工具分辨率]。
+
+[[upgrading-to-2-0-0]]
+== 升级到2.0.0
+
+本节介绍从 Spring AI 1.1.x 升级到 2.0.0 时的所有重大更改和迁移步骤。
+
+=== Advisor
+
+==== `spring-ai-advisors-vector-store` 重命名为 `spring-ai-vector-store-advisor`
+
+`spring-ai-advisors-vector-store` 模块已重命名为 `spring-ai-vector-store-advisor`，以更好地与其他 Spring AI 模块的命名约定保持一致。
+
+==== 新产品：`ToolSearchToolCallingAdvisor` 自动配置和启动器
+
+Spring Boot 自动配置 (`spring-ai-autoconfigure-tool-search-advisor`) 和配套启动器 (ZZT1​​ZZ) 现已上市。
+启用后，`ToolSearchToolCallingAdvisor` 会替换自动配置的 `ChatClient` 中的默认 `ToolCallingAdvisor`，从而将每次调用发送到大语言模型的工具定义限制为仅最相关的定义（通过关键字或语义搜索）。
+
+通过添加启动器并设置属性来选择加入：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-tool-search-advisor</artifactId>
+</dependency>
+----
+
+[source,properties]
+----
+spring.ai.chat.client.tool-search-advisor.enabled=true
+
+# Choose the index type: regex (default), lucene, or vector
+spring.ai.chat.client.tool-search-advisor.tool-index-type=regex
+----
+
+`regex` 索引不需要额外的依赖项。
+`lucene` 索引需要类路径上的 `org.apache.lucene:lucene-core`。
+`vector` 索引需要 `VectorStore` bean（类路径上的 `spring-ai-vector-store`）。
+
+==== 更改：`Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER` 默认值
+
+`Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER` 从 `Ordered.HIGHEST_PRECEDENCE + 1000` 更改为 `Ordered.HIGHEST_PRECEDENCE + 200`，将内存 Advisor 按默认顺序放置在 `ToolCallingAdvisor` (`HIGHEST_PRECEDENCE + 300`) 之外。
+
+默认情况下，`ToolCallingAdvisor` 现在可以跨工具调用迭代在内部管理对话历史记录。
+存储器Advisor仅存储最终的用户/助理交换，从不将工具调用消息写入`ChatMemoryRepository`。
+这是正确的默认值，因为大多数存储库实现不支持这些消息类型。
+
+如果您需要循环内部的内存（例如使用 `InMemoryChatMemoryRepository`），请显式地将 Advisor 顺序设置为高于 `ToolCallingAdvisor.DEFAULT_ORDER` 并调用 `.disableInternalConversationHistory()`：
+
+[source,java]
+----
+var toolCallingAdvisor = ToolCallingAdvisor.builder()
+    .disableInternalConversationHistory()
+    .build();
+var chatMemoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory)
+    .advisorOrder(Ordered.HIGHEST_PRECEDENCE + 400)
+    .build();
+----
+
+TIP: 从 2.1.0 开始，xref:memory/session/index.adoc[session memory] 取代了 `ChatMemory`：它保留工具调用消息，默认在工具循环内运行，并从对话的回合感知视图构建每个提示词。
+请参阅xref:upgrading/session-memory.adoc[迁移到会话记忆]。
+
+[[tool-calling-1x-to-2x]]
+=== 工具调用
+
+==== 删除：`ToolCallingChatOptions` 中的 `internalToolExecutionEnabled`
+
+`internalToolExecutionEnabled` 选项已从 `ToolCallingChatOptions` 和所有特定于提供程序的 `ChatOptions` 类（例如 `OpenAiChatOptions`、`AnthropicChatOptions`）中删除。
+相应的 Spring Boot 配置属性 `spring.ai.<provider>.chat.internal-tool-execution-enabled` 也已被删除。
+
+===== 影响
+
+将 `.internalToolExecutionEnabled(false)` 设置为选择用户控制的工具执行的代码将不再编译。
+设置 `.internalToolExecutionEnabled(true)`（显式启用内部循环）的代码将不再编译，并且它暗示的行为不再存在 - 每个模型的内部工具执行已从所有 `ChatModel` 实现中删除。
+
+===== 迁移
+
+删除对 `.internalToolExecutionEnabled(...)` 的所有调用。
+推荐的方法是：
+
+* **`ToolCallingAdvisor` 通过 `ChatClient`**（推荐）— 当工具存在时自动注册；不需要标志。
+* **用户直接通过 `ChatModel` 控制循环** — 只需调用 `ChatModel`，无需 `ToolCallingAdvisor`。
+工具调用不会自动执行；自己检查`chatResponse.hasToolCalls()`并用`ToolCallingManager`驱动循环。
+
+[source,java]
+----
+// Before
+ChatOptions options = ToolCallingChatOptions.builder()
+    .toolCallbacks(ToolCallbacks.from(new MyTools()))
+    .internalToolExecutionEnabled(false)   // <-- remove this line
+    .build();
+
+// After
+ChatOptions options = ToolCallingChatOptions.builder()
+    .toolCallbacks(ToolCallbacks.from(new MyTools()))
+    .build();
+----
+
+==== 已删除：`ToolExecutionEligibilityPredicate` 和 `DefaultToolExecutionEligibilityPredicate`
+
+`ToolExecutionEligibilityPredicate`（之前自 2.0.0 起已弃用）及其默认实现 `DefaultToolExecutionEligibilityPredicate` 已被删除。
+这些接口将基于选项的策略检查 (`internalToolExecutionEnabled`) 与响应检查 (ZZT1​​ZZ) 结合起来。
+由于基于选项的标志消失了，因此 `ChatModel` 级别没有替代标志。
+
+===== 迁移
+
+如果您实现了 `ToolExecutionEligibilityPredicate` 来自定义工具执行何时触发，请迁移到 `ToolExecutionEligibilityChecker`（见下文）并将其提供给 `ToolCallingAdvisor`。
+
+==== 新：`ToolCallingAdvisor` 中的 `ToolExecutionEligibilityChecker`
+
+现在可以在 `ToolCallingAdvisor.Builder` 上设置 `ToolExecutionEligibilityChecker` (ZZT1​​ZZ)，以在工具调用循环迭代时进行自定义。
+默认值为 `chatResponse -> chatResponse != null && chatResponse.hasToolCalls()`。
+
+这是特定于提供者的停止原因逻辑的扩展点（例如，除了工具调用存在之外，还检查完成原因）：
+
+[source,java]
+----
+ToolCallingAdvisor advisor = ToolCallingAdvisor.builder()
+    .toolExecutionEligibilityChecker(response ->
+        response != null && response.hasToolCalls()
+            && !"stop".equals(response.getResult().getMetadata().getFinishReason()))
+    .build();
+----
+
+Spring Boot用户可以提供一个`ToolExecutionEligibilityChecker` bean；它将被自动配置的 `ToolCallingAdvisor.Builder` 自动拾取：
+
+[source,java]
+----
+@Bean
+ToolExecutionEligibilityChecker myChecker() {
+    return response -> response != null && response.hasToolCalls();
+}
+----
+
+==== 新：`spring.ai.chat.client.tool-calling.enabled` 属性
+
+新的 `spring.ai.chat.client.tool-calling.enabled` 属性（默认 `true`）控制 `ToolCallingAdvisor` 是否由自动配置的 `ChatClient` 自动注册。
+将其设置为 `false` 以禁用所有调用的自动工具执行 - 工具仍作为定义发送到 AI 模型，但不会自动执行工具调用响应。
+
+[source,properties]
+----
+spring.ai.chat.client.tool-calling.enabled=false
+----
+
+这是在每次单独呼叫中使用 `AdvisorParams.toolCallingAdvisorAutoRegister(false)` 的全局替代方案。
+
+==== 已删除：Advisor Builders 和自动配置中的 `streamToolCallResponses`
+
+`streamToolCallResponses` 选项已从 `ToolCallingAdvisor.Builder`、`ToolCallAdvisor.Builder` 和 `ToolSearchToolCallingAdvisor.Builder` 及其相应的 Spring Boot 自动配置属性中删除：
+
+* `spring.ai.chat.client.tool-calling.stream-tool-call-responses`
+* `spring.ai.chat.client.tool-search-advisor.stream-tool-call-responses`
+
+===== 为什么
+
+当 `streamToolCallResponses=true` 时，中间工具调用请求块向下游流动，但配对的 `ToolResponseMessage`（发送回大语言模型）则没有。
+任何记录这些块的下游内存 Advisor 都会收到工具调用请求，但没有相应的工具响应，从而产生损坏的对话历史记录。
+如果不对 `ChatClientResponse` 进行重大更改，则无法修复设计缺陷，因此该选项已被完全删除。
+
+===== 影响
+
+* 在 Advisor 构建器上调用 `.streamToolCallResponses(true)` 或 `.streamToolCallResponses(false)` 的任何代码都将无法编译。
+* 已删除属性的任何 `application.properties` 或 `application.yml` 条目都会被静默忽略。
+
+===== 迁移
+
+从构建器链中删除对 `.streamToolCallResponses(...)` 的所有调用：
+
+[source,java]
+----
+// Before
+var advisor = ToolCallingAdvisor.builder()
+    .streamToolCallResponses(true)   // <-- remove this line
+    .build();
+
+// After
+var advisor = ToolCallingAdvisor.builder().build();
+----
+
+为了了解工具调用循环的每次迭代（`streamToolCallResponses=true` 旨在解决的用例），请选择退出自动注册的 Advisor 并使用 `AdvisorParams.toolCallingAdvisorAutoRegister(false)` 手动驱动循环：
+
+[source,java]
+----
+ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
+ToolCallback[] tools = ToolCallbacks.from(new WeatherTools());
+ChatOptions chatOptions = ToolCallingChatOptions.builder()
+    .toolCallbacks(tools)
+    .build();
+
+String question = "What is the weather in Amsterdam and Paris?";
+Prompt prompt = new Prompt(List.of(new UserMessage(question)), chatOptions);
+
+ChatClientResponse response = chatClient.prompt()
+    .user(question)
+    .tools(tools)
+    .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+    .call()
+    .chatClientResponse();
+
+while (response.chatResponse() != null && response.chatResponse().hasToolCalls()) {
+    // inspect or forward the tool-call chunk here before executing
+    ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response.chatResponse());
+    prompt = new Prompt(result.conversationHistory(), chatOptions);
+    response = chatClient.prompt()
+        .messages(result.conversationHistory())
+        .tools(tools)
+        .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+        .call()
+        .chatClientResponse();
+}
+// forward or process the final answer here
+----
+
+有关包括流式输出路径的完整示例，请参阅 xref:tools/loop.adoc#user-controlled-tool-execution[ 用户控制工具执行 - 使用 ChatClient]。
+
+==== 已删除：`ChatModel` 中的内部工具执行循环
+
+在 Spring AI 1.x 中，每个 `ChatModel` 实现都包含其自己的内部工具执行循环：使用工具调用 `chatModel.call(prompt)` 将执行响应中的任何工具调用并自动重新调用模型，循环直到模型生成非工具调用响应。
+
+在 2.0 中，此内部循环已从每个 `ChatModel` 实现（OpenAI、Anthropic、Ollama、DeepSeek、Bedrock、MiniMax、Mistral、Google GenAI）中删除。
+`ChatModel.call(prompt)` 和 `ChatModel.stream(prompt)` 现在返回模型的原始响应 - 工具调用不会自动执行。
+
+===== 影响
+
+直接使用工具调用 `ChatModel` 并依赖自动执行的代码现在会在响应中接收模型的工具调用请求，而不会执行。
+
+===== 迁移
+
+对于大多数应用，请切换到 `ChatClient`。
+自动注册的 `ToolCallingAdvisor` 为您运行循环：
+
+[source,java]
+----
+ChatClient.create(chatModel)
+    .prompt(question)
+    .tools(new MyTools())
+    .call()
+    .content();
+----
+
+当您确实直接需要 `ChatModel`（自定义编排器、基础设施代码）时，请使用 `ToolCallingManager` 手动驱动循环。
+请参阅 xref:tools/chatmodel.adoc#driving-the-loop-manually[ChatModel 工具调用：手动驱动循环]。
+
+==== 已删除：`SpringBeanToolCallbackResolver` 和 `toolNames()`
+
+`SpringBeanToolCallbackResolver` 和 `toolNames()` API（按名称从裸 `Function`/`Supplier`/`Consumer` beans 解析工具）已被删除。
+现在，工具必须注册为显式 `ToolCallback` 实例或 `@Tool` 带注释的对象。
+
+===== 影响
+
+声明 `Function` beans 并通过 `toolNames(...)` 通过名称引用它们的代码将不再编译或解析。
+
+===== 迁移
+
+直接声明一个`ToolCallback` bean（对于函数式工具，使用`FunctionToolCallback.builder()`）：
+
+[source,java]
+----
+// Before (1.x) — bare Function bean resolved by name
+@Bean
+@Description("Get the weather in location")
+Function<WeatherRequest, WeatherResponse> currentWeather() {
+    return weatherService::getWeather;
+}
+chatClient.prompt().toolNames("currentWeather"); // no longer exists
+
+// After (2.0) — explicit ToolCallback bean
+@Bean
+ToolCallback currentWeather() {
+    return FunctionToolCallback.builder("currentWeather", weatherService::getWeather)
+        .description("Get the weather in location")
+        .inputType(WeatherRequest.class)
+        .build();
+}
+
+@Autowired ToolCallback currentWeather;
+
+chatClient.prompt()
+    .user("What's the weather in Copenhagen?")
+    .tools(currentWeather)
+    .call()
+    .content();
+----
+
+基于方法的工具也可以用 `@Tool` 声明：
+
+[source,java]
+----
+class WeatherTools {
+    @Tool(description = "Get the weather in location")
+    WeatherResponse currentWeather(WeatherRequest request) {
+        return weatherService.getWeather(request);
+    }
+}
+
+chatClient.prompt().tools(new WeatherTools()).call().content();
+----
+
+==== 重命名为：`ToolCallAdvisor` → `ToolCallingAdvisor`
+
+为了精确起见，递归工具调用 Advisor 类已被重命名。
+如果您直接引用了 `ToolCallAdvisor`（例如，通过注册自定义实例或扩展它），请将引用更新为 `ToolCallingAdvisor`。
+
+[source,java]
+----
+// Before (1.x)
+var advisor = ToolCallAdvisor.builder()...;
+
+// After (2.0)
+var advisor = ToolCallingAdvisor.builder()...;
+----
+
+==== 重命名为：`FunctionCallback` API → `ToolCallback` API
+
+Spring AI 1.0 引入了 `ToolCallback` 作为旧版 `FunctionCallback` API 的替代品； 2.0 完全删除了已弃用的 `FunctionCallback` 类型和方法。
+现在，术语是一致的——“工具”无处不在，“功能”却无处不在。
+
+如果您要从仍使用旧版 `FunctionCallback` API 的版本升级：
+
+[cols="3,3", options="header"]
+|====
+| 之前（遗留）| (2.0)之后
+| `FunctionCallback` | `ToolCallback`
+| `FunctionCallback.builder().function(name, fn)` | `FunctionToolCallback.builder(name, fn)`
+| `FunctionCallback.builder().method(...)` | `MethodToolCallback.builder()` 与 `ToolDefinition`
+| `FunctionCallingOptions` | `ToolCallingChatOptions`
+| `FunctionCallingOptions.builder().functionCallbacks(...)` | `ToolCallingChatOptions.builder().toolCallbacks(...)`
+| `ChatClient.Builder#defaultFunctions(...)` | `ChatClient.Builder#defaultTools(...)`
+| `ChatClient.prompt().functions(...)` | `ChatClient.prompt().tools(...)`
+|====
+
+示例：
+
+[source,java]
+----
+// Before — function-style callback
+FunctionCallback.builder()
+    .function("getCurrentWeather", new MockWeatherService())
+    .description("Get the weather in location")
+    .inputType(MockWeatherService.Request.class)
+    .build();
+
+// After — explicit ToolCallback via FunctionToolCallback
+FunctionToolCallback.builder("getCurrentWeather", new MockWeatherService())
+    .description("Get the weather in location")
+    .inputType(MockWeatherService.Request.class)
+    .build();
+----
+
+[source,java]
+----
+// Before — defaultFunctions in builder
+ChatClient.builder(chatModel)
+    .defaultFunctions(
+        FunctionCallback.builder()
+            .function("WeatherInfo", new MockWeatherService())
+            .description("Get the current weather")
+            .inputType(MockWeatherService.Request.class)
+            .build())
+    .build();
+
+// After — defaultTools in builder
+ChatClient.builder(chatModel)
+    .defaultTools(
+        FunctionToolCallback.builder("WeatherInfo", new MockWeatherService())
+            .description("Get the current weather")
+            .inputType(MockWeatherService.Request.class)
+            .build())
+    .build();
+----
+
+[source,java]
+----
+// Before — per-call functions()
+chatClient.prompt()
+    .user("...")
+    .functions(callback)
+    .call();
+
+// After — per-call tools()
+chatClient.prompt()
+    .user("...")
+    .tools(callback)
+    .call();
+----
+
+对于新代码，更喜欢声明性 `@Tool` 注释 - 请参阅 xref:tools/defining.adoc#defining-tools[Defining Tools]。
+
+=== JDBC 聊天记忆 `sequence_id` 柱
+
+`JdbcChatMemoryRepository` 架构添加了一个 `sequence_id BIGINT` 列，用于确定对话中的消息顺序。
+以前，排序依赖于 `timestamp` 列，但 `TIMESTAMP` 精度因数据库而异 — 在 MySQL 和 MariaDB 上，默认精度为一秒，因此同一秒内保存的消息以不确定的顺序返回。
+专用的整数序列在每个受支持的数据库中都具有相同的顺序。
+
+`timestamp` 列被保留。
+它现在存储消息创建时间，并在 `JdbcChatMemoryRepository.CONVERSATION_TS` 键（`java.time.Instant`）下的消息元数据中公开，因此应用程序可以显示消息的创建时间。
+保存时会保留时间戳：重新保存对话会保留每条现有消息的原始创建时间。
+
+==== 影响
+
+- `SPRING_AI_CHAT_MEMORY` 表获得一个 `sequence_id` 列（Oracle 上为 `BIGINT` 或 `NUMBER(19)`，SQLite 上为 `INTEGER`）和一个 `SPRING_AI_CHAT_MEMORY_CONVERSATION_ID_SEQUENCE_ID_IDX` 索引。
+`timestamp` 列及其索引保持不变。
+- Spring AI 1.x 创建的现有表需要新列才能工作，因为消息现在按 `sequence_id` 排序。
+- 从存储库读取的消息现在带有元数据格式的创建时间戳。
+由于元数据不同，检索到的消息不再等于 (`Message.equals`) 与代码中构造的其他方面相同的消息。
+按值比较消息或依赖集合或映射中的消息标识的代码应该考虑到这一点。
+
+==== 迁移
+
+更改是附加的：添加新列并从现有的每个对话顺序回填它。
+没有数据丢失，并且 `timestamp` 列未受影响。
+对于 PostgreSQL：
+
+[source,sql]
+----
+ALTER TABLE SPRING_AI_CHAT_MEMORY ADD COLUMN sequence_id BIGINT;
+
+WITH ordered AS (
+    SELECT ctid, ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY "timestamp") - 1 AS seq
+    FROM SPRING_AI_CHAT_MEMORY
+)
+UPDATE SPRING_AI_CHAT_MEMORY t
+SET sequence_id = o.seq
+FROM ordered o
+WHERE t.ctid = o.ctid;
+
+ALTER TABLE SPRING_AI_CHAT_MEMORY ALTER COLUMN sequence_id SET NOT NULL;
+
+CREATE INDEX SPRING_AI_CHAT_MEMORY_CONVERSATION_ID_SEQUENCE_ID_IDX
+ON SPRING_AI_CHAT_MEMORY(conversation_id, sequence_id);
+----
+
+使标识符引用和行标识表达式（上面的 `ctid`）适应您的数据库。
+`ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY <timestamp>)` 模式在每个受支持的引擎上重现现有的每个对话顺序。
+或者，由于聊天记忆保存最近的对话上下文而不是永久历史记录，因此您可以删除并从更新的 `schema-<platform>.sql` 脚本重新创建表。
+
+=== 选项不变性和默认值
+
+==== 选项的严格不变性
+
+选项类（如 `ChatOptions`、`EmbeddingOptions` 等）现在是严格不可变的。
+选项内的集合（如 `toolCallbacks`、`stopSequences`、`customHeaders`）现在存储为不可修改的集合。
+此外，现在使用可空集合而不是空集合来更好地表示值的缺失。
+
+===== 影响
+
+- `ChatOptions#copy()` 和 `*Options#fromOptions(*Options)` 方法已被删除，因为选项现在是严格不可变的。
+- 修改选项 getter 返回的集合将抛出 `UnsupportedOperationException`。
+
+===== 迁移
+
+要创建选项实例的修改副本，请使用 `mutate()` 方法而不是 `copy()` 或 `fromOptions()`：
+
+[source,java]
+----
+// Before
+OllamaChatOptions options = originalOptions.copy();
+options.setFoo("...");
+
+// After
+OllamaChatOptions options = originalOptions.mutate()
+        .foo("...")
+        .build();
+----
+
+==== 默认值移至选项构造函数
+
+选项的默认值（如默认模型名称、温度等）已从 `Model` 实现和 `*Properties` 配置类移至选项构造函数本身。
+`*Properties` 类中的默认配置属性已被删除，因为它们不再需要，并且应与选项级别默认值一致。
+
+===== 影响
+
+- `ChatModel#getDefaultOptions()` 已被弃用，取而代之的是 `ChatModel#getOptions()`。
+- `*Properties` 类中不再重复默认值。
+
+===== 迁移
+
+检索模型的默认选项时，使用 `getOptions()` 而不是 `getDefaultOptions()`：
+
+[source,java]
+----
+// Before
+ChatOptions options = chatModel.getDefaultOptions();
+
+// After
+ChatOptions options = chatModel.getOptions();
+----
+
+==== 配置属性扁平化
+
+基于上述聊天配置更改，所有其他模型（嵌入、图像、音频、审核、OCR 等）的配置属性不再使用 `.options` 前缀。
+例如，以前的`spring.ai.openai.embedding.options.model`现在是`spring.ai.openai.embedding.model`。
+为 `.options` 变体提供了已弃用的配置属性，以确保更顺畅的迁移体验。
+
+===== 影响
+
+- `*Properties` 类中的 `getOptions()` 方法已弃用。
+- `*Properties` 中的嵌套 `Options` 类已弃用。
+- `toOptions()` 方法已从嵌套 `Options` 类移至根 `*Properties` 类。
+
+===== 迁移
+
+更新 `application.properties` 或 `application.yml` 以从属性键中删除 `.options` 段。
+
+[source,properties]
+----
+# Before
+spring.ai.openai.embedding.options.model=text-embedding-3-small
+
+# After
+spring.ai.openai.embedding.model=text-embedding-3-small
+----
+
+在Java代码中，直接使用根属性类来访问选项或调用`toOptions()`：
+
+[source,java]
+----
+// Before
+String model = properties.getOptions().getModel();
+OpenAiEmbeddingOptions options = properties.getOptions().toOptions();
+
+// After
+String model = properties.getModel();
+OpenAiEmbeddingOptions options = properties.toOptions();
+----
+
+==== 在选项生成器中将 `N()` 重命名为 `n()`
+
+各种 `*Options` 和配置属性类中的 `N()` 构建器方法已重命名为 `n()`，以与 Java 命名约定保持一致。
+
+===== 影响
+
+- 在这些构建器上调用 `.N(value)` 的任何 Java 代码都将无法编译。
+
+===== 迁移
+
+更新您的代码以调用 `.n(value)`。
+
+[source,java]
+----
+// Before
+OpenAiChatOptions.builder().N(1).build();
+
+// After
+OpenAiChatOptions.builder().n(1).build();
+----
+
+=== Ollama
+
+==== 重命名为：`spring.ai.ollama.chat.think-option` 至 `spring.ai.ollama.chat.think`
+
+`spring.ai.ollama.chat.think-option` 配置属性已重命名为 `spring.ai.ollama.chat.think`。
+
+相应地更新您的 `application.properties` 或 `application.yml`：
+
+[source,properties]
+----
+# Before
+spring.ai.ollama.chat.think-option=true
+
+# After
+spring.ai.ollama.chat.think=true
+----
+
+=== Minimax 专用支持被 Anthropic 支持取代
+
+Minimax 专用支持已被删除，转而使用 https://platform.minimax.io/docs/api-reference/text-anthropic-api[Minimax 本身 ] 推荐的 Anthropic 支持。
+请改用 Spring AI Anthropic 支持，并使用 `\https://api.minimax.io/anthropic` 基本 URL 和 MiniMax 模型对其进行配置。
+不再支持嵌入。
+
+
+=== JSON 实用程序重构
+
+==== 新增内容：`JsonHelper` 和更新的 `JacksonUtils`
+
+`spring-ai-commons` 中引入了新的 `JsonHelper` 类，作为执行 JSON 序列化和反序列化的规范方法。
+它是可实例化的，并接受自定义 `JsonMapper`，从而可以轻松地根据用例自定义 JSON 行为。
+`JacksonUtils` 获得一个新的 `getDefaultJsonMapper()` 静态方法，该方法返回共享的预配置 `JsonMapper` 实例。
+
+`JsonHelper` 集中了之前分散在 `JsonParser`、`ModelOptionsUtils` 和 `McpJsonParser` 中的 JSON 操作。
+默认构造函数使用 `JacksonUtils.getDefaultJsonMapper()` 中的共享映射器。
+如果您需要不同的序列化设置，请注入自定义 `JsonMapper`：
+
+[source,java]
+----
+// Default — uses the shared JsonMapper from JacksonUtils
+JsonHelper jsonHelper = new JsonHelper();
+
+// Custom — supply your own JsonMapper
+JsonMapper myMapper = JsonMapper.builder()
+    .addModule(new JavaTimeModule())
+    .build();
+JsonHelper customHelper = new JsonHelper(myMapper);
+----
+
+==== 已弃用：`JsonParser`
+
+`JsonParser`（在 `org.springframework.ai.util.json` 中）已弃用并删除。
+所有方法现在委托给 `JsonHelper`。
+
+===== 影响
+
+调用 `JsonParser` 方法的代码将在编译时看到弃用警告。
+
+===== 迁移
+
+[cols="1,1", options="header"]
+|===
+| 之前 |之后
+| `JsonParser.getJsonMapper()` | `JacksonUtils.getDefaultJsonMapper()`
+| `JsonParser.fromJson(json, MyType.class)` | `jsonHelper.fromJson(json, MyType.class)`
+| `JsonParser.fromJson(json, type)` | `jsonHelper.fromJson(json, type)`
+| `JsonParser.toJson(object)` | `jsonHelper.toJson(object)`
+| `JsonParser.toTypedObject(value, type)` | `jsonHelper.convertToTypedObject(value, type)`
+|===
+
+==== 删除：`ModelOptionsUtils` 中的 JSON 方法
+
+`ModelOptionsUtils` 的以下成员已被删除，因为模型选项不再直接依赖于 Jackson。
+
+[cols="1,1", options="header"]
+|===
+| 已删除成员 |更换
+| `ModelOptionsUtils.JSON_MAPPER` | `JacksonUtils.getDefaultJsonMapper()`
+| `ModelOptionsUtils.jsonToMap(String)` | `jsonHelper.fromJsonToMap(json)`
+| `ModelOptionsUtils.jsonToObject(String, Class<T>)` | `jsonHelper.fromJson(json, type)`
+| `ModelOptionsUtils.toJsonString(Object)` | `jsonHelper.toJson(object)`
+| `ModelOptionsUtils.toJsonStringPrettyPrinter(Object)` | `JacksonUtils.getDefaultJsonMapper().writerWithDefaultPrettyPrinter().writeValueAsString(object)`
+| `ModelOptionsUtils.getJsonSchema(Type, boolean)` | `JsonSchemaUtils.getJsonSchema(type, toUpperCase)`
+| `ModelOptionsUtils.getJsonSchema(Type)` | `JsonSchemaUtils.getJsonSchema(type)`
+| `ModelOptionsUtils.toUpperCaseTypeValues(ObjectNode)` | `JsonSchemaUtils.toUpperCaseTypeValues(node)`
+|===
+
+===== 影响
+
+引用已删除的字段或方法的代码将无法编译。
+
+===== 迁移
+
+[source,java]
+----
+// Before
+import org.springframework.ai.model.ModelOptionsUtils;
+
+Map<String, Object> map = ModelOptionsUtils.jsonToMap(jsonString);
+String json = ModelOptionsUtils.toJsonString(myObject);
+JsonMapper mapper = ModelOptionsUtils.JSON_MAPPER;
+
+// After
+import org.springframework.ai.util.JsonHelper;
+import org.springframework.ai.util.JacksonUtils;
+
+private static final JsonHelper jsonHelper = new JsonHelper();
+
+Map<String, Object> map = jsonHelper.fromJsonToMap(jsonString);
+String json = jsonHelper.toJson(myObject);
+JsonMapper mapper = JacksonUtils.getDefaultJsonMapper();
+----
+
+==== 删除：`McpJsonParser`
+
+`McpJsonParser`（在`org.springframework.ai.mcp.annotation.method.tool.utils`中）已被删除。
+它的功能现在由 `JsonHelper` 涵盖。
+
+===== 迁移
+
+[cols="1,1", options="header"]
+|===
+| 之前 |之后
+| `McpJsonParser.toMap(object)` | `jsonHelper.convertToMap(object)`
+| `McpJsonParser.fromMap(map, MyType.class)` | `jsonHelper.convertFromMap(map, MyType.class)`
+| `McpJsonParser.fromMap(map, typeReference)` | `jsonHelper.convertFromMap(map, parameterizedTypeReference)`
+|===
+
+=== MCP 引出 API：`TypeReference` 被 `ParameterizedTypeReference` 取代
+
+之前在 `McpAsyncRequestContext` 和 `McpSyncRequestContext` 中接受 `tools.jackson.core.type.TypeReference<T>` 的 `elicit(...)` 重载现在接受 `org.springframework.core.ParameterizedTypeReference<T>`。
+
+==== 影响
+
+任何使用 Jackson `TypeReference` 调用这些方法的代码都将无法编译。
+
+受影响的方法签名：
+
+* `McpAsyncRequestContext.elicit(TypeReference<T>)`
+* `McpAsyncRequestContext.elicit(Consumer<ElicitationSpec>, TypeReference<T>)`
+* `McpSyncRequestContext.elicit(TypeReference<T>)`
+* `McpSyncRequestContext.elicit(Consumer<ElicitationSpec>, TypeReference<T>)`
+
+==== 迁移
+
+将 Jackson `TypeReference` 匿名类替换为 Spring `ParameterizedTypeReference` 匿名类：
+
+[source,java]
+----
+// Before
+import tools.jackson.core.type.TypeReference;
+
+Mono<StructuredElicitResult<Map<String, Object>>> result =
+    context.elicit(e -> e.message("Please fill in the form"),
+        new TypeReference<Map<String, Object>>() {});
+
+// After
+import org.springframework.core.ParameterizedTypeReference;
+
+Mono<StructuredElicitResult<Map<String, Object>>> result =
+    context.elicit(e -> e.message("Please fill in the form"),
+        new ParameterizedTypeReference<Map<String, Object>>() {});
+----
+
+同样的更改也适用于 `McpSyncRequestContext`：
+
+[source,java]
+----
+// Before
+StructuredElicitResult<Person> result =
+    context.elicit(e -> e.message("Provide your details"),
+        new TypeReference<Person>() {});
+
+// After
+StructuredElicitResult<Person> result =
+    context.elicit(e -> e.message("Provide your details"),
+        new ParameterizedTypeReference<Person>() {});
+----
+
+=== Google GenAI 嵌入：`GoogleGenAiEmbeddingConnectionDetails` 封装变更
+
+`GoogleGenAiEmbeddingConnectionDetails` 已从 `org.springframework.ai.google.genai` 移出
+至 `org.springframework.ai.google.genai.embedding`。
+
+==== 影响
+
+任何直接导入 `GoogleGenAiEmbeddingConnectionDetails` 的代码都将无法编译。
+
+==== 迁移
+
+更新导入语句：
+
+[source,java]
+----
+// Before
+import org.springframework.ai.google.genai.GoogleGenAiEmbeddingConnectionDetails;
+
+// After
+import org.springframework.ai.google.genai.embedding.GoogleGenAiEmbeddingConnectionDetails;
+----
+
+=== ChatClient 工具调用
+
+==== 自动 `ToolCallingAdvisor` 注册
+
+`ChatClient` 现在始终在 Advisor 链中自动注册 `ToolCallingAdvisor`（除非明确禁用），因此无论工具是静态配置还是由另一个 Advisor 在运行时注入，都会自动处理模型请求的工具调用。
+
+===== 影响
+
+已经显式添加 `ToolCallingAdvisor` 的现有代码将使 Advisor 出现在链中两次 - 一次来自显式添加，一次来自自动注册。
+
+===== 迁移
+
+从链中删除显式的 `ToolCallingAdvisor` 并让自动注册处理它。
+如果您需要自定义配置，请在 `ChatClient` 构造时提供预配置的 `ToolCallingAdvisor.Builder`（请参阅 xref:chatclient/advisors.adoc#_customizing_the_default_toolcallingadvisor[ 自定义默认 ToolCallingAdvisor] 部分），或者禁用自动注册并手动注册 Advisor：
+
+[source,java]
+----
+// Before — manual registration
+chatClient.prompt("What's the weather?")
+    .tools(weatherTool)
+    .advisors(ToolCallingAdvisor.builder().build())
+    .call().content();
+
+// After — auto-registration handles it; no explicit advisor needed
+chatClient.prompt("What's the weather?")
+    .tools(weatherTool)
+    .call().content();
+
+// Or, to keep full control, disable auto-registration explicitly
+chatClient.prompt("What's the weather?")
+    .tools(weatherTool)
+    .advisors(
+        AdvisorParams.toolCallingAdvisorAutoRegister(false),
+        ToolCallingAdvisor.builder().build()
+    )
+    .call().content();
+----
+
+==== 新：`ToolAdvisor` 标记接口
+
+添加了 `ToolAdvisor` 标记接口。
+`ToolCallingAdvisor` 实现了它。
+`DefaultChatClient` 检查此标记来决定是否自动注册 `ToolCallingAdvisor` — 如果链中的任何 Advisor 已经实现了 `ToolAdvisor`，则跳过自动注册。
+
+拥有工具调用生命周期的自定义 Advisor 应实现 `ToolAdvisor`，以防止自动添加重复的 `ToolCallingAdvisor`。
+
+==== 新：`MemoryAdvisor` 标记接口
+
+添加了 `MemoryAdvisor` 标记接口。
+`BaseChatMemoryAdvisor` 现在扩展了它。
+`DefaultChatClient` 使用此标记来检测下游内存 Advisor 并在存在 `ToolCallingAdvisor` 的内部对话历史记录时禁用该历史记录。
+
+不扩展 `BaseChatMemoryAdvisor` 但应与工具调用自动注册逻辑集成的自定义内存 Advisor 应实现 `MemoryAdvisor`。
+
+==== 新功能：自定义 `ToolCallingAdvisor` 配置的 `ChatClient.builder()` 重载
+
+新的 5 参数 `ChatClient.builder()` 静态方法和匹配的 `DefaultChatClientBuilder` 构造函数接受 `ToolCallingAdvisor.Builder<?>` 来配置自动注册期间使用的 Advisor：
+
+[source,java]
+----
+ChatClient chatClient = ChatClient
+    .builder(chatModel, observationRegistry, null, null,
+            ToolCallingAdvisor.builder().toolCallingManager(myToolCallingManager))
+    .build();
+----
+
+Spring Boot 用户应该更喜欢以下其中一项：
+
+* 设置 `spring.ai.chat.client.tool-calling.advisor-order` 来控制 Advisor 在链中的位置。
+* 声明一个 `ToolCallingAdvisor.Builder<?>` bean 以完全替换自动配置的构建器（通过 `@ConditionalOnMissingBean` 抑制）。
+
+==== 已删除：`ChatClient` 上的 `ToolSpec` 消费者 API
+
+`tools(Consumer<ToolSpec>)` / `defaultTools(Consumer<ToolSpec>)` API 和 `ChatClient.ToolSpec` 接口已被删除。
+`tools(Object...)` / `defaultTools(Object...)` 方法现在直接接受 `ToolCallback`、`ToolCallbackProvider`、`@Tool` 带注释的 POJO 实例以及任何这些类型的集合或数组。
+上下文通过专用的 `toolContext()` / `defaultToolContext()` 方法单独设置。
+
+===== 迁移
+
+[source,java]
+----
+// Before
+chatClient.prompt()
+    .tools(t -> t.callbacks(myCallback).context("tenantId", "acme"))
+    .call().content();
+
+// After
+chatClient.prompt()
+    .tools(myCallback)
+    .toolContext(Map.of("tenantId", "acme"))
+    .call().content();
+----
+
+`ChatClient.Builder` 上的 `ChatClientRequestSpec` 和 `defaultToolCallbacks()` 上的各个 `toolCallbacks()` 方法已被弃用，取而代之的是 `tools(Object...)` / `defaultTools(Object...)`。
+
+==== 更改：`MethodToolCallbackProvider` 抛出 `IllegalArgumentException` 而不是 `IllegalStateException`
+
+`MethodToolCallbackProvider` 现在在两种情况下抛出 `IllegalArgumentException`（而不是 `IllegalStateException`）：
+
+* 当工具对象没有 `@Tool` 注释的方法时。
+* 当多个工具对象产生具有重复名称的回调时。
+
+===== 影响
+
+必须更新从 `MethodToolCallbackProvider` 捕获 `IllegalStateException`（直接或通过 `ToolCallbacks.from()`）的代码。
+
+[source,java]
+----
+// Before
+try {
+    ToolCallbacks.from(myObject);
+}
+catch (IllegalStateException e) { ... }
+
+// After
+try {
+    ToolCallbacks.from(myObject);
+}
+catch (IllegalArgumentException e) { ... }
+----
+
+==== 删除：Spring Bean 工具解析 (`SpringBeanToolCallbackResolver`)
+
+`SpringBeanToolCallbackResolver` 以及声明裸 `Function` / `Supplier` / `Consumer` beans 并通过 `toolNames()` 按名称引用它们的模式已被删除。
+`toolNames()` 方法已从所有聊天选项类和 `ChatClient` 中删除。
+
+===== 迁移
+
+直接声明 `ToolCallback` beans 而不是原始功能 beans：
+
+[source,java]
+----
+// Before — bare Function bean resolved by name at runtime
+@Bean
+@Description("Get the weather in location")
+Function<WeatherRequest, WeatherResponse> currentWeather() {
+    return weatherService::getWeather;
+}
+
+// After — explicit ToolCallback bean
+@Bean
+ToolCallback currentWeather() {
+    return FunctionToolCallback.builder("currentWeather", weatherService::getWeather)
+        .description("Get the weather in location")
+        .inputType(WeatherRequest.class)
+        .build();
+}
+----
+
+然后直接用`tools()`注册bean：
+
+[source,java]
+----
+chatClient.prompt("What's the weather like in Copenhagen?")
+    .tools(currentWeather)
+    .call().content();
+----
+
+或者，使用 `@Tool` 带注释的方法作为声明性方法（请参阅 xref:tools/index.adoc[Tools API]）。
+
+=== 云绑定
+
+为 https://github.com/spring-cloud/spring-cloud-bindings 提供集成的 `spring-ai-spring-cloud-bindings` 模块已被删除。
+
+=== BeanOutputConverter JSON 模式生成
+
+`BeanOutputConverter` 现在将 JSON 架构生成委托给 `JsonSchemaGenerator`，从而使结构化输出转换与用于工具调用的 JSON 架构行为保持一致。
+
+==== 影响
+
+* Kotlin 属性在其主构造函数中是可选的（可以为 null 或使用默认值声明），不再包含在 JSON 架构 `required` 数组中。
+* 用 `@JsonProperty(required = false)` 注释的属性（包括未指定 `required` 的 `@JsonProperty` 声明）不再按要求处理。
+* 生成的模式现在包括针对原始类型的 OpenAPI 样式 `format` 提示词（例如，`int` 的 `int32`、`long` 的 `int64`、`LocalDateTime` 的 `date-time`），与工具调用使用的格式约定匹配。
+* `BeanOutputConverter.postProcessSchema(JsonNode)` 扩展点已被删除。
+重写此方法的自定义子类将无法编译。
+
+==== 迁移
+
+要自定义 JSON 架构生成，请重写 `BeanOutputConverter.generateSchema()`。
+子类可以通过委托给 `super.generateSchema()` 来后处理默认模式。
+
+[source,java]
+----
+// Before
+class CustomConverter extends BeanOutputConverter<MyType> {
+
+    CustomConverter() {
+        super(MyType.class);
+    }
+
+    @Override
+    protected void postProcessSchema(JsonNode schema) {
+        // mutate schema
+    }
+}
+
+// After
+class CustomConverter extends BeanOutputConverter<MyType> {
+
+    CustomConverter() {
+        super(MyType.class);
+    }
+
+    @Override
+    protected String generateSchema() {
+        String schema = super.generateSchema();
+        // post-process schema
+        return schema;
+    }
+}
+----
+
+=== Azure Cosmos DB 支持
+
+Azure Cosmos DB 向量存储 (`spring-ai-azure-cosmos-db-store`) 和聊天记忆存储库 (ZZT1​​ZZ) 模块及其相应的自动配置和启动器已从 Spring AI 项目中删除。
+
+Azure Cosmos DB 支持现已作为 Azure Cosmos DB 团队维护的外部模块提供。
+有关文档和依赖项坐标，请参阅 https://azurecosmosdb.github.io/spring-ai/docs/index.html。
+
+=== MCP SDK 重大变更：必填字段
+
+MCP SDK 在构造时通过紧凑记录构造函数中的 `Assert.notNull()` 将以前的可选字段强制为强制字段。
+
+==== 中断：`CreateMessageResult` — 现在需要 `model`
+
+[source,java]
+----
+// Before
+CreateMessageResult.builder()
+    .content(TextContent.builder(response).build())
+    .build();
+
+// After
+CreateMessageResult.builder(Role.ASSISTANT, response, modelHint)
+    .build();
+----
+
+==== 中断：`CreateMessageRequest` — 现在需要 `maxTokens`
+
+[source,java]
+----
+// Before
+CreateMessageRequest.builder()
+    .messages(messages)
+    .build();
+
+// After
+CreateMessageRequest.builder(messages, 500)
+    .build();
+----
+
+==== 已弃用的生成器 API
+
+以下无参数构造函数和 `builder()` 方法已被弃用，取而代之的是需要预先提供强制参数的工厂方法：
+
+[cols="1,1"]
+|===
+|已弃用 |替换
+
+|`new TextContent(text)` |`TextContent.builder(text).build()`
+|`new ReadResourceResult(contents)` |`ReadResourceResult.builder(contents).build()`
+|`new GetPromptResult(description, messages)` |`GetPromptResult.builder(messages).description(description).build()`
+|`new ProgressNotification(token, progress, total, message)` |`ProgressNotification.builder(token, progress).total(total).message(message).build()`
+|`LoggingMessageNotification.builder()` |`LoggingMessageNotification.builder(level, data)`
+|`ElicitRequest.builder()` |`ElicitRequest.builder(message, requestedSchema)`
+|`CallToolRequest.builder()` |`CallToolRequest.builder(name)`
+|===
+
+=== 可观察性
+
+==== 工具调用
+
+工具调用操作生成的观测值已更改如下：
+
+* 跨度名称是 `execute_tool <tool-name>` 而不是 `tool_call <tool-name>`。
+* 度量/跨度属性 `gen_ai.operation.name` 的值为 `execute_tool` 而不是 `framework`。
+* 引入了新的 `spring.ai.tool.type` 度量/跨度属性来捕获工具类型（例如 `function`）。
+* 引入了新的 `spring.ai.tool.call.id` span 属性来捕获由聊天模型标识的工具调用 ID。
+
+=== 删除的模块
+
+==== `spring-ai-hanadb-store` 模块拆卸
+
+`spring-ai-hanadb-store` 模块已从 Spring AI 中**删除**。
+
+=== 聊天记忆 Advisor：现在需要会话 ID
+
+对于内置存储器 Advisor（`MessageChatMemoryAdvisor` 和 `VectorStoreChatMemoryAdvisor`），对话 ID 不再是可选的。
+通过这些 Advisor 的每次调用都必须通过 Advisor 上下文提供 `ChatMemory.CONVERSATION_ID`。
+如果该值不存在或为 `null`，则 Advisor 立即抛出 `IllegalArgumentException`。
+
+==== 删除：`ChatMemory.DEFAULT_CONVERSATION_ID`
+
+常数 `ChatMemory.DEFAULT_CONVERSATION_ID`（值 `"default"`）已从 `ChatMemory` 接口中删除。
+
+===== 影响
+
+引用该常量的代码将无法编译。
+
+===== 迁移
+
+将对 `ChatMemory.DEFAULT_CONVERSATION_ID` 的任何引用替换为显式对话 ID 字符串或从会话/用户上下文派生的值。
+
+[source,java]
+----
+// Before
+String conversationId = ChatMemory.DEFAULT_CONVERSATION_ID;
+
+// After
+String conversationId = "my-conversation-id";
+----
+
+==== 已删除：内存 Advisor 上的 `.conversationId()` 构建器方法
+
+`.conversationId(String)` 构建器方法已从 `MessageChatMemoryAdvisor.Builder` 和 `VectorStoreChatMemoryAdvisor.Builder` 中删除。
+不再支持在构造时设置默认对话 ID。
+
+===== 影响
+
+在任何这些构建器上调用 `.conversationId()` 的代码都将无法编译。
+
+===== 迁移
+
+删除 `.conversationId()` 构建器调用，并始终使用 `ChatMemory.CONVERSATION_ID` 在调用时通过 Advisor 上下文提供对话 ID：
+
+[source,java]
+----
+// Before
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory)
+        .conversationId("my-session")
+        .build())
+    .build();
+
+chatClient.prompt()
+    .user("Hello!")
+    .call()
+    .content();
+
+// After
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+    .build();
+
+chatClient.prompt()
+    .user("Hello!")
+    .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, "my-session"))
+    .call()
+    .content();
+----
+
+==== 更改：`BaseChatMemoryAdvisor.getConversationId()` 签名
+
+默认方法 `BaseChatMemoryAdvisor.getConversationId(Map, String)` 已替换为 `getConversationId(Map)`。
+
+===== 影响
+
+覆盖或调用双参数形式的自定义 Advisor 实现将无法编译。
+
+===== 迁移
+
+将覆盖和调用站点更新为单参数形式。
+在调用该方法之前，请确保上下文始终包含 `ChatMemory.CONVERSATION_ID`。
+
+[source,java]
+----
+// Before
+String conversationId = getConversationId(context, this.defaultConversationId);
+
+// After
+String conversationId = getConversationId(context); // throws if CONVERSATION_ID is absent
+----
+
+=== 删除：`PromptChatMemoryAdvisor`
+
+`PromptChatMemoryAdvisor` 已被删除。
+使用 `MessageChatMemoryAdvisor` 作为替代品。
+
+==== 影响
+
+导入或引用 `PromptChatMemoryAdvisor` 的代码将无法编译。
+
+==== 迁移
+
+将 `PromptChatMemoryAdvisor` 替换为 `MessageChatMemoryAdvisor`。
+构建器 API 是相同的。
+`MessageChatMemoryAdvisor` 不是将内存以纯文本形式注入系统提示词，而是将对话历史记录直接作为聊天消息包含在提示词中。
+
+[source,java]
+----
+// Before
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(PromptChatMemoryAdvisor.builder(chatMemory).build())
+    .build();
+
+// After
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+    .build();
+----
+
+=== ChatClient 选项现在需要构建器
+
+使用 `ChatClient` 时，`.options()` / `.defaultOptions()` 方法现在接受 `ChatOptions.Builder`（或任何特定于提供程序的构建器子类型），而不是完全构建的 `ChatOptions` 实例。
+此更改在编译时由方法的泛型类型约束 `<B extends ChatOptions.Builder<?>>` 强制执行。
+
+在调用第一个 Advisor 之前，选项构建器会与模型的默认选项合并，因此只有您显式设置的字段才会覆盖默认值。
+
+[source,java]
+----
+// Before — passing a built ChatOptions instance (no longer compiles with ChatClient)
+ChatOptions opts = AnthropicChatOptions.builder()
+    .maxTokens(100)
+    .temperature(0.7)
+    .build();
+String response = chatClient.prompt("Tell me a joke")
+    .options(opts)
+    .call().content();
+
+// After — pass the builder directly
+String response = chatClient.prompt("Tell me a joke")
+    .options(AnthropicChatOptions.builder()
+        .maxTokens(100)
+        .temperature(0.7))
+    .call().content();
+----
+
+NOTE: 此限制仅适用于 `ChatClient`。
+当直接调用 `ChatModel.call(Prompt)` 时，提示词必须携带模型期望的具体类型的完全构建的 `ChatOptions` 实例（例如 `AnthropicChatModel` 的 `AnthropicChatOptions`）。
+`ChatModel` **不**合并选项：如果 `Prompt.getOptions()` 为非空，则按原样使用；如果是`null`，则使用模型自己的默认选项。
+`ChatModel` 级别不会发生部分合并。
+
+==== `buildRequestPrompt` 从公开中删除 API
+
+`buildRequestPrompt` 方法不再是公共 API 的一部分。
+它之前被错误地暴露，并已恢复为私有或包私有可见性。
+
+=== OpenAI Java SDK 过渡
+
+Spring AI 现在在 `spring-ai-openai` 模块中的所有 OpenAI 模型（聊天、嵌入、图像、音频语音、音频转录和审核）中使用官方 `openai-java` SDK。
+
+过渡应该是无缝的，并且对于 `spring-ai-openai` 模块的现有用户来说**预计不会发生重大的重大变化**。
+所有属性（带有 `spring.ai.openai.*` 前缀）、构建器和选项都保持完整。
+现有的 `extraBody` 配置参数透明地映射到 `openai-java` SDK 中的底层 `additionalBodyProperties`。
+
+==== `spring-ai-azure-openai` 模块拆卸
+
+`spring-ai-azure-openai` 模块（及其关联的 Spring Boot 启动器 `spring-ai-starter-model-azure-openai` 和自动配置 `spring-ai-autoconfigure-model-azure-openai`）已从 Spring AI 中**删除**。
+
+现有用户应使用 `spring-ai-openai` 模块（以及相关的启动器和自动配置），并相应地调整类名称（例如通过删除 `Azure` 前缀）和配置属性。
+
+==== `spring-ai-openai-sdk` 模块拆卸
+
+`spring-ai-openai-sdk` 模块（及其关联的 Spring Boot 启动器 `spring-ai-starter-model-openai-sdk` 和自动配置 `spring-ai-autoconfigure-model-openai-sdk`）已从 Spring AI 中**删除**。
+
+现有用户应改用 `spring-ai-openai` 模块（以及相关的启动器和自动配置），并相应地调整类名称（例如删除 `Sdk` 后缀）和相应的配置属性。
+
+==== `spring-ai-oci-genai` 模块拆卸
+
+相关模块现在可以在https://github.com/oracle/spring-cloud-oracle/tree/main/spring-ai-oracle.找到
+
+=== MCP Java SDK 升级至2.0.0
+
+Spring AI 2.0.0 将 MCP Java SDK 从 `1.1.x` 升级到 `2.0.0`。
+此版本在 SDK 级别引入了几项重大更改，这些更改可能会影响直接与 MCP 类型交互的应用程序。
+
+==== 默认启用服务器端工具输入验证
+
+MCP 服务器现在在调用工具处理程序之前根据工具的 JSON 架构验证传入的工具参数。
+验证失败会生成带有 `isError=true` 的 `CallToolResult` 和描述性错误消息。
+
+===== 影响
+
+先前接受松散类型或缺失工具参数的现有 MCP 服务器现在可能会向发送不合格参数的客户端返回验证错误。
+
+===== 迁移
+
+确保您的工具定义带有准确的 JSON 模式，并且所有客户端都发送一致的参数。
+要禁用验证并恢复 2.0 之前的行为，请在服务器构建器上设置 `validateToolInputs(false)`：
+
+[source,java]
+----
+McpServer.sync(transportProvider)
+    .validateToolInputs(false)
+    .tool(myTool, handler)
+    .build();
+----
+
+NOTE: 使用 `@McpTool` 注释时，Spring AI 自动从方法参数生成 JSON 模式。
+这些模式与内置验证器兼容，不需要额外的操作。
+
+==== `Tool.inputSchema` 由 `JsonSchema` 更改为 `Map<String, Object>`
+
+`McpSchema.Tool.inputSchema()`（和 `outputSchema()`）现在返回 `Map<String, Object>` 而不是以前的 `JsonSchema` 记录。
+这允许任意 JSON 架构方言关键字（`$ref`、`unevaluatedProperties`、供应商扩展）无需修剪即可往返。
+
+===== 影响
+
+使用 `tool.inputSchema()` 作为 `JsonSchema` 对象的代码将无法编译。
+
+===== 迁移
+
+切换到`Map<String, Object>`：
+
+[source,java]
+----
+// Before
+McpSchema.JsonSchema schema = tool.inputSchema();
+
+// After
+Map<String, Object> schema = tool.inputSchema();
+----
+
+通过 `McpSchema.Tool.Builder` 构建工具时，已弃用的 `inputSchema(JsonSchema)` 帮助程序仍可用于向后兼容，但更喜欢 `inputSchema(Map)` 或 `inputSchema(McpJsonMapper, String)`。
+
+NOTE: 使用 `@McpTool` 注释或 Spring AI 的 `SyncMcpToolProvider` / `AsyncMcpToolProvider` 的应用程序不受影响 - Spring AI 在内部处理架构生成。
+
+==== `Builder.customizeRequest()` 从 HTTP 客户端传输中删除
+
+已弃用的 `Builder.customizeRequest()` 方法已从 `HttpClientSseClientTransport.Builder` 和 `HttpClientStreamableHttpTransport.Builder` 中删除。
+
+===== 影响
+
+直接在这些构建器类型上调用 `.customizeRequest()` 的任何代码都将无法编译。
+
+===== 迁移
+
+将 `customizeRequest()` 替换为 `httpRequestCustomizer()`（同步）或 `asyncHttpRequestCustomizer()`（异步）：
+
+[source,java]
+----
+// Before
+HttpClientSseClientTransport.builder(baseUrl)
+    .customizeRequest(req -> req.header("Authorization", "Bearer token"))
+    .build();
+
+// After
+HttpClientSseClientTransport.builder(baseUrl)
+    .httpRequestCustomizer(req -> req.header("Authorization", "Bearer token"))
+    .build();
+----
+
+NOTE: 如果您已迁移到 `McpClientCustomizer<B>` API，则无需采取进一步操作。
+
+==== 已删除密封的 MCP 架构接口
+
+以下接口不再是`sealed`：
+`McpSchema.JSONRPCMessage`、`McpSchema.Request`、`McpSchema.Result`、`McpSchema.Notification`、
+`McpSchema.ResourceContents`、`McpSchema.CompleteReference` 和 `McpSchema.Content`。
+
+===== 影响
+
+这些类型的详尽 `switch` 表达式依赖于密封层次结构的完整性，如果没有 `default` 分支，则不再编译。
+
+===== 迁移
+
+将 `default` 分支添加到这些类型上的任何详尽的 `switch` 中：
+
+[source,java]
+----
+// Before (no default needed when McpSchema.Content was sealed)
+String text = switch (content) {
+    case McpSchema.TextContent tc   -> tc.text();
+    case McpSchema.ImageContent ic  -> "[image]";
+    case McpSchema.EmbeddedResource er -> "[resource]";
+};
+
+// After
+String text = switch (content) {
+    case McpSchema.TextContent tc   -> tc.text();
+    case McpSchema.ImageContent ic  -> "[image]";
+    case McpSchema.EmbeddedResource er -> "[resource]";
+    default -> throw new IllegalArgumentException("Unknown content type: " + content);
+};
+----
+
+NOTE: 此更改不太可能影响大多数通过注释或 Spring AI 的更高级别抽象与 MCP 交互的 Spring AI 用户。
+
+=== `Usage` 上的统一缓存使用指标
+
+`org.springframework.ai.chat.metadata.Usage` 接口有两个默认方法：`getCacheReadInputTokens()` 和 `getCacheWriteInputTokens()`。
+当提供者未报告值时，两者都会返回 `null`。
+
+Anthropic、Bedrock Converse、OpenAI 和 Google GenAI 填充它们：Anthropic 和 Bedrock 双向，OpenAI 和 Google 仅用于缓存读取。
+
+转换为本机类型或读取这些数字的特定于提供程序的元数据键的代码可以切换到接口方法。
+有关示例，请参阅 xref:chatclient/response-metadata.adoc#_prompt_cache_usage_metrics[ 提示词缓存使用指标]。
+
+=== Anthropic模块
+
+`spring-ai-anthropic` 现在构建在 `com.anthropic:anthropic-java` 之上，而不是手动滚动的 `RestClient` / `WebClient` 实现。
+
+对于大多数应用程序来说，更改是透明的。
+Maven 工件、`spring.ai.anthropic.*` 配置和 `AnthropicChatModel` / `AnthropicChatOptions` / `ChatClient` API 均被保留，并且经过 `ChatClient` 或 `ChatModel.call(Prompt)` 的代码不需要更新。
+
+从 `org.springframework.ai.anthropic.api` 导入、使用 `AnthropicApi` 参数构造 `AnthropicChatModel` 或依赖于旧的 `maxTokens` 默认值的代码确实需要注意。
+
+==== 影响
+
+* `org.springframework.ai.anthropic.api.AnthropicApi` 及其所有嵌套记录类型（`ChatCompletionRequest`、`ContentBlock`、`Tool`、`ToolChoice*`、流式输出事件记录）都消失了。
+引用这些的代码将无法编译。
+* 公共 `AnthropicChatModel(AnthropicApi, AnthropicChatOptions, ...)` 构造函数消失了。
+使用`AnthropicChatModel.builder()`。
+* `AnthropicChatOptions#maxTokens` 默认为 `4096` 而不是 `500`。
+达到旧上限的响应现在将运行更长的时间，相应地 Token 使用率也会更高。
+* `AnthropicCacheOptions`、`AnthropicCacheStrategy`、`AnthropicCacheTtl`、`CacheBreakpointTracker` 和 `CacheEligibilityResolver` 从 `api`（和 `api.utils`）移出到根 `org.springframework.ai.anthropic` 包中。
+* 删除了 `AnthropicCacheType`、`StreamHelper` 和 `metadata.AnthropicRateLimit`；直接使用等效的 SDK 类型（`CacheControlEphemeral`、`AsyncStreamResponse<RawMessageStreamEvent>`、`RateLimitException`）。
+* `CitationDocument` 更名为 `AnthropicCitationDocument`。
+* `com.anthropic:anthropic-java` 将 `com.squareup.okhttp3:okhttp` 传递到类路径中。
+
+==== 迁移
+
+更新已移动的缓存和引文类的导入：
+
+[cols="1,1", options="header"]
+|===
+| 之前 |之后
+| `org.springframework.ai.anthropic.api.AnthropicCacheOptions` | `org.springframework.ai.anthropic.AnthropicCacheOptions`
+| `org.springframework.ai.anthropic.api.AnthropicCacheStrategy` | `org.springframework.ai.anthropic.AnthropicCacheStrategy`
+| `org.springframework.ai.anthropic.api.AnthropicCacheTtl` | `org.springframework.ai.anthropic.AnthropicCacheTtl`
+| `org.springframework.ai.anthropic.api.utils.CacheBreakpointTracker` | `org.springframework.ai.anthropic.CacheBreakpointTracker`
+| `org.springframework.ai.anthropic.api.utils.CacheEligibilityResolver` | `org.springframework.ai.anthropic.CacheEligibilityResolver`
+| `org.springframework.ai.anthropic.api.CitationDocument` | `org.springframework.ai.anthropic.AnthropicCitationDocument`
+|===
+
+`AnthropicCacheStrategy`（`NONE`、`TOOLS_ONLY`、`SYSTEM_ONLY`、`SYSTEM_AND_TOOLS`、`CONVERSATION_HISTORY`）和 `AnthropicCacheTtl`（`FIVE_MINUTES`、`ONE_HOUR`）保持相同的枚举值。
+
+用构建器替换直接构造函数的用法：
+
+[source,java]
+----
+// Before
+AnthropicApi anthropicApi = new AnthropicApi(apiKey);
+AnthropicChatModel chatModel = new AnthropicChatModel(anthropicApi, options);
+
+// After
+AnthropicChatModel chatModel = AnthropicChatModel.builder()
+    .apiKey(apiKey)
+    .defaultOptions(options)
+    .build();
+----
+
+如果您依赖 `500`-Token 默认值来限制成本，请明确设置：
+
+[source,java]
+----
+AnthropicChatOptions.builder()
+    .maxTokens(500)
+    // ...
+    .build();
+----
+
+xref:upgrading/anthropic-sdk.adoc[将 Anthropic 模块迁移到官方 Java SDK] 涵盖其余内容：直接 SDK 访问、流式输出行为、提示词缓存、引用和删除的类型。
+
+==== 新的聊天选项
+
+`spring-ai-anthropic` 还获得了四个新的聊天选项。
+每个的完整参考位于 xref:integrations/models/anthropic/chat.adoc[Anthropic Chat]；亮点：
+
+[cols="1,3", options="header"]
+|===
+| 选项 |它添加了什么
+
+| 思维展示
+| `Display.SUMMARIZED` 和 `Display.OMITTED` 在 `thinkingEnabled` / `thinkingAdaptive` 构建器上，因此 Claude 可以使用思考预算，而无需呈现完整的推理。
+
+| 服务等级
+| `AnthropicServiceTier.AUTO` / `STANDARD_ONLY` 用于 Anthropic 的优先容量层。财产`spring.ai.anthropic.chat.service-tier`。
+
+| 内置网络搜索
+| `AnthropicWebSearchTool` 允许 Claude 在请求期间搜索网络。 `spring.ai.anthropic.chat.web-search-tool.*` 下的属性。
+
+| 推理地理
+| `inferenceGeo("us")` 或 `inferenceGeo("eu")` 用于数据驻留路由。财产`spring.ai.anthropic.chat.inference-geo`。
+|===
+
+NOTE: 如果您要从 `1.1.x`（或 `1.0.x`）升级，请参阅 xref:upgrading/anthropic-sdk.adoc[ 将 Anthropic 模块迁移到官方 Java SDK] 以获取完整的 `RestClient` → SDK 过渡指南。
+
+=== MCP 注释已迁移到 Spring AI
+
+`org.springaicommunity:mcp-annotations` 外部库已作为 `mcp-annotations` 模块的依赖项被删除。
+在新的包结构下，它的类现在是 Spring AI 本身的一部分。
+
+==== 影响
+
+* 所有 MCP 注释和提供程序类都有新的完全限定名称。
+* Spring AI 不再传递提供 `org.springaicommunity:mcp-annotations` 工件。
+* 从 `org.springaicommunity.mcp.*` 导入的任何代码都将无法编译。
+
+==== 包重命名
+
+[cols="1,1", options="header"]
+|===
+| 旧包 |新套餐
+| `org.springaicommunity.mcp.annotation.*` | `org.springframework.ai.mcp.annotation.*`
+| `org.springaicommunity.mcp.method.*` | `org.springframework.ai.mcp.annotation.method.*`
+| `org.springaicommunity.mcp.provider.*` | `org.springframework.ai.mcp.annotation.provider.*`
+|===
+
+==== 迁移
+
+更新应用程序代码中的所有导入：
+
+[source,java]
+----
+// Before
+import org.springaicommunity.mcp.annotation.McpTool;
+import org.springaicommunity.mcp.annotation.McpPrompt;
+import org.springaicommunity.mcp.annotation.McpResource;
+import org.springaicommunity.mcp.annotation.McpSampling;
+import org.springaicommunity.mcp.provider.tool.SyncMcpToolProvider;
+import org.springaicommunity.mcp.provider.prompt.AsyncMcpPromptProvider;
+
+// After
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpPrompt;
+import org.springframework.ai.mcp.annotation.McpResource;
+import org.springframework.ai.mcp.annotation.McpSampling;
+import org.springframework.ai.mcp.annotation.provider.tool.SyncMcpToolProvider;
+import org.springframework.ai.mcp.annotation.provider.prompt.AsyncMcpPromptProvider;
+----
+
+如果您将 `org.springaicommunity:mcp-annotations` 声明为直接的 Maven 或 Gradle 依赖项，请将其删除 - 这些类现在由 Spring AI 的 `spring-ai-mcp-annotations` 模块提供。
+
+==== 使用 OpenRewrite 自动迁移
+
+您可以使用提供的 OpenRewrite 配方自动执行所有导入和依赖项更改。
+
+从命令行应用 https://github.com/spring-projects/spring-ai/blob/main/src/rewrite/migrate-to-2-0-0-M3.yaml[`migrate-to-2-0-0-M3.yaml`] 配方：
+
+[source,shell]
+----
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.32.0:run \
+  -Drewrite.configLocation=https://raw.githubusercontent.com/spring-projects/spring-ai/refs/heads/main/src/rewrite/migrate-to-2-0-0-M3.yaml \
+  -Drewrite.activeRecipes=org.springframework.ai.migration.M3MigrateMcpAnnotations \
+  -Dmaven.compiler.failOnError=false
+----
+
+配方自动执行两项更改：
+
+1. **删除** `org.springaicommunity:mcp-annotations` Maven 依赖项。
+2. **重写** `.java` 文件中的所有 `import` 语句以指向新的 `org.springframework.ai.mcp.annotation.*` 包。
+
+要一次运行所有 M3 迁移，请激活伞式配方 `org.springframework.ai.migration.MigrateToSpringAI200M3`。
+
+=== MCP 弹簧运输模块移至 Spring AI
+
+`mcp-spring-webflux` 和 `mcp-spring-webmvc` 传输模块不再由 MCP Java SDK 发货。
+从 Spring AI 2.0 开始，它们是 Spring AI 项目本身的一部分。
+
+==== 影响
+
+* 两个工件的 Maven 组 ID 已更改。
+* 所有特定于 Spring 的传输类的 Java 包名称已更改。
+* MCP Java SDK 版本要求已从 `0.18.x` 提高到 `1.0.x`。
+
+==== Maven 依赖组 ID 更改
+
+.前
+[source,xml]
+----
+<dependency>
+    <groupId>io.modelcontextprotocol.sdk</groupId>
+    <artifactId>mcp-spring-webflux</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>io.modelcontextprotocol.sdk</groupId>
+    <artifactId>mcp-spring-webmvc</artifactId>
+</dependency>
+----
+
+.后
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>mcp-spring-webflux</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>mcp-spring-webmvc</artifactId>
+</dependency>
+----
+
+NOTE: 使用 `spring-ai-bom` 或 Spring AI MCP 启动器（`spring-ai-starter-mcp-server-webflux`、`spring-ai-starter-mcp-server-webmvc`、`spring-ai-starter-mcp-client-webflux`）时，**不需要显式版本** — BOM 会自动管理它。
+
+==== Java 包搬迁
+
+所有 Spring 特定的传输类都已转移到 `org.springframework.ai` 包中。
+
+.服务器传输
+|===
+|类 |旧包 |新包
+
+|`WebFluxSseServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebFluxStreamableServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebFluxStatelessServerTransport`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webflux.transport`
+
+|`WebMvcSseServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+
+|`WebMvcStreamableServerTransportProvider`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+
+|`WebMvcStatelessServerTransport`
+|`io.modelcontextprotocol.server.transport`
+|`org.springframework.ai.mcp.server.webmvc.transport`
+|===
+
+.客户运输
+|===
+|类 |旧包 |新包
+
+|`WebFluxSseClientTransport`
+|`io.modelcontextprotocol.client.transport`
+|`org.springframework.ai.mcp.client.webflux.transport`
+
+|`WebClientStreamableHttpTransport`
+|`io.modelcontextprotocol.client.transport`
+|`org.springframework.ai.mcp.client.webflux.transport`
+|===
+
+==== 迁移
+
+更新您的 Java 导入：
+
+[source,java]
+----
+// Before
+import io.modelcontextprotocol.server.transport.WebFluxSseServerTransportProvider;
+import io.modelcontextprotocol.server.transport.WebMvcSseServerTransportProvider;
+import io.modelcontextprotocol.client.transport.WebFluxSseClientTransport;
+import io.modelcontextprotocol.client.transport.WebClientStreamableHttpTransport;
+
+// After
+import org.springframework.ai.mcp.server.webflux.transport.WebFluxSseServerTransportProvider;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcSseServerTransportProvider;
+import org.springframework.ai.mcp.client.webflux.transport.WebFluxSseClientTransport;
+import org.springframework.ai.mcp.client.webflux.transport.WebClientStreamableHttpTransport;
+----
+
+NOTE: 如果您通过 Spring AI 启动器完全依赖 Spring Boot 自动配置，则**无需更改 Java 代码**。
+仅如上所述更新您的 `pom.xml`/`build.gradle` 依赖坐标​​。
+
+
+有关完整的 MCP 传输迁移参考，请参阅 xref:upgrading/mcp-2-0.adoc[ 升级到 Spring AI 2.0]。
+
+
+==== 使用 OpenRewrite 自动迁移
+
+您可以使用提供的 OpenRewrite 配方自动执行所有 Maven 依赖项和 Java 导入更改：
+
+[source,shell]
+----
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.32.0:run \
+  -Drewrite.configLocation=https://raw.githubusercontent.com/spring-projects/spring-ai/refs/heads/main/src/rewrite/migrate-to-2-0-0-M3.yaml \
+  -Drewrite.activeRecipes=org.springframework.ai.migration.M3MigrateMcpSpringTransports \
+  -Dmaven.compiler.failOnError=false
+----
+
+IMPORTANT: 如果您的项目声明 `io.modelcontextprotocol.sdk:mcp-spring-webflux` 或 `mcp-spring-webmvc` *没有*显式 `<version>` （通过 BOM 管理的版本），Maven 将拒绝解析 `pom.xml` 并且配方将永远不会运行。
+首先预先修补这些文件，然后运行 ​​OpenRewrite：
+
+[source,shell]
+----
+# Step 1 – patch the groupIds directly so Maven can load the modules
+find . -name "pom.xml" -print0 \
+  | xargs -0 perl -i -0pe \
+    's{<groupId>io\.modelcontextprotocol\.sdk</groupId>(\s+)<artifactId>mcp-spring-webflux</artifactId>}{<groupId>org.springframework.ai</groupId>$1<artifactId>mcp-spring-webflux</artifactId>}g;
+     s{<groupId>io\.modelcontextprotocol\.sdk</groupId>(\s+)<artifactId>mcp-spring-webmvc</artifactId>}{<groupId>org.springframework.ai</groupId>$1<artifactId>mcp-spring-webmvc</artifactId>}g'
+
+# Step 2 – run OpenRewrite to migrate Java imports and remaining POM changes
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.32.0:run \
+  -Drewrite.configLocation=https://raw.githubusercontent.com/spring-projects/spring-ai/refs/heads/main/src/rewrite/migrate-to-2-0-0-M3.yaml \
+  -Drewrite.activeRecipes=org.springframework.ai.migration.M3MigrateMcpSpringTransports \
+  -Dmaven.compiler.failOnError=false
+----
+
+要一次运行所有 M3 迁移，请激活伞式配方 `org.springframework.ai.migration.MigrateToSpringAI200M3`。
+
+=== MCP 客户定制器 API Consolidated
+
+`McpAsyncClientCustomizer` 和 `McpSyncClientCustomizer` 已被删除并由单个通用接口 `McpClientCustomizer<B>` 取代。
+
+==== 影响
+
+* `McpAsyncClientCustomizer` 不再存在——任何实现 bean 的编译错误。
+* `McpSyncClientCustomizer` 不再存在——任何实现 bean 的编译错误。
+* `McpSyncClientConfigurer` 和 `McpAsyncClientConfigurer` 构造函数现在接受 `List<McpClientCustomizer<...>>` 而不是旧的特定于类型的列表。
+* 在基于 HttpClient 的传输自动配置（`SseHttpClientTransportAutoConfiguration`、`StreamableHttpHttpClientTransportAutoConfiguration`）中，SDK 级别的 `McpSyncHttpClientRequestCustomizer` 和 `McpAsyncHttpClientRequestCustomizer` bean **不再应用**。
+传输级定制现在分别经过 `McpClientCustomizer<HttpClientSseClientTransport.Builder>` 和 `McpClientCustomizer<HttpClientStreamableHttpTransport.Builder>`。
+
+==== 迁移
+
+将您的定制器 bean 替换为新的通用接口，并通过您需要的规范或构建器类型进行参数化：
+
+[source,java]
+----
+// Before
+@Bean
+public McpSyncClientCustomizer mySyncCustomizer() {
+    return (name, spec) -> spec.requestTimeout(Duration.ofSeconds(30));
+}
+
+@Bean
+public McpAsyncClientCustomizer myAsyncCustomizer() {
+    return (name, spec) -> spec.requestTimeout(Duration.ofSeconds(30));
+}
+
+// After
+@Bean
+public McpClientCustomizer<McpClient.SyncSpec> mySyncCustomizer() {
+    return (name, spec) -> spec.requestTimeout(Duration.ofSeconds(30));
+}
+
+@Bean
+public McpClientCustomizer<McpClient.AsyncSpec> myAsyncCustomizer() {
+    return (name, spec) -> spec.requestTimeout(Duration.ofSeconds(30));
+}
+----
+
+对于 HttpClient 传输自定义（之前通过 `McpSyncHttpClientRequestCustomizer` / `McpAsyncHttpClientRequestCustomizer` 完成）：
+
+[source,java]
+----
+// Before
+@Bean
+public McpSyncHttpClientRequestCustomizer myRequestCustomizer() {
+    return requestBuilder -> requestBuilder.header("Authorization", "Bearer token");
+}
+
+// After
+@Bean
+public McpClientCustomizer<HttpClientSseClientTransport.Builder> mySseTransportCustomizer() {
+    return (name, builder) -> builder.httpRequestCustomizer(
+        req -> req.header("Authorization", "Bearer token")
+    );
+}
+----
+
+==== 使用 OpenRewrite 自动迁移
+
+您可以使用提供的 OpenRewrite 配方自动执行导入和类型更改：
+
+[source,shell]
+----
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.32.0:run \
+  -Drewrite.configLocation=https://raw.githubusercontent.com/spring-projects/spring-ai/refs/heads/main/src/rewrite/migrate-to-2-0-0-M3.yaml \
+  -Drewrite.activeRecipes=org.springframework.ai.migration.M3MigrateMcpClientCustomizer \
+  -Dmaven.compiler.failOnError=false
+----
+
+配方自动执行以下更改：
+
+1. **将 `McpAsyncClientCustomizer` 和 `McpSyncClientCustomizer` 导入替换为 `McpClientCustomizer`，并添加所需的 `import io.modelcontextprotocol.client.McpClient;`。
+2. **将** `implements McpAsyncClientCustomizer` 重写为`implements McpClientCustomizer<McpClient.AsyncSpec>`。
+3. **将** `implements McpSyncClientCustomizer` 重写为`implements McpClientCustomizer<McpClient.SyncSpec>`。
+4. **重写**所有剩余用法（返回类型、变量声明、参数类型）。
+
+NOTE: 传输自动配置不再应用 `McpSyncHttpClientRequestCustomizer` 和 `McpAsyncHttpClientRequestCustomizer` bean。
+它们迁移到 `McpClientCustomizer<TransportBuilder>` 需要手动步骤 - 目标构建器类型取决于您正在配置的传输（SSE 与 Streamable HTTP）。
+
+要一次运行所有 M3 迁移，请激活伞式配方 `org.springframework.ai.migration.MigrateToSpringAI200M3`。
+
+=== MCP WebMvc 传输标头标准化为小写
+
+在 `WebMvcSseServerTransportProvider`、`WebMvcStatelessServerTransport` 和 `WebMvcStreamableServerTransportProvider` 中，传递给 `securityValidator.validateHeaders(headers)` 的 `Map<String, List<String>>` 现在将所有标头名称标准化为 **小写**。
+
+以前，标头名称是以其原始 HTTP 大小写传递的（例如 `"Authorization"`、`"Content-Type"`）。
+它们现在始终为小写（例如 `"authorization"`、`"content-type"`）。
+
+==== 影响
+
+通过混合大小写名称查找标头的自定义 `ServerTransportSecurityValidator` 实现将默默地找不到它们。
+
+==== 迁移
+
+更新 `ServerTransportSecurityValidator` 中的所有标头名称查找以使用小写键：
+
+[source,java]
+----
+// Before
+public void validateHeaders(Map<String, List<String>> headers) {
+    List<String> authHeader = headers.get("Authorization");
+    // ...
+}
+
+// After
+public void validateHeaders(Map<String, List<String>> headers) {
+    List<String> authHeader = headers.get("authorization");
+    // ...
+}
+----
+
+=== 对话历史记录已从 ToolContext 中删除
+
+对话历史记录不再自动添加到 `ToolContext`。
+`TOOL_CALL_HISTORY` 常量和 `getToolCallHistory()` 方法已从 `ToolContext` 类中删除。
+
+==== 影响
+
+* `ToolContext.TOOL_CALL_HISTORY` 常数不再存在
+* `ToolContext.getToolCallHistory()`方法不再存在
+* `ToolContext` 中不再自动填充对话历史记录
+
+==== 为什么会发生这样的变化？
+
+1. **内存效率**：防止长时间对话中内存无限增长
+2. **关注点分离**：工具应该对其参数进行操作，而不是管理对话状态
+3. **架构对齐**：对话上下文属于 Advisor 级别，而不是工具执行级别
+
+==== 迁移
+
+如果您的应用程序需要对话历史记录管理，请使用 `ToolCallingAdvisor`：
+
+.使用 ToolCallingAdvisor 管理对话历史记录
+[source,java]
+----
+ChatClient chatClient = ChatClient.builder()
+    .defaultAdvisors(
+        ToolCallingAdvisor.builder()
+            .conversationHistoryEnabled(true)  // Full history (default)
+            .build()
+    )
+    .build();
+----
+
+**ToolCallingAdvisor 的工作原理：**
+
+`ToolCallingAdvisor` 在 Advisor 级别管理对话历史记录：
+
+* **conversationHistoryEnabled=true**（默认）：在工具调用迭代之间维护完整的对话历史记录并将其发送到大语言模型，允许大语言模型综合具有完整上下文的结果
+* **conversationHistoryEnabled=false**：仅将最新的工具响应发送到大语言模型（当 ChatMemory Advisor 单独管理历史记录时有用）
+
+**要点：** *大语言模型* 使用对话历史记录来理解上下文并制定响应，而不是 *工具* 本身。
+工具仅接收其输入参数和您明确提供的任何自定义上下文。
+
+**工具中的自定义上下文：**
+
+`ToolContext` 仍然可用于将自定义的、特定于应用程序的数据传递给工具：
+
+.将自定义上下文传递给工具
+[source,java]
+----
+ChatResponse response = chatClient.prompt()
+    .user("What's the weather in SF?")
+    .toolContext(Map.of("userId", "user123", "apiKey", "secret"))
+    .call()
+    .chatResponse();
+----
+
+**流程示例：**
+
+1. 用户问：“旧金山和洛杉矶的天气怎么样？”
+2. 大语言模型请求工具调用：`getWeather(SF)` 和 `getWeather(LA)`
+3. 工具仅使用其参数执行（无对话历史记录）
+4. ToolCallingAdvisor 收集工具结果和对话历史记录
+5. 大语言模型从 Advisor 接收对话上下文并合成：“旧金山的天气为 72°F，洛杉矶的天气为 85°F”
+
+大语言模型通过 Advisor 链而不是通过 ToolContext 查看完整的对话。
+
+==== 模型内部方法的访问级别更改为私有
+
+* 模型类中的所有 `internalCall` 和 `internalStream` 方法已更改为 `private`。
+
+===== 影响
+
+* 直接调用`xxxModel.internalCall`或`xxxModel.internalStream`方法，会编译失败。
+
+===== 迁移
+
+* 将所有对 `xxxModel.internalCall` 的调用替换为 `xxxModel.call`。
+* 将所有对 `xxxModel.internalStream` 的调用替换为 `xxxModel.stream`。
++
+[source,java]
+----
+// Before
+ChatResponse response = model.internalCall(prompt, previousChatResponse);
+Flux<ChatResponse> responseFlux = model.internalStream(prompt, previousChatResponse);
+
+// After
+ChatResponse response = model.call(prompt);
+Flux<ChatResponse> responseFlux = model.stream(prompt);
+----
+
+=== OpenSearch 依赖项已升级
+
+OpenSearch 向量存储依赖项已升级到更新版本：
+
+* **OpenSearch Java 客户端**：`2.23.0` → `3.6.0`
+* **OpenSearch Testcontainers**：`2.0.1` → `4.1.0`
+
+==== 背景
+
+为了与 Spring Boot 4.1.x 兼容，此升级是必要的，Spring Boot 4.1.x 使用 HttpClient5 (`org.apache.httpcomponents.client5:httpclient5`) 版本 5.6。
+此版本的 HttpClient 有一个 gzip 内容格式化程序重大更改，需要升级 OpenSearch Java 客户端。
+有关详细信息，请参阅 https://github.com/opensearch-project/opensearch-java/pull/1851[OpenSearch Java PR #1851]。
+
+==== 影响
+
+OpenSearch Java 客户端 3.x 引入了重大 API 更改，这些更改会影响与本机 OpenSearch 客户端直接交互的自定义​​代码。
+
+==== 迁移
+
+如果您通过 Spring AI 的 `VectorStore` 界面使用 OpenSearch 向量存储，则无需执行任何操作。
+升级是透明的。
+
+**Testcontainers 类重命名**：`OpensearchContainer` → `OpenSearchContainer`（正确的驼峰命名法）
+
+Spring AI 的内部实现已更新，可以自动处理这些更改。
+
+=== AbstractFilterExpressionConverter：doSingleValue 现在是抽象的
+
+在`AbstractFilterExpressionConverter`（由向量存储过滤器表达式转换器使用）中，方法`doSingleValue(Object value, StringBuilder context)`已从具体方法更改为抽象方法。
+扩展 `AbstractFilterExpressionConverter` 的自定义向量存储实现现在必须显式实现此方法。
+
+==== 影响
+
+* 任何扩展 `AbstractFilterExpressionConverter` 且未覆盖 `doSingleValue()` 的自定义 `FilterExpressionConverter` 将无法编译。
+* 实现必须将单个过滤器值（字符串、数字、布尔值、日期等）转换为目标格式并将其附加到提供的 `StringBuilder` 上下文。
+
+==== 迁移
+
+在您的自定义转换器中实现 `doSingleValue(Object value, StringBuilder context)`。
+您可以使用提供的静态帮助器方法：
+
+* **基于 JSON 的过滤器**（例如 PostgreSQL JSONPath、Neo4j Cypher、Weaviate）：使用 `emitJsonValue(Object value, StringBuilder context)` 通过正确的引用和转义来序列化值。
+* **基于 Lucene 的过滤器**（例如 Elasticsearch、OpenSearch、GemFire）：使用 `emitLuceneString(String value, StringBuilder context)` 作为字符串值，并根据商店的查询语法处理其他类型（数字、布尔值、日期）。
+* **其他格式**：实现您自己的逻辑并将结果附加到`context`。
+
+NOTE: 框架在调用 `doSingleValue` 之前对值进行标准化（例如，ISO 日期字符串转换为 `Date`），因此您的实现会收到已经标准化的值。
+如果您在标准流之外构建表达式时需要相同的标准化，则可以使用静态助手 `normalizeDateString(Object)`。
+
+=== MongoDB 聊天记忆消息排序固定
+
+`MongoChatMemoryRepository` 已修复为按发送顺序（从旧到最新）返回消息，与所有其他聊天记忆存储库实现相匹配。
+以前，它错误地以相反的顺序（从最新到最旧）返回消息，这破坏了大语言模型的对话流。
+
+==== 影响
+
+如果您的应用程序使用 `MongoChatMemoryRepository` 并解决了不正确的排序问题（例如，通过在检索后反转消息），您将需要删除该解决方法。
+
+===== 迁移
+
+从 MongoDB 聊天记忆检索后删除任何反转消息顺序的代码：
+
+[source,java]
+----
+// BEFORE (with workaround for bug):
+List<Message> messages = chatMemoryRepository.findByConversationId(conversationId);
+Collections.reverse(messages); // Remove this workaround
+
+// AFTER (correct ordering):
+List<Message> messages = chatMemoryRepository.findByConversationId(conversationId);
+// Messages are now correctly ordered chronologically
+----
+
+所有聊天记忆存储库现在始终按照发送顺序（从旧到最新）返回消息，这是大语言模型对话历史记录的预期格式。
+
+=== 开发时服务
+
+* Docker Compose 和 Testcontainers 对 MongoDB Atlas 的支持现在由 Spring Boot MongoDB 模块原生提供。
+迁移应该是透明的，不需要更改任何代码。
+关于依赖关系，您不再需要导入`org.springframework.ai:spring-ai-spring-boot-testcontainers`。
+对 `org.springframework.boot:spring-boot-testcontainers` 的依赖就足够了。
+
+=== 删除默认温度配置
+
+Spring AI 不再为聊天模型自动配置属性提供默认温度值。
+此前，Spring AI 为大多数聊天模型设置了默认温度 `0.7`。
+此默认值已被删除，以允许使用每个 AI 提供商的本机默认温度。
+
+==== 影响
+
+如果您的应用程序没有显式配置温度值并依赖于 Spring AI 的默认值 `0.7`，则升级后您可能会注意到不同的行为。
+实际默认值现在将由每个 AI 提供商的 API 确定，这可能会有所不同：
+
+* 某些提供商默认为 `1.0`
+* 某些提供商默认为 `0.7`
+* 一些提供商具有特定于模型的默认值
+
+==== 迁移
+
+如果您想保持以前的行为，请在配置中显式设置温度：
+
+[source,properties]
+----
+# Example for OpenAI
+spring.ai.openai.chat.temperature=0.7
+
+# Anthropic before Spring AI 2.1.0 only; remove this property when upgrading to 2.1.0.
+spring.ai.anthropic.chat.temperature=0.7
+
+# Example for Azure OpenAI
+spring.ai.azure.openai.chat.temperature=0.7
+----
+
+或者在构建请求时以编程方式：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt("Your prompt here",
+        OpenAiChatOptions.builder()
+            .temperature(0.7)
+            .build()));
+----

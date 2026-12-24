@@ -1,0 +1,226 @@
+= 批处理和模式初始化
+
+== 批处理策略
+
+使用向量存储时，通常需要嵌入大量文档。
+虽然通过一次调用来一次嵌入所有文档似乎很简单，但这种方法可能会导致问题。
+嵌入模型将文本处理为 Token，并具有最大 Token 限制，通常称为上下文窗口大小。
+此限制限制了单个嵌入请求中可以处理的文本量。
+尝试在一次调用中嵌入过多的 Token 可能会导致错误或嵌入被截断。
+
+为了解决这个 Token 限制，Spring AI 实施了批处理策略。
+此方法将大型文档集分解为适合嵌入模型最大上下文窗口的较小批次。
+批处理不仅可以解决 Token 限制问题，还可以提高性能并更有效地使用 API 速率限制。
+
+Spring AI 通过 `BatchingStrategy` 接口提供此功能，该接口允许根据 Token 计数分批处理文档。
+
+核心`BatchingStrategy`接口定义如下：
+
+[source,java]
+----
+public interface BatchingStrategy {
+    List<List<Document>> batch(List<Document> documents);
+}
+----
+
+该接口定义了一个方法 `batch`，该方法获取文档列表并返回文档批次列表。
+
+=== 默认实现
+
+Spring AI 提供了一个名为 `TokenCountBatchingStrategy` 的默认实现。
+此策略根据 Token 计数对文档进行批处理，确保每个批次不超过计算出的最大输入 Token 计数。
+
+`TokenCountBatchingStrategy`的主要特点：
+
+1. 使用 https://developers.openai.com/api/docs/guides/embeddings#embedding-models[OpenAI 的最大输入 Token count] (8191) 作为默认上限。
+2. 包含保留百分比（默认 10%），为潜在开销提供缓冲。
+3. 将实际最大输入 Token 计数计算为：`actualMaxInputTokenCount = originalMaxInputTokenCount * (1 - RESERVE_PERCENTAGE)`
+
+该策略估计每个文档的 Token 计数，将它们分组到不超过最大输入 Token 计数的批次中，如果单个文档超过此限制，则抛出异常。
+
+您还可以定制 `TokenCountBatchingStrategy` 以更好地满足您的特定要求。
+这可以通过在 Spring Boot `@Configuration` 类中创建具有自定义参数的新实例来完成。
+
+以下是如何创建自定义 `TokenCountBatchingStrategy` bean 的示例：
+
+[source,java]
+----
+@Configuration
+public class EmbeddingConfig {
+    @Bean
+    public BatchingStrategy customTokenCountBatchingStrategy() {
+        return new TokenCountBatchingStrategy(
+            EncodingType.CL100K_BASE,  // Specify the encoding type
+            8000,                      // Set the maximum input token count
+            0.1                        // Set the reserve percentage
+        );
+    }
+}
+----
+
+在此配置中：
+
+1. `EncodingType.CL100K_BASE`：指定用于标记化的编码类型。
+`JTokkitTokenCountEstimator` 使用此编码类型来准确估计 Token 计数。
+2. `8000`：设置最大输入 Token 计数。
+该值应小于或等于嵌入模型的最大上下文窗口大小。
+3. `0.1`：设置储备百分比。
+从最大输入 Token 计数中保留的 Token 的百分比。
+这为处理过程中潜在的 Token 计数增加创建了一个缓冲区。
+
+默认情况下，此构造函数使用 `Document.DEFAULT_CONTENT_FORMATTER` 进行内容格式化，使用 `MetadataMode.NONE` 进行元数据处理。
+如果需要自定义这些参数，可以使用带有附加参数的完整构造函数。
+
+定义后，向量存储自动配置将使用此 bean 代替默认策略。
+当向量存储嵌入其添加的文档时，它会将其 `BatchingStrategy` 传递给 `EmbeddingModel`。
+
+`TokenCountBatchingStrategy` 内部使用 `TokenCountEstimator`（特别是 `JTokkitTokenCountEstimator`）来计算 Token 计数以实现高效批处理。
+这确保了基于指定编码类型的准确 Token 估计。
+
+
+此外，`TokenCountBatchingStrategy` 允许您传入自己的 `TokenCountEstimator` 接口实现，从而提供了灵活性。
+此功能使您能够使用根据您的特定需求量身定制的自定义 Token 计数策略。
+例如：
+
+[source,java]
+----
+TokenCountEstimator customEstimator = new YourCustomTokenCountEstimator();
+TokenCountBatchingStrategy strategy = new TokenCountBatchingStrategy(
+		this.customEstimator,
+    8000,  // maxInputTokenCount
+    0.1,   // reservePercentage
+    Document.DEFAULT_CONTENT_FORMATTER,
+    MetadataMode.NONE
+);
+----
+
+=== 使用自动截断
+
+某些嵌入模型（例如 Google Vertex AI 文本嵌入）支持 `auto_truncate` 功能。
+启用后，模型会静默截断超过最大大小的文本输入并继续处理；禁用时，它会因输入太大而引发显式错误。
+
+在批处理策略中使用自动截断时，您必须使用比模型的实际最大值高得多的输入 Token 计数来配置批处理策略。
+这可以防止批处理策略引发大型文档的异常，从而允许嵌入模型在内部处理截断。
+
+==== 自动截断的配置
+
+启用自动截断时，请将批处理策略的最大输入 Token 计数设置为远高于模型的实际限制。
+这可以防止批处理策略引发大型文档的异常，从而允许嵌入模型在内部处理截断。
+
+以下是将 Vertex AI 与自动截断和自定义​​ `BatchingStrategy` 结合使用，然后在 PgVectorStore 中使用它们的示例配置：
+
+[source,java]
+----
+@Configuration
+public class AutoTruncationEmbeddingConfig {
+
+    @Bean
+    public VertexAiTextEmbeddingModel vertexAiEmbeddingModel(
+            VertexAiEmbeddingConnectionDetails connectionDetails) {
+
+        VertexAiTextEmbeddingOptions options = VertexAiTextEmbeddingOptions.builder()
+                .model(VertexAiTextEmbeddingOptions.DEFAULT_MODEL_NAME)
+                .autoTruncate(true)  // Enable auto-truncation
+                .build();
+
+        return new VertexAiTextEmbeddingModel(connectionDetails, options);
+    }
+
+    @Bean
+    public BatchingStrategy batchingStrategy() {
+        // Only use a high token limit if auto-truncation is enabled in your embedding model.
+        // Set a much higher token count than the model actually supports
+        // (e.g., 132,900 when Vertex AI supports only up to 20,000)
+        return new TokenCountBatchingStrategy(
+                EncodingType.CL100K_BASE,
+                132900,  // Artificially high limit
+                0.1      // 10% reserve
+        );
+    }
+
+    @Bean
+    public VectorStore vectorStore(JdbcTemplate jdbcTemplate, EmbeddingModel embeddingModel, BatchingStrategy batchingStrategy) {
+        return PgVectorStore.builder(jdbcTemplate, embeddingModel)
+            .batchingStrategy(batchingStrategy)  // use the custom strategy
+            // other properties omitted here
+            .build();
+    }
+}
+----
+
+在此配置中：
+
+1. 嵌入模型启用了自动截断，使其能够优雅地处理超大输入。
+2. 批处理策略使用人为设定的较高 Token 限制 (132,900)，该限制远大于实际模型限制 (20,000)。
+3. 向量存储使用配置的嵌入模型和自定义 `BatchingStrategy` bean。
+
+==== 为什么这有效
+
+这种方法之所以有效，是因为：
+
+1. `TokenCountBatchingStrategy` 检查是否有任何单个文档超过配置的最大值，如果超过则抛出 `IllegalArgumentException`。
+2. 通过在批处理策略中设置非常高的限制，我们确保此检查永远不会失败。
+3. 超过模型限制的文档或批次将被嵌入模型的自动截断功能默默地截断和处理。
+
+==== 最佳实践
+
+使用自动截断时：
+
+- 将批处理策略的最大输入 Token 计数设置为至少比模型的实际限制大 5-10 倍，以避免批处理策略过早出现异常。
+- 监视日志中来自嵌入模型的截断警告（注意：并非所有模型都会记录截断事件）。
+- 考虑静默截断对嵌入质量的影响。
+- 使用示例文档进行测试，以确保截断的嵌入仍然满足您的要求。
+- 为未来的维护人员记录此配置，因为它是非标准的。
+
+CAUTION: 虽然自动截断可以防止错误，但它可能会导致嵌入不完整。
+长文档末尾的重要信息可能会丢失。
+如果您的应用程序需要嵌入所有内容，请在嵌入之前将文档拆分为更小的块。
+
+==== Spring Boot 自动配置
+
+如果您使用 Spring Boot 自动配置，则必须提供自定义 `BatchingStrategy` bean 来覆盖 Spring AI 附带的默认 bean：
+
+[source,java]
+----
+@Bean
+public BatchingStrategy customBatchingStrategy() {
+    // This bean will override the default BatchingStrategy
+    return new TokenCountBatchingStrategy(
+            EncodingType.CL100K_BASE,
+            132900,  // Much higher than model's actual limit
+            0.1
+    );
+}
+----
+
+此 bean 在应用程序上下文中的存在取代了自动配置的向量存储的默认批处理策略。
+
+=== 定制实施
+
+虽然 `TokenCountBatchingStrategy` 提供了强大的默认实现，但您可以自定义批处理策略以满足您的特定需求。
+这可以通过 Spring Boot 的自动配置来完成。
+
+要自定义批处理策略，请在 Spring Boot 应用程序中定义 `BatchingStrategy` bean：
+
+[source,java]
+----
+@Configuration
+public class EmbeddingConfig {
+    @Bean
+    public BatchingStrategy customBatchingStrategy() {
+        return new CustomBatchingStrategy();
+    }
+}
+----
+
+然后，自动配置的向量存储使用此自定义 `BatchingStrategy`。
+如果您自己构建向量存储，请使用其构建器的 `batchingStrategy(...)` 方法传递策略。
+
+NOTE: Spring AI 支持的向量存储配置为使用默认的 `TokenCountBatchingStrategy`。
+
+== 模式初始化
+
+某些向量存储要求在使用前初始化其后端架构。
+默认情况下不会为您初始化。
+您必须通过为适当的构造函数参数传递 `boolean` 来选择加入，或者如果使用 Spring Boot，则将适当的 `initialize-schema` 属性设置为 `application.properties` 或 `application.yml` 中的 `true`。
+检查您正在使用的向量存储的文档以获取特定属性名称。

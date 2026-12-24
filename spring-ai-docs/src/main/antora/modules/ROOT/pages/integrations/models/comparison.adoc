@@ -1,0 +1,67 @@
+[[chat-model-comparison]]
+= 聊天模型比较
+:page-aliases: api/chat/comparison.adoc
+
+该表比较了 Spring AI 的聊天模型集成：
+
+* *输入*：模型除了文本之外还接受什么，请参阅xref:multimodality.adoc[Multimodality]。
+* *工具调用*：模型是否可以调用xref:tools/index.adoc[tools]。
+* *流式输出*：模型是否可以传输其答案。
+* *重试*：失败的调用是否重试，参见xref:resilience/retry.adoc[Retry]。
+* *可观察性*：模型是否报告指标和跟踪，请参阅 xref:observability/index.adoc[Observability]。
+* *本机结构化输出*：聊天选项是否支持xref:structured-output/native.adoc[provider-native结构化输出]。
+* *本地*：模型是否可以在您自己的机器上运行。
+* *OpenAI 兼容*：该服务是否还提供 OpenAI 兼容的 API。
+
+[cols="3,3,1,1,1,1,1,1,1", options="header"]
+|===
+| 供应商|输入 | 工具调用 | 流式输出 |重试 |可观察性|原生结构化输出 |本地| OpenAI兼容
+
+| xref:integrations/models/anthropic/chat.adoc[人类]
+| 文本、PDF、图像 |是的 |是的 |是的 |是的 |是的 |没有 |不
+
+| xref:integrations/models/bedrock/converse.adoc[亚马逊 Bedrock Converse]
+| 文字、图像、视频、文档 |是的 |是的 |是的 |是的 |是的 |没有 |不
+
+| xref:integrations/models/deepseek.adoc[DeepSeek]
+| 文字|是的 |是的 |是的 |是的 |没有 |没有 |是的
+
+| xref:integrations/models/google-genai/chat.adoc[Google GenAI]
+| 文本、PDF、图像、音频、视频 |是的 |是的 |是的 |是的 |是的 |没有 |不
+
+| xref:integrations/models/mistral-ai/chat.adoc[Mistral AI]
+| 文字、图像|是的 |是的 |是的 |是的 |是的 |没有 |是的
+
+| xref:integrations/models/ollama/chat.adoc[Ollama]
+| 文字、图像|是的 |是的 |是的 |是的 |是的 |是的 |是的
+
+| xref:integrations/models/openai/chat.adoc[OpenAI 聊天完成]
+| 文字、图像、音频；用文字或音频回答 |是的 |是的 |是的 |是的 |是的 |没有 |是的
+
+| xref:integrations/models/openai/responses.adoc[OpenAI 响应 API]
+| 文本、图像、PDF；用文字或图片回答 |是的 |是的 |是的 |是的 |是的 |没有 | -
+
+| xref:integrations/models/anthropic/index.adoc#_anthropic_compatible_endpoints[MiniMax]，通过Anthropic模块
+| 文字、图像|是的 |是的 |是的 |是的 |取决于服务 |没有 |是的
+
+| xref:integrations/models/openai-compatible/groq.adoc[Groq]，通过OpenAI模块
+| 文字、图像|是的 |是的 |是的 |是的 |取决于服务|没有 |是的
+
+| xref:integrations/models/openai-compatible/nvidia.adoc[NVIDIA]，通过OpenAI模块
+| 文字、图像|是的 |是的 |是的 |是的 |取决于服务 |没有 |是的
+
+| xref:integrations/models/openai-compatible/perplexity.adoc[Perplexity]，通过OpenAI模块
+| 文字|没有 |是的 |是的 |是的 |取决于服务 |没有 |是的
+
+| xref:integrations/models/openai-compatible/docker-model-runner.adoc[Docker Model Runner]，通过OpenAI模块
+| 取决于模型 |取决于模型 |是的 |是的 |是的 |取决于模型 |是的 |是的
+
+| xref:integrations/models/jinfer/chat.adoc[Quixotic AI Jinfer]（社区）
+| 文本、图像、音频、视频，具体取决于模型 |是的 |是的 |没有 |是的 |是的 |是的 |不
+
+| xref:integrations/models/jitllm/chat.adoc[jitLLM]（社区）
+| 文字|是的 |是的 |没有 |是的 |没有 |是的 |不
+|===
+
+通过另一个模块（例如 OpenAI 模块）使用的服务使用该模块的聊天选项。
+他们是否尊重本机结构化输出，还是原始提供商的选项，取决于服务。

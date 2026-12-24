@@ -1,0 +1,44 @@
+[[nvidia]]
+= NVIDIA 聊天
+:page-aliases: api/chat/nvidia-chat.adoc
+
+https://docs.api.nvidia.com/nim/reference/llm-apis[NVIDIA 大语言模型 API] 通过 OpenAI 兼容的 API 提供来自许多提供商的模型。
+Spring AI 通过 xref:integrations/models/openai/chat.adoc[OpenAI 聊天模型 ] 使用它：您将 OpenAI 模块指向 NVIDIA 的端点并选择一个模型。
+
+== 配置
+
+添加 OpenAI 启动器：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+在 https://build.nvidia.com/explore/discover[build.nvidia.com] 上创建帐户，选择模型并从其页面获取 API 密钥。
+然后设置基本 URL、密钥、模型和 Token 的最大数量：
+
+[source,properties]
+----
+spring.ai.openai.base-url=https://integrate.api.nvidia.com/v1
+spring.ai.openai.api-key=${NVIDIA_API_KEY}
+spring.ai.openai.chat.model=meta/llama-3.1-70b-instruct
+spring.ai.openai.chat.max-tokens=2048
+----
+
+IMPORTANT: NVIDIA 大语言模型 API 需要设置 Token 的最大数量，否则会失败。
+
+OpenAI 模块将基本 URL 按原样传递给 OpenAI SDK，因此它必须包含 `/v1` 路径。
+
+所有其他属性和选项均为 OpenAI 聊天模型的属性和选项，请参阅 xref:integrations/models/openai/chat.adoc[OpenAI Chat]。
+
+== 与 OpenAI 的差异
+
+当所选模型支持时，工具调用即可工作。
+OpenAI 的其他功能是否有效取决于模型。
+
+== 例子
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/proxy/NvidiaWithOpenAiChatModelIT.java[NvidiaWithOpenAiChatModelIT] 测试显示了与 NVIDIA 大语言模型 API 聊天、流式输出和工具调用。

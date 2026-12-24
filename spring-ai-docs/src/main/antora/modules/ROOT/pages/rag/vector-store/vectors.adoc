@@ -1,0 +1,97 @@
+[[understand-vector-databases]]
+= 理解向量
+:page-aliases: api/vectordbs/understand-vectordbs.adoc
+
+image::vector_2d_coordinates.png[width=150, role = "right"]
+
+向量具有维度和方向。
+例如，下图描绘了笛卡尔坐标系中的二维向量茎：[\vec{a}]，如图所示的箭头。
+
+向量stem:[\vec{a}]的头部位于点stem:[(a_1, a_2)]。
+*x* 坐标值为stem:[a_1]，*y* 坐标值为stem:[a_2]。
+坐标也称为矢量的分量。
+
+[[vectordbs-similarity]]
+== 相似
+
+可以使用几个数学公式来确定两个向量是否相似。
+最直观的可视化和理解之一是余弦相似度。
+考虑以下显示三组图表的图像：
+
+image::vector_similarity.png[align="center",width=600]
+
+当向量stem:[\vec{A}] 和stem:[\vec{B}] 彼此靠近时，它们被认为是相似的，如第一个图中所示。
+当向量彼此垂直时被认为是不相关的，当它们彼此远离时被认为是相反的。
+
+它们之间的角度，stem:[\theta]，可以很好地衡量它们的相似性。
+如何计算角干：[\theta]？
+
+image:pythagorean-triangle.png[align=“中心”，宽度= 100，角色=“左”，修剪=“10 10 10 100”]
+
+我们都熟悉 https://en.wikipedia.org/wiki/Pythagorean_theorem#History[勾股定理 ]。
+
+当 *a* 和 *b* 之间的角度不是 90 度时怎么办？
+
+
+输入 https://en.wikipedia.org/wiki/Law_of_cosines[余弦定理]。
+
+
+.余弦定律
+****
+stem:[a^2 + b^2 - 2ab\cos\theta = c^2]
+****
+
+下图以矢量图的形式展示了这种方法：
+image:lawofcosines.png[align=“中心”，宽度=200]
+
+该向量的大小根据其分量定义为：
+
+.震级
+****
+stem:[\vec{A} * \vec{A} = ||\vec{A}||^2 = A_1^2 + A_2^2 ]
+****
+
+两个向量 Stem:[\vec{A}] 和 Stem:[\vec{B}] 之间的点积根据其分量定义为：
+
+.点积
+****
+stem:[\vec{A} * \vec{B} = A_1B_1 + A_2B_2]
+****
+
+用向量幅度和点积重写余弦定律可得到以下结果：
+
+.向量形式的余弦定理
+****
+stem:[||\vec{A}||^2 + ||\vec{B}||^2 - 2||\vec{A}||||\vec{B}||\cos\theta = ||\vec{C}||^2]
+****
+
+
+将茎：[||\vec{C}||^2] 替换为茎：[||\vec{B} - \vec{A}||^2] 给出以下结果：
+
+.向量形式的余弦定理仅在茎：[\vec{A}] 和茎：[\vec{B}] 方面
+
+****
+stem:[||\vec{A}||^2 + ||\vec{B}||^2 - 2||\vec{A}||||\vec{B}||\cos\theta = ||\vec{B} - \vec{A}||^2]
+****
+
+
+https://towardsdatascience.com/cosine-similarity-how-does-it-measure-the-similarity-maths-behind-and-usage-in-python-50ad30aad7db[扩展] 给出了 https://en.wikipedia.org/wiki/Cosine_similarity[余弦相似度] 的公式。
+
+.余弦相似度
+****
+stem:[similarity(vec{A},vec{B}) = \cos(\theta) = \frac{\vec{A}\cdot\vec{B}}{||\vec{A}\||\cdot||\vec{B}||]
+****
+
+该公式适用于高于 2 或 3 的维度，但很难形象化。
+然而，https://projector.tensorflow.org/[在某种程度上可以被可视化为]。
+AI/ML 应用中的向量通常具有数百甚至数千维。
+
+使用向量分量的高维相似度函数如下所示。
+它通过使用 https://en.wikipedia.org/wiki/Summation[Summation 数学语法 ] 将先前给出的幅值和点积的二维定义扩展为 *N* 维。
+
+.与向量分量的余​​弦相似度
+****
+stem:[similarity(vec{A},vec{B}) = \cos(\theta) = \frac{ \sum_{i=1}^{n} {A_i  B_i} }{ \sqrt{\sum_{i=1}^{n}{A_i^2} \cdot \sum_{i=1}^{n}{B_i^2}}]
+****
+
+这是向量存储简单实现中使用的关键公式，可以在 `SimpleVectorStore` 实现中找到 - 仅适用于测试和演示目的。

@@ -1,0 +1,214 @@
+= Transformers (ONNX) 嵌入
+:page-aliases: api/embeddings/onnx.adoc
+
+`TransformersEmbeddingModel` 是一个 `EmbeddingModel` 实现，它使用选定的 https://www.sbert.net/[句子转换器] 在本地计算 https://sbert.net/examples/sentence_transformer/applications/computing-embeddings/README.html[句子嵌入]。
+
+您可以使用任何 link:https://huggingface.co/spaces/mteb/leaderboard[HuggingFace 嵌入模型 ]。
+
+它使用 https://www.sbert.net/docs/pretrained_models.html[预训练的] 变压器模型，序列化为 https://onnx.ai/[ 开放神经网络交换 (ONNX)] 格式。
+
+https://djl.ai/[Deep Java Library] 和 Microsoft https://onnxruntime.ai/docs/get-started/with-java.html[ONNX Java Runtime] 库用于运行 ONNX 模型并计算 Java 中的嵌入。
+
+== 先决条件
+
+要在 Java 中运行，我们需要将 Tokenizer 和 Transformer Model 序列化为 `ONNX` 格式。
+
+使用 optimization-cli 进行序列化 - 实现此目的的一种快速方法是使用 https://huggingface.co/docs/optimum/exporters/onnx/usage_guides/export_a_model#exporting-a-model-to-onnx-using-the-cli[optimum-cli] 命令行工具。
+以下代码片段准备一个 python 虚拟环境，安装所需的包并使用 `optimum-cli` 序列化（例如导出）指定的模型：
+
+[source,bash]
+----
+python3 -m venv venv
+source ./venv/bin/activate
+(venv) pip install --upgrade pip
+(venv) pip install optimum onnx onnxruntime sentence-transformers
+(venv) optimum-cli export onnx --model sentence-transformers/all-MiniLM-L6-v2 onnx-output-folder
+----
+
+该代码片段将 https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2[sentence-transformers/all-MiniLM-L6-v2] 转换器导出到 `onnx-output-folder` 文件夹中。
+后者包括嵌入模型使用的 `tokenizer.json` 和 `model.onnx` 文件。
+
+您可以选择任何 Huggingface 变压器标识符或提供直接文件路径来代替全 MiniLM-L6-v2。
+
+== 自动配置
+
+Spring AI 为 ONNX 变压器嵌入模型提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-transformers</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-transformers'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
+
+要配置它，请使用 `spring.ai.embedding.transformer.*` 属性。
+
+例如，将其添加到您的 _application.properties_ 文件中，以使用 https://huggingface.co/intfloat/e5-small-v2[intfloat/e5-small-v2] 文本嵌入模型配置客户端：
+
+----
+spring.ai.embedding.transformer.onnx.model-uri=https://huggingface.co/intfloat/e5-small-v2/resolve/main/model.onnx
+spring.ai.embedding.transformer.tokenizer.uri=https://huggingface.co/intfloat/e5-small-v2/raw/main/tokenizer.json
+----
+
+支持的属性的完整列表是：
+
+=== 嵌入属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.embedding` 的顶级属性来配置启用和禁用嵌入自动配置。
+
+要启用， spring.AI.model.嵌入=transformers （默认启用）
+
+要禁用， spring.AI.model.嵌入=none （或任何与变压器不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+[cols="3*"", stripes=even]
+|===
+| 物业 |描述 |默认
+
+| 弹簧.AI.模型.嵌入 |启用变压器嵌入模型。 |Transformers
+| spring.AI.嵌入.transformer.tokenizer.uri | ONNX 引擎创建的预训练 HuggingFaceTokenizer 的 URI（例如 tokenizer.JSON）。   | `all-MiniLM-L6-v2` `tokenizer.json`，从 Spring AI GitHub 存储库下载
+| spring.AI.嵌入.transformer.tokenizer.options | spring.AI.嵌入.transformer.tokenizer.options | HuggingFaceTokenizer 选项，例如“`addSpecialTokens`”、“`modelMaxLength`”、“`truncation`”、“`padding`”、“`maxLength`”、“`stride`”、“`padToMultipleOf`”。留空以回退到默认值。 |空的
+| spring.AI.嵌入.transformer.cache.enabled |启用远程资源缓存。  |真实
+| spring.AI.嵌入.transformer.cache.directory | spring.AI.嵌入.transformer.cache.directory |缓存远程资源的目录路径，例如 ONNX 模型 |每次启动时创建的新临时目录
+| spring.AI.嵌入.transformer.onnx.model-uri | spring.AI.嵌入.transformer.onnx.model-uri |现有的、预先训练的 ONNX 模型。  | `all-MiniLM-L6-v2` `model.onnx`，从 Spring AI GitHub 存储库下载
+| spring.AI.嵌入.transformer.onnx.模型输出名称 | spring.AI.嵌入.transformer.onnx.model-output-name | ONNX 模型的输出节点名称，我们将用于嵌入计算。  |最后隐藏状态
+| spring.AI.嵌入.transformer.onnx.gpu-设备-id |  要执行的 GPU 设备 ID。仅适用于 >= 0。否则忽略。（需要额外的 onnxruntime_gpu 依赖项） |  -1
+| spring.AI.嵌入.transformer.元数据-模式 |  指定文档内容和元数据的哪些部分将用于计算嵌入。  |  没有任何
+|===
+
+
+=== 错误和特殊情况
+
+[NOTE]
+====
+如果您看到类似 `Caused by: ai.onnxruntime.OrtException: Supplied array is ragged,..` 的错误，您还需要在 `application.properties` 中启用分词器填充，如下所示：
+
+----
+spring.ai.embedding.transformer.tokenizer.options.padding=true
+----
+====
+
+[NOTE]
+====
+如果出现类似 `The generative output names don't contain expected: last_hidden_state. Consider one of the available model outputs: token_embeddings, ....` 的错误，则需要根据模型将模型输出名称设置为正确的值。
+考虑错误消息中列出的名称。
+例如：
+
+----
+spring.ai.embedding.transformer.onnx.model-output-name=token_embeddings
+----
+====
+
+[NOTE]
+====
+如果您收到类似 `ai.onnxruntime.OrtException: Error code - ORT_FAIL - message: Deserialize tensor onnx::MatMul_10319 failed.GetFileLength for ./model.onnx_data failed:Invalid fd was supplied: -1` 的错误， 
+这意味着您的模型大于 2GB，并且序列化为两个文件：`model.onnx` 和 `model.onnx_data`。
+
+`model.onnx_data` 称为 link:https://onnx.ai/onnx/repo-docs/ExternalData.html#external-data[External Data]，预计与 `model.onnx` 位于同一目录下。
+
+目前唯一的解决方法是将大 `model.onnx_data` 复制到运行引导应用程序的文件夹中。
+====
+
+[NOTE]
+====
+如果您收到类似 `ai.onnxruntime.OrtException: Error code - ORT_EP_FAIL - message: Failed to find CUDA shared provider` 的错误，
+这意味着您正在使用 GPU 参数 `spring.ai.embedding.transformer.onnx.gpu-device-id` ，但缺少 onnxruntime_gpu 依赖项。
+----
+<dependency>
+    <groupId>com.microsoft.onnxruntime</groupId>
+    <artifactId>onnxruntime_gpu</artifactId>
+</dependency>
+----
+请根据CUDA版本（link:https://onnxruntime.ai/docs/get-started/with-java.html[ONNX Java Runtime]）选择合适的onnxruntime_gpu版本。
+====
+
+== 手动配置
+
+如果您不使用 Spring Boot，则可以手动配置 Onnx 变压器嵌入模型。
+为此，请将 `spring-ai-transformers` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-transformers</artifactId>
+</dependency>
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+然后创建一个新的 `TransformersEmbeddingModel` 实例，并使用 `setTokenizerResource(tokenizerJsonUri)` 和 `setModelResource(modelOnnxUri)` 方法设置导出的 `tokenizer.json` 和 `model.onnx` 文件的 URI。
+（支持 `classpath:`、`file:` 或 `https:` URI 架构）。
+
+如果没有显式设置模型，`TransformersEmbeddingModel` 默认为 https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2[sentence-transformers/all-MiniLM-L6-v2]：
+
+[cols="2*"]
+|===
+| 尺寸|第384章
+| 平均。性能 | 58.80
+| 速度| 14200 句/秒
+| 尺寸| 80MB
+|===
+
+以下代码片段说明了如何手动使用 `TransformersEmbeddingModel`：
+
+[source,java]
+----
+TransformersEmbeddingModel embeddingModel = new TransformersEmbeddingModel();
+
+// (optional) defaults to the all-MiniLM-L6-v2 tokenizer in the Spring AI GitHub repository
+embeddingModel.setTokenizerResource("classpath:/onnx/all-MiniLM-L6-v2/tokenizer.json");
+
+// (optional) defaults to the all-MiniLM-L6-v2 model in the Spring AI GitHub repository
+embeddingModel.setModelResource("classpath:/onnx/all-MiniLM-L6-v2/model.onnx");
+
+// (optional) defaults to a new temporary directory
+// Only the http/https resources are cached by default.
+embeddingModel.setResourceCacheDirectory("/tmp/onnx-zoo");
+
+// (optional) Set the tokenizer padding if you see an errors like:
+// "ai.onnxruntime.OrtException: Supplied array is ragged, ..."
+embeddingModel.setTokenizerOptions(Map.of("padding", "true"));
+
+embeddingModel.afterPropertiesSet();
+
+List<float[]> embeddings = embeddingModel.embed(List.of("Hello world", "World is big"));
+
+----
+
+NOTE: 如果手动创建 `TransformersEmbeddingModel` 实例，则必须在设置属性之后、使用客户端之前调用 `afterPropertiesSet()` 方法。
+
+第一个 `embed()` 调用下载大型 ONNX 模型并将其缓存在本地文件系统上。
+因此，第一次通话可能需要比平时更长的时间。
+使用 `#setResourceCacheDirectory(<path>)` 方法设置存储 ONNX 模型的本地文件夹。
+默认缓存文件夹是一个新的临时目录，在每次启动时创建，因此每次重新启动后都会再次下载模型。
+设置固定的缓存目录（`spring.ai.embedding.transformer.cache.directory`）来保存下载的文件。
+
+将 TransformersEmbeddingModel 创建为 `Bean` 更方便（也是首选）。
+那么您就不必手动调用`afterPropertiesSet()`。
+
+[source,java]
+----
+@Bean
+public EmbeddingModel embeddingModel() {
+   return new TransformersEmbeddingModel();
+}
+----

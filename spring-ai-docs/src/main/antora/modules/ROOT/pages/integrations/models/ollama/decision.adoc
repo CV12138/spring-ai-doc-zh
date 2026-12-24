@@ -1,0 +1,259 @@
+= Ollama 决策模型
+:page-aliases: api/decision/ollama-decision.adoc
+
+通过 https://ollama.com/[Ollama]，您可以在自己的机器上运行决策模型，并通过 xref:models/decision.adoc[决策模型] API 使用它们。
+决策模型从一组已知的可能结果（例如是或否、几个类别之一或等级中的一个级别）中选择一个结果，并告诉您每个结果的可能性有多大。
+
+`OllamaDecisionModel` 通过 xref:integrations/models/systemone.adoc[`spring-ai-systemone`] 模块的 `SystemOneClient` 使用 Ollama https://docs.ollama.com/capabilities/decision[decision] 端点 `/v1/systemone`。
+该端点与聊天分开，只有具有 `decision` 功能的模型才能使用它。
+
+== 先决条件
+
+您需要访问 Ollama 实例，例如：
+
+* link:https://ollama.com/download[在您的计算机上下载并安装 Ollama]。
+* xref:evaluation/testcontainers.adoc[使用测试容器] 运行 Ollama。
+
+决策端点需要最新版本的 Ollama。
+我们推荐 Ollama 0.40.4 或更高版本。
+
+从 Ollama 模型库中提取您要使用的决策模型：
+
+[source,shellscript]
+----
+ollama pull d1-omni:600m
+----
+
+要检查模型是否支持决策，请运行 `ollama show <model-name>`：其功能包括 `decision`。
+
+Spring AI 还可以在启动时为您拉取模型，如 <<auto-pulling-models>> 中所述。
+
+== 自动配置
+
+Spring AI 为 Ollama 决策模型提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+启动器包括决策模型所需的 `spring-ai-systemone` 模块。
+如果您的应用程序不使用决策模型，请使用 `spring.ai.model.decision=none` 关闭其自动配置，如 <<decision-properties>> 中所述。
+
+=== 连接属性
+
+前缀 `spring.ai.ollama` 是用于配置与 Ollama 的连接的属性前缀。
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.base-url | spring.AI.Ollama.base-url | Ollama 服务器的基本 URL。 | `+http://localhost:11434+`
+|====
+
+决策模型将其请求发送到与聊天和嵌入模型相同的 Ollama 服务器。
+Ollama 不需要 API 密钥，因此自动配置为 `SystemOneClient` 提供了占位符密钥。
+
+以下属性配置 Ollama 初始化和 <<auto-pulling-models, 自动拉动模型 >>。
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.init.pull 模型策略 | spring.AI.Ollama.init.pull-model-strategy是否在启动时拉取模型以及如何拉取模型。 | `never`
+| spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout等待模型被拉取需要多长时间。 | `5m`
+| spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries拉取模型的最大重试次数。 | `0`
+| spring.AI.Ollama.init.decision.include | spring.AI.Ollama.init.decision.include |是否在初始化中包含决策模型。 | `true`
+| spring.AI.Ollama.init.decision.additional-models | spring.AI.Ollama.init.decision.additional-models |除了 `spring.ai.ollama.decision.model` 的一组之外，还有更多决策模型可供选择。 | `[]`
+|====
+
+[[decision-properties]]
+=== 决策属性
+
+[NOTE]
+====
+`spring.ai.model.decision` 属性启用和禁用自动配置决策。
+
+要启用它，请设置 `spring.ai.model.decision=ollama`（这是默认值）。
+
+要禁用它，请设置 `spring.ai.model.decision=none` 或 `ollama` 以外的任何值。
+====
+
+前缀 `spring.ai.ollama.decision` 是用于配置 Ollama 决策模型的属性前缀。
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision启用 Ollama 决策模型。 | `ollama`
+| spring.AI.Ollama.decision.model | spring.AI.Ollama.decision.model |要使用的决策模型的名称。 | `d1-omni:600m`
+|====
+
+TIP: 您可以使用 `DecisionPrompt` 的 <<decision-options>> 更改一次调用的 `spring.ai.ollama.decision.model` 属性。
+
+== 运行时选项 [[决策选项]]
+
+`OllamaDecisionOptions` 保存决策调用的设置。
+启动时，模型使用 `spring.ai.ollama.decision` 属性的设置。
+您可以通过在提示词上设置选项来更改一次通话的设置：
+
+[source,java]
+----
+DecisionResponse response = ollamaDecisionModel.call(DecisionPrompt.builder()
+include::partial$decision/example-questions.adoc[indent=4]
+    .options(OllamaDecisionOptions.builder()
+        .model("d1-omni:2b")
+        .build())
+    .build());
+
+include::partial$decision/example-answers.adoc[]
+----
+
+模型名称是唯一的设置，因此便携式 `DecisionOptions` 也可以工作。
+
+TIP: 小决策模型，例如 `d1-omni:600m`，很大程度上取决于选项的描述。
+按照每个选项所涵盖的情况来描述它，就像 `topic` 选项一样。
+
+[[auto-pulling-models]]
+== 自动拉动模型
+
+当 Ollama 实例中不可用时，Spring AI 可以自动拉取模型。
+策略、超时和最大重试次数与 xref:integrations/models/ollama/chat.adoc#auto-pulling-models[chat 模型 ] 相同。
+
+您可以在启动时提取更多决策模型，例如您在运行时选择的模型：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: when_missing
+        decision:
+          additional-models:
+            - d1-omni:2b
+----
+
+要将拉动策略仅应用于其他类型的模型，请从初始化中排除决策模型：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        decision:
+          include: false
+----
+
+CAUTION: 下载模型可能需要很长时间，因此我们不建议在生产中自动拉取。
+相反，请提前下载您需要的模型。
+
+== 支持的功能
+
+[cols="3,2,5"]
+|====
+| 特色 |支持 |笔记
+
+| 文字输入 |是的 |
+| 文字配图|没有 | Ollama 仅决定文本，因此输入中的图像会使调用失败。
+| 字段输入|是的 |当字段顺序发生变化时，模型可能会做出不同的回答，因此请使用 `LinkedHashMap`。
+| 对话输入|是的 |发送工具调用和工具结果，而不发送推理。
+| 概率|是的 |对于所有三种问题。
+| 信心|是的 |用于选择和评分答案。
+`0` 的置信度可能意味着服务器未报告任何情况。
+| 拒绝 |没有 |
+| 响应 ID |没有 | `response.getMetadata().getId()` 是 `null`。
+|====
+
+== 请求和响应映射
+
+Ollama 服务于 System One 协议，`OllamaDecisionModel` 以与 System One 集成相同的方式映射请求和响应。
+请参阅“系统一”页面上的 xref:integrations/models/systemone.adoc#request-mapping[Request Mapping] 和 xref:integrations/models/systemone.adoc#response-mapping[Response Mapping]。
+
+== 可观察性
+
+Spring AI 将调用观察为 `decision` 操作，其中 `ollama` 作为 `gen_ai.system` 键。
+请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
+
+include::partial$decision/sample-controller.adoc[]
+
+== 手动配置
+
+如果您不使用Spring Boot，您可以自行配置`OllamaDecisionModel`。
+将 `spring-ai-ollama` 依赖项添加到 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+该模型需要同一 Ollama 服务器的两个客户端：
+
+* `OllamaApi`，拉模型；
+* a `SystemOneClient`，发送决定。
+
+Ollama 不需要 API 密钥，但 `SystemOneClient` 需要一个，因此请为其指定任何不为空的值。
+
+[source,java]
+----
+OllamaApi ollamaApi = OllamaApi.builder().build();
+
+SystemOneClient systemOneClient = SystemOneClient.builder()
+    .baseUrl("http://localhost:11434")
+    .apiKey("ollama")
+    .build();
+
+OllamaDecisionModel decisionModel = OllamaDecisionModel.builder()
+    .ollamaApi(ollamaApi)
+    .systemOneClient(systemOneClient)
+    .decisionOptions(OllamaDecisionOptions.builder()
+        .model("d1-omni:600m")
+        .build())
+    .build();
+
+include::partial$decision/example-short-call.adoc[]
+----
+
+当选项未设置模型时，模型使用`d1-omni:600m`。
+
+== 示例代码
+
+`OllamaDecisionModelIT` 测试有更多关于如何使用 Ollama 决策模型的示例。

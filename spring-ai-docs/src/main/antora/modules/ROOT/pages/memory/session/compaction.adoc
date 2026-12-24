@@ -1,0 +1,239 @@
+[[session-compaction]]
+= 压缩
+:page-aliases: api/session/compaction.adoc
+
+随着对话的增长，它会超出模型的上下文窗口。
+压缩会减少活动视图以适应同时保持对话的连贯性。
+两个抽象驱动它：“触发”表示何时，“策略”表示什么离开视图。
+
+== 切入点
+
+`SessionService.compact(id, trigger, strategy)` 评估活动视图上的触发器并仅在触发时运行策略。
+该策略的结果被记录为一个 `COMPACTION` 边界事件，后跟摘要事件，在一个版本检查的附加中；当任何东西都不应离开视野时，就什么也不写。
+日志永远不会被修改：边界命名从那时起构成视图的事件。
+
+[source,java]
+----
+CompactionResult result = sessionService.compact(sessionId,
+        new TurnCountTrigger(20),
+        WindowCompactionStrategy.builder().lastTurns(10).build());
+
+result.isUnchanged();           // nothing left the view, nothing was written
+result.coveredEvents();         // the events that left the view; they stay in the log
+result.pinnedEvents();          // kept first in the view: the system prompt, a preamble, a prior summary
+result.preservedEvents();       // the recent events kept verbatim
+result.summary();               // the summary turn, as messages; empty for a plain window
+result.tokensEstimatedSaved();  // an estimate, net of the summary
+
+// Compact unconditionally
+sessionService.compact(sessionId, request -> true, strategy);
+----
+
+对于 `ChatClient`，一旦调用返回，xref:memory/session/chat-client.adoc[`SessionTurnAdvisor`] 就会调用 `compact`，因此应用程序很少调用它本身。
+
+image::session/session-compaction-classes.svg[The compaction types, width=900, align="center"]
+
+image::session/session-compaction-sequence.svg[A compaction pass, end to end, width=800, align="center"]
+
+== 触发器
+
+`CompactionTrigger` 是决定 `CompactionRequest` 的功能接口：会话、其活动视图和视图的轮次计数。
+
+[source,java]
+----
+// More than 20 turns in the view: the non-synthetic user messages are counted
+new TurnCountTrigger(20);
+
+// The view's estimated tokens reach 4000
+TokenCountTrigger.builder().threshold(4000).build();
+TokenCountTrigger.builder().threshold(4000).tokenCountEstimator(myEstimator).build();
+
+// Any of several
+CompositeCompactionTrigger.anyOf(new TurnCountTrigger(20), TokenCountTrigger.builder().threshold(4000).build());
+----
+
+`TokenCountTrigger` 使用 `TokenCountEstimator`（默认为 JTokkit）对发送到模型的内容、最新存储的系统消息、摘要和对话进行计数，与 Token 预算使用的度量相同，因此阈值和预算以相同的单位表示。
+
+== 窗口策略
+
+`WindowCompactionStrategy` 将最近的对话保留在视图中并涵盖其余内容。
+`CompactionWindow` 表示停留时间：最后的事件、最后的回合或适合 Token 预算的内容。
+
+[source,java]
+----
+WindowCompactionStrategy.builder().lastEvents(20).build();     // the default window: the last 20 events
+WindowCompactionStrategy.builder().lastTurns(10).build();      // the last 10 turns
+WindowCompactionStrategy.builder().tokenBudget(4000).build();  // what fits in 4000 estimated tokens
+
+WindowCompactionStrategy.builder()
+    .window(CompactionWindow.lastTurns(10))
+    .tokenCountEstimator(myEstimator)                           // for a token budget and the saved estimate
+    .build();
+----
+
+[cols="1,3,2"]
+|===
+| 窗口|保持|最适合
+
+| `lastEvents(n)`
+| 最后的 `n` 对话事件
+| 可预测、免费的窗口
+
+| `lastTurns(n)`
+| 最后一个 `n` 完成转弯，因此窗口遵循对话的形状：十个短转弯和十个重工具转弯都算作十
+| 回合结构对话
+
+| `tokenBudget(maxTokens)`
+| 估计 Token 符合预算的最新事件，作为连续后缀，在固定事件的 Token 脱离后
+| 硬上下文窗口限制
+|===
+
+=== 一通
+
+无论哪个窗口，pass 都会做同样的事情：
+
+image::session/session-compaction-activity.svg[How the window strategy chooses the cut, width=420, align="center"]
+
+. 最新存储的系统消息固定在视图的前面，并且从不进行汇总。
+每条早期存储的系统消息都会被取代，并为视图留下一条剪切通道，无论它位于何处，甚至在保留的窗口内。
+. 第一轮之前的事件（预先播种的序言）也被固定。
+. 如果没有摘要生成器，前一次留下的摘要将被固定并结转；对于一个，它作为先前的摘要交给摘要生成器，并由新的摘要覆盖。
+. 窗户在转弯之间提供了原始切割。
+剪切向前移动到下一个转弯起点，因此转弯永远不会被分割，并在它将覆盖所有内容时返回到最新转弯，因此即使最新转弯单独超出窗口，也会保留。
+. 剪切前的转弯留下视图（被覆盖），其余部分保留（保留）。
+
+固定事件不使用事件槽或转动窗口，并且首先从 Token 预算中扣除。
+调整 Token 预算，以便固定事件为对话留出空间，或将系统提示词排除在会话之外。
+
+无论窗口如何，都有两个保证：
+
+* *保留的窗口从一个转弯处开始。*
+如果没有开始轮流的用户消息，则永远不会保留工具结果或助手回复。
+* *始终保留最新的回合。*
+当它单独超出窗口时，例如一个很长的工具调用循环，它无论如何都会保留，因此压缩永远不会覆盖正在进行的转弯。
+当没有轮到切入时，就不会覆盖任何内容，也不会调用摘要器。
+
+----
+Window of 3 events   [u1, a1, u2, a2a, | a2b, u3, a3]   the raw cut lands inside turn 2
+Kept                 [u1, a1, u2, a2a, a2b, | u3, a3]   moved to the next turn start
+----
+
+=== 棘手的案件
+
+`S` 是存储的系统消息，`U` 和 `A` 是用户和助理消息，`Σ` 是摘要轮。
+
+[cols="3,3,2,2,2"]
+|===
+| 案例 |之前查看 |窗口|查看后 |覆盖
+
+| 转弯中切地
+| `U1 A1 U2 A2a A2b U3 A3`
+| `lastEvents(3)`
+| `U3 A3`
+| `U1 A1 U2 A2a A2b`
+
+| 最新的转弯就在窗外
+| `U1 A1 U2 A2 A3 A4`
+| `lastEvents(2)`
+| `U2 A2 A3 A4`
+| `U1 A1`
+
+| 整个历史就是一个巨大的转折
+| `U1 A1 A2 A3`
+| `lastEvents(2)`
+| 不变
+| 什么都没有
+
+| 系统消息已在会话中更新，无需剪切
+| `S:v1 U1 A1 S:v2 U2 A2`
+| `lastEvents(20)`
+| 不变
+| 什么都没有
+
+| 系统提示词存储在旧轮中
+| `U1 S A1 U2 A2 U3 A3`
+| `lastEvents(2)`
+| `S U3 A3`
+| `U1 A1 U2 A2`
+
+| Token 系统提示词预算（11 Token，21 轮）
+| `S U A U A`
+| `tokenBudget(45)`
+| `S U A`
+| 较旧的回合
+
+| 具有先前摘要的摘要器
+| `Σold U1 A1 U2 A2 U3 A3`
+| `lastEvents(2)` + 总结器
+| `Σnew U3 A3`
+| `Σold U1 A1 U2 A2`
+|===
+
+在第四种情况下，`S:v1` 保留在视图中，直到切口覆盖它；无论如何，Advisor 仅使用最新存储的系统消息。
+在第六个中，系统提示词的Token首先超出预算，剩下34个，所以只有最新的轮次适合；如果没有它，两个转弯（42）都会。
+
+[[session-compaction-summarizer]]
+== 总结离开视图的内容
+
+`CompactionSummarizer` 将覆盖的转弯压缩为代表它们的摘要转弯：用户“影子提示词”和助理摘要，因此模型不断看到用户/助理交替。
+它是一个功能接口，接收 `SummaryRequest`、会话、要构建的先前摘要、覆盖的事件和保留的事件以确保连续性，并返回摘要轮次的消息。
+不返回任何消息的摘要生成器会被拒绝：视图保持原样并且不写入任何内容，因此失败的模型调用永远不会丢失历史记录。
+
+`ChatModelSummarizer` 要求 `ChatModel` 提供滚动摘要，如果较小的模型应该这样做，则 `ChatOptions` 会要求 `ChatOptions` 提供滚动摘要。
+先前的摘要作为上下文反馈，因此每个摘要都建立在其前身的基础上，并且引用第一个 `overlapSize` 保留的事件以保持连续性；存储的系统消息永远不会包含在内。
+
+[source,java]
+----
+CompactionStrategy strategy = WindowCompactionStrategy.builder()
+    .lastTurns(10)
+    .summarizer(ChatModelSummarizer.builder(chatModel)
+        .chatOptions(ChatOptions.builder().model("small-model").build())  // optional: the summarizing call's options
+        .overlapSize(2)                             // preserved events quoted for continuity; 2 by default
+        .systemPrompt("...")                        // optional: the summarizing call's system prompt
+        .shadowPrompt("Fasse unser Gespräch zusammen.")  // optional: the user message that opens the summary turn
+        .eventFormatter(event -> ...)               // optional: how an event is rendered in the prompt
+        .onSummarizationFailure(request -> ...)     // optional: called on a failed call or a blank reply
+        .build())
+    .build();
+----
+
+总结调用直接转到 `ChatModel`：没有 Advisor 看到它，并且它永远不会存储为对话。
+
+失败的模型调用或 null 或空白回复会记录在 `WARN` 中，调用失败回调，并且视图不变。
+摘要器捕获失败的模型调用的异常，因此它不会传播。
+来自传递中其他地方的异常，例如来自您自己的策略或摘要器的异常，会从 `SessionService.compact` 传播出去； `SessionTurnAdvisor` 捕获并记录它，因此用户的调用仍然成功。
+
+`EventText.of(event)` 是 Token 估计和默认提示词使用的事件的单行渲染：`User: ...`、`Assistant: ...`、`Assistant [tool calls: name(args)]`、`Tool [responses: name -> data]`。
+因此，工具调用和工具结果会计算它们的完整渲染，而不是它们的 `getText()`，两者都是 `null`。
+
+[[session-compaction-boundary]]
+== 如何记录通行证
+
+策略回答一个问题：现在的视图应该是什么样子？
+店家又问：我写什么？
+无论采用何种策略，答案都有一种形式：一个有效负载为 `CompactionBoundary` 的 `COMPACTION` 事件，后面跟着每个摘要消息的一个合成 `MESSAGE` 事件，并附加 `appendEvents(sessionId, events, expectedVersion)`。
+
+* *视图按 id 命名，而不是按位置命名。*
+边界按视图顺序列出固定事件、摘要事件和保留事件的 ID；在第一个边界之前存储的固定系统消息会被后面的每个边界再次命名。
+* *未提及的内容均已涵盖。*
+未列出涵盖的事件； `coveredEventCount` 和 `tokensEstimatedSaved` 被保留用于报告。
+* *每次阅读时都会投影视图。*
+`CompactionBoundary.project(log)` 根据日志解析最新边界的 ID，然后将每个事件附加到边界之后。
+边界本身和旧边界都不在视图中。
+
+----
+log before      U1 A1 ⊥1 Σold U2 A2 U3 A3
+view before     Σold U2 A2 U3 A3                 (⊥1 names Σold; U2 A2 U3 A3 follow it)
+
+a summarizing pass with lastEvents(2):
+  covered   = [Σold U2 A2]      pinned = []      preserved = [U3 A3]      summary = [Σnew]
+
+appended        ⊥2 {summary: [Σnew], preserved: [U3, A3]}   Σnew
+
+log after       U1 A1 ⊥1 Σold U2 A2 U3 A3 ⊥2 Σnew
+view after      Σnew U3 A3
+----
+
+每个现有事件都保留其位置和内容。
+`Σold` 保留在日志中，因此它仍然显示模型在这次传递之前被告知的内容。
+新的摘要通过投影而不是通过写入放置在 `U3` 前面：写入是一个普通的追加，这可以保持成本低廉并保持日志的忠实记录。

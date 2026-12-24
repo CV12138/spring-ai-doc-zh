@@ -1,0 +1,67 @@
+[[docker-compose]]
+= Docker 撰写
+:page-aliases: api/docker-compose.adoc
+
+Spring AI 提供 Spring Boot 自动配置用于建立与模型服务的连接
+或通过 Docker Compose 运行向量存储。
+要启用它，请添加以下依赖项
+到您项目的 Maven `pom.xml` 文件：
+
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-spring-boot-docker-compose</artifactId>
+   <scope>runtime</scope>
+   <optional>true</optional>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    developmentOnly 'org.springframework.ai:spring-ai-spring-boot-docker-compose'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+== 服务连接
+
+`spring-ai-spring-boot-docker-compose` 模块中提供了以下服务连接工厂：
+
+[cols="|,|"]
+|====
+| 连接详情 |匹配于
+| `AwsOpenSearchConnectionDetails`
+| 名为 `localstack/localstack` 的容器
+
+| `ChromaConnectionDetails`
+| 名为 `chromadb/chroma`、`ghcr.io/chroma-core/chroma` 的容器
+
+| `MilvusServiceClientConnectionDetails`
+| 名为 `milvusdb/milvus` 的容器
+
+| `OllamaConnectionDetails`
+| 名为 `ollama/ollama` 的容器
+
+| `OpenSearchConnectionDetails`
+| 名为 `opensearchproject/opensearch` 的容器
+
+| `QdrantConnectionDetails`
+| 名为 `qdrant/qdrant` 的容器
+
+| `TypesenseConnectionDetails`
+| 名为 `typesense/typesense` 的容器
+
+| `WeaviateConnectionDetails`
+| 名为 `semitechnologies/weaviate`、`cr.weaviate.io/semitechnologies/weaviate` 的容器
+
+| `McpSseClientConnectionDetails`
+| 名为 `docker/mcp-gateway` 的容器
+|====
+
+Spring Boot 模块 `spring-boot-docker-compose` 提供更多服务连接。
+有关完整列表，请参阅 https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.docker-compose[Docker Compose Support] 文档页面。

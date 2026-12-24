@@ -1,0 +1,119 @@
+[[quickstart]]
+= 快速入门
+
+本指南构建了一个小型 Web 应用程序，它将问题发送到聊天模型并返回答案。
+它使用 OpenAI，并在最后展示如何针对本地模型运行相同的代码。
+
+== 生成项目
+
+转到 https://start.spring.io/[start.spring.io] 并创建一个具有 *Spring Web* 和 *OpenAI* 依赖项的项目。
+
+如果您将 Spring AI 添加到现有项目，请按照 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 中所述导入 Spring AI BOM 并添加 OpenAI 启动器：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+}
+----
+======
+
+== 添加您的 API 密钥
+
+在您的 OpenAI 帐户中创建 API 密钥并将其公开为环境变量：
+
+[source,shell]
+----
+export OPENAI_API_KEY=<your key>
+----
+
+然后在`src/main/resources/application.properties`中引用它：
+
+[source,properties]
+----
+spring.ai.openai.api-key=${OPENAI_API_KEY}
+----
+
+== 编写 ChatClient 调用
+
+启动器自动配置和可注入的 `ChatClient.Builder`。
+添加一个构建 `ChatClient` 并使用它的控制器：
+
+[source,java]
+----
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class ChatController {
+
+    private final ChatClient chatClient;
+
+    ChatController(ChatClient.Builder chatClientBuilder) {
+        this.chatClient = chatClientBuilder.build();
+    }
+
+    @GetMapping("/ai")
+    String ask(@RequestParam(defaultValue = "Tell me a joke") String message) {
+        return this.chatClient.prompt()
+            .user(message)
+            .call()
+            .content();
+    }
+}
+----
+
+`user` 方法设置用户消息，`call` 将请求发送到模型，`content` 以 `String` 形式返回响应。
+
+== 运行和测试
+
+启动应用程序：
+
+[source,shell]
+----
+./mvnw spring-boot:run
+----
+
+然后调用端点：
+
+[source,shell]
+----
+curl 'http://localhost:8080/ai?message=Why+is+the+sky+blue'
+----
+
+== 与本地模型进行对比
+
+控制器不依赖于 OpenAI。
+要在计算机上使用 https://ollama.com[Ollama] 提供的模型，请将启动器替换为 `spring-ai-starter-model-ollama`，并将 API 键属性替换为模型名称：
+
+[source,properties]
+----
+spring.ai.ollama.chat.model=<a model you have pulled>
+----
+
+Java 代码保持不变。
+详情请参阅 xref:integrations/models/ollama/chat.adoc[Ollama Chat]。
+
+== 下一步
+
+* xref:chatclient/index.adoc[ChatClient] 涵盖系统提示词、流式输出以及将响应映射到 Java 类型。
+* xref:tools/index.adoc[Tool Calling] 让模型调用您的 Java 方法。
+* xref:rag/index.adoc[检索增强一代]回答您自己文档中的问题。
+* xref:memory/index.adoc[Memory] 保持跨请求的对话。
+* xref:get-started/choose-provider.adoc[选择模型提供商] 列出了 OpenAI 的替代方案。

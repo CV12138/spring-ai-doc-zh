@@ -1,0 +1,161 @@
+[[ProviderNativeStructuredOutput]]
+
+= 提供商-本机结构化输出
+:page-aliases: api/structured-output/native.adoc
+
+默认情况下，xref:structured-output/index.adoc[`.entity(...)`] 将 JSON 架构作为文本指令附加到提示词。
+这是一种“响应方”方法：要求模型遵守，然后解析响应。
+
+补充方法是_请求方_约束：在 API 级别告诉模型的提供者响应必须符合模式。
+大多数现代提供商都支持这一点（OpenAI 的结构化输出、Anthropic 的结构化输出扩展、Gemini 的 `responseSchema`、Mistral 的 `response_format`）。
+
+Spring AI 通过 `EntityParamSpec` 用户上的开关可移植地公开它：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec.useProviderStructuredOutput());
+----
+
+线路级别发生了什么变化：
+
+* 用户消息不再携带JSON格式指令（更干净，更少的Token）。
+* 该模式作为 API 级别字段发送到提供者。
+* 提供者的运行时强制一致性——根本不能发出无效的响应。
+
+这提供了：
+
+* *更高的可靠性*：模型保证输出符合模式。
+* *更清洁的提示词*：无需附加格式说明。
+* *更好的性能*：模型可以在内部针对结构化输出进行优化。
+
+== Spring AI 如何检测支持
+
+Spring AI 通过检查模型的聊天选项是否实现 `StructuredOutputChatOptions` 接口来检测本机支持。
+如果不是，则该标志将被静默忽略，并且调用将回退到基于提示词的默认值。
+
+== 支持模型
+
+自 Spring AI 2.1 起，以下提供程序支持本机结构化输出。
+无论连接哪个，相同的 `.useProviderStructuredOutput()` 调用都会起作用：
+
+* *OpenAI*：GPT-4o 及更高版本具有 JSON 架构支持，通过聊天完成 API 和 xref:integrations/models/openai/responses.adoc[Responses API]。
+* *Anthropic*：Claude 3.5 Sonnet 及更高版本。
+* *Amazon Bedrock Converse*：通过 Converse API 支持结构化输出的模型（请参阅 xref:integrations/models/bedrock/converse.adoc#structured-output[Bedrock Converse Structured Output]）。
+* *Google GenAI*：Gemini 1.5 Pro 及更高版本。
+* *Mistral AI*：Mistral 小型及更高版本，支持 JSON 架构。
+* *Ollama*：支持 JSON 架构的模型（特定于模型；请参阅 <<_known_limitations, 已知限制>>）。
+* *堂吉诃德 AI Jinfer*：全部为聊天模型。
+该模式被编译为语法并在 Token 采样期间强制执行（请参阅 xref:integrations/models/jinfer/chat.adoc#structured-output[jinfer 结构化输出]）。
+
+== 为什么默认情况下它是关闭的
+
+兼容性。
+较旧的或不支持的模型将拒绝该请求，并且基于提示词的默认值在任何地方都适用。
+
+WARNING: 本机结构化输出 *默认情况下不启用*，因为不同模型和提供商的支持差异很大。
+仅当您需要它提供的更强大的 API 级架构实施时才启用它，并始终使用您的特定模型版本进行测试。
+
+[[_known_limitations]]
+== 已知限制
+
+即使在宣传该功能的提供商上，本机结构化输出支持通常也是_部分_的——接受的 JSON 架构表面各不相同。
+`$ref`、深度嵌套数组、`allOf`/`anyOf`/`oneOf`、正则表达式模式和递归类型是常见的限制。
+由此产生的形状漂移正是xref:structured-output/validation.adoc[`validateSchema()`]所擅长捕捉的。
+
+[[_ollama_model_specific_instability]]
+=== Ollama：特定于模型的不稳定性
+
+并非所有 Ollama 模型都能可靠地遵守结构化输出架构约束。
+特别是，具有内置推理或“思考”模式的模型（例如 `qwen3:8b`、`qwen3.5:9b` 和其他较新的 Qwen 变体）可能会以纯文本而不是结构化 JSON 的形式返回其内部推理跟踪，从而导致 `BeanOutputConverter` 中出现反序列化错误，例如：
+
+----
+StreamReadException: Unrecognized token 'The': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')
+----
+
+如果您在使用 Ollama 时遇到此问题，请尝试其他模型（例如 `llama3.1:latest`）或回退到默认的基于提示词的方法。
+您还可以将 `useProviderStructuredOutput()` 与 `validateSchema()` 组合起来，以便自动重试格式错误的响应：
+
+[source,java]
+----
+ActorsFilms films = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class, spec -> spec
+        .useProviderStructuredOutput()
+        .validateSchema());
+----
+
+[[_openai_no_top_level_array_support]]
+=== OpenAI：无顶级阵列支持
+
+OpenAI 结构化输出 API 不接受顶级 JSON 数组作为响应模式（请参阅 https://community.openai.com/t/support-top-level-array-in-json-schema/896048[OpenAI 社区讨论 ]）。
+在启用本机结构化输出的情况下请求 `List<T>` 将导致 API 错误。
+
+[source,java]
+----
+// Does NOT work with OpenAI native structured output:
+List<ActorsFilms> films = chatClient.prompt()
+    .user("Generate filmographies for Tom Hanks and Bill Murray.")
+    .call()
+    .entity(new ParameterizedTypeReference<List<ActorsFilms>>() {},
+            spec -> spec.useProviderStructuredOutput()); // fails with OpenAI
+----
+
+请使用以下替代方案之一：
+
+[source,java]
+----
+// Option 1: wrap the list in a container record
+record FilmographyList(List<ActorsFilms> films) {}
+
+FilmographyList result = chatClient.prompt()
+    .user("Generate filmographies for Tom Hanks and Bill Murray.")
+    .call()
+    .entity(FilmographyList.class, spec -> spec.useProviderStructuredOutput());
+List<ActorsFilms> films = result.films();
+
+// Option 2: use the default prompt-based approach (no native output required)
+List<ActorsFilms> films = chatClient.prompt()
+    .user("Generate filmographies for Tom Hanks and Bill Murray.")
+    .call()
+    .entity(new ParameterizedTypeReference<List<ActorsFilms>>() {});
+----
+
+默认的基于提示词的流程没有这样的限制——顶级数组在没有 `useProviderStructuredOutput()` 的情况下也可以正常工作。
+
+== 全球启用
+
+`useProviderStructuredOutput()` 是每次呼叫的交换机。
+要为 `ChatClient` 上的每次调用启用本机结构化输出，请设置 `AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT` Advisor 参数 - 作为构建器上的默认值或每个请求：
+
+[source,java]
+----
+// Per request
+ActorsFilms films = chatClient.prompt()
+    .advisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT)
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorsFilms.class);
+
+// Globally on the builder
+@Bean
+ChatClient chatClient(ChatClient.Builder builder) {
+    return builder
+        .defaultAdvisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT)
+        .build();
+}
+----
+
+== 提供商内置 JSON 模式
+
+独立于 `useProviderStructuredOutput()`，一些 AI 模型公开专用配置选项来直接生成结构化（通常是 JSON）输出：
+
+* xref:integrations/models/openai/chat.adoc#_structured_outputs[OpenAI 结构化输出] 可以确保模型生成严格符合您提供的 JSON 架构的响应。
+在 `JSON_OBJECT`（有效 JSON）或带有提供架构的 `JSON_SCHEMA`（`spring.ai.openai.chat.response-format` 选项）之间进行选择。
+* xref:integrations/models/ollama/chat.adoc[Ollama] 提供了一个 `spring.ai.ollama.chat.format` 选项来指定响应格式：`json` 用于任何 JSON 结构，或者响应必须遵循的 JSON 模式。
+* xref:integrations/models/jinfer/chat.adoc#structured-output[Quixotic AI Jinfer] 提供了一个 `JinferChatOptions.grammar(...)` 选项，该选项将回复限制为任意 https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md[GBNF 语法 ]。
+* xref:integrations/models/mistral-ai/chat.adoc[Mistral AI] 提供 `spring.ai.mistralai.chat.response-format` 选项。
+设置为`{ "type": "json_object" }`启用JSON模式；使用提供的架构将其设置为 `{ "type": "json_schema" }` 可以启用与您的架构匹配的本机结构化输出。

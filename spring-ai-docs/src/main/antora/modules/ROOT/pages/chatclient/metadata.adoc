@@ -1,0 +1,100 @@
+= 留言元数据
+
+ChatClient 支持将元数据添加到用户和系统消息中。
+元数据提供有关可由 AI 模型或下游处理使用的消息的附加上下文和信息。
+
+== 将元数据添加到用户消息中
+
+您可以使用 `metadata()` 方法将元数据添加到用户消息中：
+
+[source,java]
+----
+// Adding individual metadata key-value pairs
+String response = chatClient.prompt()
+    .user(u -> u.text("What's the weather like?")
+        .metadata("messageId", "msg-123")
+        .metadata("userId", "user-456")
+        .metadata("priority", "high"))
+    .call()
+    .content();
+
+// Adding multiple metadata entries at once
+Map<String, Object> userMetadata = Map.of(
+    "messageId", "msg-123",
+    "userId", "user-456",
+    "timestamp", System.currentTimeMillis()
+);
+
+String response = chatClient.prompt()
+    .user(u -> u.text("What's the weather like?")
+        .metadata(userMetadata))
+    .call()
+    .content();
+----
+
+== 将元数据添加到系统消息
+
+同样，您可以将元数据添加到系统消息中：
+
+[source,java]
+----
+// Adding metadata to system messages
+String response = chatClient.prompt()
+    .system(s -> s.text("You are a helpful assistant.")
+        .metadata("version", "1.0")
+        .metadata("model", "gpt-5.4-mini"))
+    .user("Tell me a joke")
+    .call()
+    .content();
+----
+
+== 默认元数据支持
+
+您还可以在 ChatClient 构建器级别配置默认元数据：
+
+[source,java]
+----
+@Configuration
+class Config {
+    @Bean
+    ChatClient chatClient(ChatClient.Builder builder) {
+        return builder
+            .defaultSystem(s -> s.text("You are a helpful assistant")
+                .metadata("assistantType", "general")
+                .metadata("version", "1.0"))
+            .defaultUser(u -> u.text("Default user context")
+                .metadata("sessionId", "default-session"))
+            .build();
+    }
+}
+----
+
+== 元数据验证
+
+ChatClient 验证元数据以确保数据完整性：
+
+* 元数据键不能为 null 或为空
+* 元数据值不能为空
+* 传递 Map 时，键和值都不能包含 null 元素
+
+[source,java]
+----
+// This will throw an IllegalArgumentException
+chatClient.prompt()
+    .user(u -> u.text("Hello")
+        .metadata(null, "value"))  // Invalid: null key
+    .call()
+    .content();
+
+// This will also throw an IllegalArgumentException
+chatClient.prompt()
+    .user(u -> u.text("Hello")
+        .metadata("key", null))    // Invalid: null value
+    .call()
+    .content();
+----
+
+== 访问元数据
+
+元数据包含在生成的 UserMessage 和 SystemMessage 对象中，并且可以通过消息的 `getMetadata()` 方法进行访问。
+这在处理 Advisor 中的消息或检查对话历史记录时特别有用。

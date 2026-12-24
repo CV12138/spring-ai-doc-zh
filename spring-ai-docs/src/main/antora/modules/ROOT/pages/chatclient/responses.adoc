@@ -1,0 +1,228 @@
+= 回应和流式输出
+
+== ChatClient 回应
+
+`ChatClient` API 提供了多种使用 Fluent API 格式化来自 AI 模型的响应的方法。
+
+=== 返回聊天响应
+
+AI 模型的响应是由 `xref:models/chat.adoc#ChatResponse[ChatResponse]` 类型定义的丰富结构。
+它包括有关如何生成响应的元数据，还可以包含多个响应，称为 xref:models/chat.adoc#Generation[Generation]，每个响应都有自己的元数据。
+元数据包括用于创建响应的 Token 数量（每个 Token 大约是一个字的 3/4）。
+此信息很重要，因为托管 AI 模型根据每个请求使用的 Token 数量收费。
+
+下面显示了通过在 `call()` 方法之后调用 `chatResponse()` 返回包含元数据的 `ChatResponse` 对象的示例。
+
+[source,java]
+----
+ChatResponse chatResponse = chatClient.prompt()
+    .user("Tell me a joke")
+    .call()
+    .chatResponse();
+----
+
+[[finish-reason-categories]]
+==== 完成原因类别
+
+每个 `Generation` 都会以其提供者使用的名称报告模型停止的原因：`stop`、`end_turn`、`STOP`、`content_filter`、`refusal`、`SAFETY` 等。
+`getFinishReason()` 返回该原始名称。
+`getFinishReasonCategory()` 将其映射到对于每个提供商都相同的 `FinishReasonCategory`：
+
+[cols="1,3", options="header"]
+|===
+| 类别 |意义
+
+| `COMPLETED` |模型完成了它的答案。
+| `TRUNCATED` |长度或 Token 限制缩短了答案。
+| `TOOL_CALL` |该模型要求调用一个工具。
+| `FILTERED` |安全过滤器阻止了回答，或者模型拒绝回答。
+| `OTHER` |提供者共享的没有任何意义的原因，或者 Spring AI 不知道的原因。
+| `UNSPECIFIED` |供应商没有给出任何理由。
+|===
+
+该类别在原始完成原因旁边读取：
+
+[source,java]
+----
+ChatResponse chatResponse = chatClient.prompt()
+    .user("Tell me a joke")
+    .call()
+    .chatResponse();
+
+ChatGenerationMetadata metadata = chatResponse.getResult().getMetadata();
+if (metadata.getFinishReasonCategory() == FinishReasonCategory.FILTERED) {
+    // A safety filter stopped the answer, or the model refused to answer.
+    String reason = metadata.getFinishReason();
+}
+----
+
+`ChatResponse.hasFinishReasonCategory(...)` 告知响应的任何生成是否在类别中完成。
+
+每个聊天模型都会对自己的结束原因进行分类，因为它知道其提供者的名称的含义并查看整个提供者的响应。
+这还涵盖了仅凭结束原因无法说明的停止：
+
+* OpenAI报告了该模型在其自己的领域中的拒绝，与普通的`stop`。
+生成是`FILTERED`，拒绝在消息的`refusal` 元数据中。
+* 当模型需要工具时，Gemini 和 Ollama 报告普通停止。
+世代是`TOOL_CALL`。
+
+自定义 `ChatModel` 使用 `ChatGenerationMetadata.builder().finishReasonCategory(...)` 设置类别。
+对于没有类别的一代，它的通用名称源自原始完成原因，例如`stop`、`length`和`content_filter`。
+
+在流上，每个块都根据该块所包含的内容进行分类。
+因此，提供者分布在多个块上的停止（例如 OpenAI 的拒绝或 Gemini 的工具调用，后跟带有完成原因的块）不是最后一个块的类别，也不是聚合响应的类别。
+
+
+=== 返回实体
+
+您经常希望返回一个从返回的 `String` 映射的实体类。
+`entity()` 方法提供了此功能。
+
+例如，给定 Java 记录：
+
+[source,java]
+----
+record ActorFilms(String actor, List<String> movies) {}
+----
+
+您可以使用 `entity()` 方法轻松地将 AI 模型的输出映射到此记录，如下所示：
+
+[source,java]
+----
+ActorFilms actorFilms = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorFilms.class);
+----
+
+还有一个带有签名 `entity(ParameterizedTypeReference<T> type)` 的重载 `entity` 方法，可让您指定通用列表等类型：
+
+[source,java]
+----
+List<ActorFilms> actorFilms = chatClient.prompt()
+    .user("Generate the filmography of 5 movies for Tom Hanks and Bill Murray.")
+    .call()
+    .entity(new ParameterizedTypeReference<List<ActorFilms>>() {});
+----
+
+==== 可靠性开关：EntityParamSpec
+
+所有 `entity()` 重载都接受可选的 `Consumer<EntityParamSpec>`，该 `Consumer<EntityParamSpec>` 启用两种独立的可组合行为：
+
+* `validateSchema()`——根据实体模式验证 JSON 响应，并在失败时自动重试并提供错误反馈。
+* `useProviderStructuredOutput()`——将模式作为 API 级别约束而不是提示词文本发送给提供者。
+
+[source,java]
+----
+ActorFilms actorFilms = chatClient.prompt()
+    .user("Generate the filmography for a random actor.")
+    .call()
+    .entity(ActorFilms.class, spec -> spec
+        .useProviderStructuredOutput()
+        .validateSchema());
+----
+
+有关这些开关、支持的提供程序、限制和较低级别转换器 API 的完整详细信息，请参阅 xref:structured-output/index.adoc[Structured Output] 参考。
+
+==== 当安全过滤器停止响应时
+
+安全过滤器停止的响应或模型拒绝回答的响应通常是空的、简短的或简单的拒绝。
+它不是所要求的实体，解析它会失败，并出现一个无法说明原因的错误。
+当 `entity()` 转换的生成在 `FILTERED` <<finish-reason-categories,category>> 中完成，并且其文本为空或无法转换时，`entity()` 会抛出 `ContentFilteredException`：
+
+[source,java]
+----
+try {
+    ActorFilms actorFilms = chatClient.prompt()
+        .user("Generate the filmography for a random actor.")
+        .call()
+        .entity(ActorFilms.class);
+}
+catch (ContentFilteredException ex) {
+    String reason = ex.getFinishReason(); // as the provider named it, for example "content_filter"
+    String text = ex.getText();           // what the provider returned, possibly empty
+}
+----
+
+解析错误（如果有）是导致异常的原因。
+转换所有相同内容的过滤响应作为实体返回。
+
+护栏 Advisor 的拒绝以同样的方式报告，即 `GuardrailRefusalException`，即 `ContentFilteredException`（请参阅 xref:advisors/index.adoc[Advisors]）。
+
+`responseEntity()` 不会抛出过滤响应。
+它返回带有 `null` 实体的响应，并从响应中读取完成原因。
+`content()`、`chatResponse()` 和流式输出返回提供者留下的响应。
+
+=== 流式输出回应
+
+`stream()` 方法可让您获得异步响应，如下所示：
+
+[source,java]
+----
+
+Flux<String> output = chatClient.prompt()
+    .user("Tell me a joke")
+    .stream()
+    .content();
+----
+
+您还可以使用方法 `Flux<ChatResponse> chatResponse()` 流式传输 `ChatResponse`。
+
+`stream()` 方法没有 `entity()` 方法。
+要从流中获取实体，请聚合响应并使用 xref:structured-output/converters.adoc[Structured Output Converter] 进行转换，如下所示。
+这也演示了流式 API 中参数的使用，这将在文档的后面部分中更详细地讨论。
+
+[source,java]
+----
+var converter = new BeanOutputConverter<>(new ParameterizedTypeReference<List<ActorFilms>>() {});
+
+Flux<String> flux = chatClient.prompt()
+    .user(u -> u.text("""
+                        Generate the filmography for a random actor.
+                        {format}
+                      """)
+            .param("format", converter.getFormat()))
+    .stream()
+    .content();
+
+String content = flux.collectList().block().stream().collect(Collectors.joining());
+
+List<ActorFilms> actorFilms = converter.convert(content);
+----
+
+== call() 返回值
+
+在 `ChatClient` 上指定 `call()` 方法后，响应类型有几个不同的选项。
+
+* `String content()`：返回响应的String内容
+* `ChatResponse chatResponse()`：返回包含多代的 `ChatResponse` 对象以及有关响应的元数据，例如使用了多少个 Token 来创建响应。
+* `ChatClientResponse chatClientResponse()`：返回包含 `ChatResponse` 对象和 ChatClient 执行上下文的 `ChatClientResponse` 对象，使您可以访问 Advisor 执行期间使用的其他数据（例如，在 RAG 流中检索的相关文档）。
+* `entity()` 返回 Java 类型
+** `entity(ParameterizedTypeReference<T> type)`：用于返回实体类型的`Collection`。
+** `entity(Class<T> type)`：用于返回特定的实体类型。
+** `entity(StructuredOutputConverter<T> structuredOutputConverter)`：用于指定 `StructuredOutputConverter` 的实例，以将 `String` 转换为实体类型。
+** `entity(ParameterizedTypeReference<T> type, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+** `entity(Class<T> type, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+** `entity(StructuredOutputConverter<T> converter, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+* `responseEntity()` 返回 `ChatResponse` 和 Java 类型。
+当您需要在一次调用中访问完整的 AI 模型响应（包含元数据和生成）和结构化输出实体时，这非常有用。
+** `responseEntity(Class<T> type)`：用于返回包含完整 `ChatResponse` 对象和特定实体类型的 `ResponseEntity`。
+** `responseEntity(Class<T> type, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+** `responseEntity(ParameterizedTypeReference<T> type)`：用于返回包含完整 `ChatResponse` 对象和实体类型 `Collection` 的 `ResponseEntity`。
+** `responseEntity(ParameterizedTypeReference<T> type, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+** `responseEntity(StructuredOutputConverter<T> structuredOutputConverter)`：用于返回包含完整 `ChatResponse` 对象和使用指定 `StructuredOutputConverter` 转换的实体的 `ResponseEntity`。
+** `responseEntity(StructuredOutputConverter<T> converter, Consumer<EntityParamSpec> spec)`：与上面一样，具有可选的 xref:chatclient/responses.adoc#_reliability_switches_entityparamspec[EntityParamSpec] 配置。
+
+您还可以调用 `stream()` 方法而不是 `call()`。
+
+NOTE: 调用`call()`方法实际上并不会触发AI模型执行。
+相反，它仅指示 Spring AI 是使用同步调用还是流式输出调用。
+实际的 AI 模型调用发生在调用 `content()`、`chatResponse()` 和 `responseEntity()` 等方法时。
+
+== 流（）返回值
+
+在`ChatClient`上指定`stream()`方法后，响应类型有几个选项：
+
+* `Flux<String> content()`：返回 AI 模型生成的字符串的 `Flux`。
+* `Flux<ChatResponse> chatResponse()`：返回 `ChatResponse` 对象的 `Flux`，其中包含有关响应的附加元数据。
+* `Flux<ChatClientResponse> chatClientResponse()`：返回包含 `ChatResponse` 对象和 ChatClient 执行上下文的 `ChatClientResponse` 对象的 `Flux`，使您可以访问 Advisor 执行期间使用的其他数据（例如，在 RAG 流中检索的相关文档）。

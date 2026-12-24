@@ -1,0 +1,75 @@
+[[community-integrations]]
+= 社区维护的集成
+:page-aliases: api/chat/oci-genai-chat.adoc, api/embeddings/oci-genai-embeddings.adoc, api/vectordbs/azure-cosmos-db.adoc
+
+此页面上的集成是在 Spring AI 存储库外部维护的。
+他们自己的文档是设置和配置的真实来源。
+
+[cols="2,2,3", options="header"]
+|===
+| 整合 |提供|文档
+
+| 堂吉诃德 AI Jinfer
+| 在 JVM 内运行的聊天、嵌入、文本转语音、转录和决策模型
+| xref:integrations/models/jinfer/index.adoc[吉诃德 AI Jinfer]
+
+| 法学硕士
+| 聊天模型通过 TornadoVM 在 JVM、CPU 或 GPU（CUDA、OpenCL、Metal）上运行 GGUF 模型
+| xref:integrations/models/jitllm/index.adoc[jitLLM]
+
+| Oracle 云基础设施生成 AI
+| 聊天和嵌入模型
+| https://github.com/oracle/spring-cloud-oracle/tree/main/spring-ai-oracle[Spring Cloud Oracle]
+
+| Azure 宇宙数据库
+| 向量存储
+| https://azurecosmosdb.github.io/spring-ai/docs/index.html[适用于 Spring 的 Azure Cosmos DB AI]
+
+| Spring AI 代理实用程序
+| 代理工具、代理技能、长期记忆、子代理和沙盒执行
+| xref:agents/agent-utils.adoc[Spring AI 代理实用程序]
+
+| MCP 安全
+| MCP 服务器和客户端的 OAuth 2.0 和 API 密钥安全
+| xref:mcp/security.adoc[MCP 安全]
+
+| [[a2a]]Spring AI A2A
+| 公开基于 `ChatClient` 构建的 Spring AI 代理作为 https://a2a-protocol.org/[Agent2Agent (A2A) 协议 ] 的服务器
+| https://github.com/spring-ai-community/spring-ai-a2a[弹簧-AI-a2a]
+
+| [[acp]]ACP Spring Boot 自动配置
+| https://agentclientprotocol.com[Agent 客户端协议 (ACP)] Java SDK 自动配置的客户端、代理和传输
+| https://github.com/spring-ai-community/acp-autoconfig[acp-自动配置]
+
+| [[acp-harness-client]]Spring AI ACP 线束客户端
+| 一种用于使用 ACP 的编码代理的编程模型和配置，例如 Goose、Codex 和 OpenCode
+| https://spring-ai-community.github.io/spring-ai-acp-harness-client/[弹簧-AI-acp-harness-client]
+
+| [[决策扩展]]Spring AI 决策扩展
+| 模型作为法官，自我精炼和护栏Advisor，以及在xref:models/decision.adoc[`DecisionModel`] API上构建的模式
+| xref:models/decision.adoc#decision-extensions[基于决策模型]
+
+| [[会话扩展]]Spring AI 会话扩展
+| xref:memory/session/index.adoc[会话记忆]的附加组件：每个会话的轮次状态以及保存在会话日志中并在任何实例上恢复的工具调用确认
+| link:{session-extensions-docs}/[弹簧-AI-会话扩展]
+
+| [[agentcore]]Spring AI AgentCore
+| 适用于 Spring AI 的 Amazon Bedrock AgentCore：运行时终端节点、身份、内存、浏览器、代码解释器等
+| https://github.com/spring-ai-community/spring-ai-agentcore[弹簧-AI-agentcore]
+|===
+
+有关本部分之外的社区维护项目的页面在导航中标记为“（社区）”。
+每个项目的主页都以“社区维护”注释开头，该注释链接到项目自己的文档和问题跟踪器。
+
+[[community-support]]
+== 支持和安全
+
+社区项目通过核心项目之外的集成和功能扩展了 Spring AI，其中许多非常值得使用。
+它们由自己的作者维护，而不是由 Spring AI 团队维护，并且具有不同的术语：
+
+* *支持。* Spring AI https://spring.io/support-policy[ 支持策略] 或商业支持不涵盖它们，并且 Spring AI BOM 不管理其版本。
+* *安全性。*它们超出了https://spring.io/security-policy[Spring安全策略]：每个项目都按照自己的时间表自行处理漏洞报告、修复和披露。
+* *版本。*每个项目都遵循自己的发布时间表和版本控制； 0.x 版本可以在版本之间更改其 API。
+* *兼容性。* 每个版本都针对特定的 Spring AI 版本：在升级任一版本之前，请检查项目文档。
+
+在生产中使用社区项目之前，请像评估任何其他第三方依赖项一样评估它：它的发布历史记录、它的问题跟踪器的活跃程度以及它如何处理安全报告。

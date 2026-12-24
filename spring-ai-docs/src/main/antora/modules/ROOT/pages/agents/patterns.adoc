@@ -1,0 +1,264 @@
+[[effective-agents]]
+= 工作流模式示例
+:page-aliases: api/effective-agents.adoc
+
+NOTE: 这些示例使用 `ChatClient`。
+在孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API 上使用 `GraphAgent` 构建的版本即将推出。
+
+在最近的一份研究出版物中，https://www.anthropic.com/research/building-effective-agents[构建有效的代理]、Anthropic分享了有关构建有效的大语言模型（大语言模型）代理的宝贵见解。
+这项研究特别有趣的是它强调简单性和可组合性而不是复杂的框架。
+让我们探索如何使用 xref:index.adoc[Spring AI] 将这些原则转化为实际实现。
+
+image::https://raw.githubusercontent.com/spring-io/spring-io-static/refs/heads/main/blog/tzolov/spring-ai-agentic-systems.jpg[Agent Systems, width=350]
+
+虽然模式描述和图表源自 Anthropic 的原始出版物，但我们将重点关注如何使用 Spring AI 的模型可移植性和结构化输出功能来实现这些模式。
+我们建议先阅读原始论文。
+
+spring-AI-examples 存储库中的 https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns[agentic-patterns] 目录包含以下示例的所有代码。
+
+NOTE: 这些示例展示了如何应用模式，而不是添加到应用程序的库。
+有关现在可以在 Spring AI 应用程序中使用的现成代理块，请参阅 xref:agents/agent-utils.adoc[Spring AI Agent Utils]（社区）。
+
+== 代理系统
+
+该研究出版物对两种类型的代理系统进行了重要的架构区分：
+
+. *工作流程*：通过预定义代码路径编排大语言模型和工具的系统（例如规范系统）
+. *代理*：大语言模型动态指导自己的流程和工具使用的系统
+
+关键的见解是，虽然完全自主的代理可能看起来很有吸引力，但工作流程通常为明确定义的任务提供更好的可预测性和一致性。
+这完全符合可靠性和可维护性至关重要的企业要求。
+
+让我们来看看 Spring AI 如何通过五个基本模式来实现这些概念，每个模式都服务于特定的用例：
+
+=== 1. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/chain-workflow[链工作流程]
+
+链式工作流模式体现了将复杂任务分解为更简单、更易于管理的步骤的原则。
+
+image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F7418719e3dab222dccb379b8879e1dc08ad34c78-2401x1000.png&w=3840&q=75[Prompt Chaining Workflow]
+
+*何时使用：*
+- 具有清晰顺序步骤的任务
+- 当您想用延迟换取更高的准确度时
+- 当每个步骤都建立在上一步的输出之上时
+
+下面是 Spring AI 实现的一个实际示例：
+
+[source,java]
+----
+public class ChainWorkflow {
+    private final ChatClient chatClient;
+    private final String[] systemPrompts;
+
+    public String chain(String userInput) {
+        String response = userInput;
+        for (String prompt : systemPrompts) {
+            String input = String.format("{%s}\n {%s}", prompt, response);
+            response = chatClient.prompt(input).call().content();
+        }
+        return response;
+    }
+}
+----
+
+该实现展示了几个关键原则：
+
+- 每一步都有明确的责任
+- 一个步骤的输出成为下一步的输入
+- 链条易于扩展和维护
+
+=== 2. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/parallelization-workflow[并行化工作流程]
+
+大语言模型可以同时处理任务并以编程方式聚合其输出。
+
+image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F406bb032ca007fd1624f261af717d70e6ca86286-2401x1000.png&w=3840&q=75[Parallelization Workflow]
+
+*何时使用：*
+- 处理大量相似但独立的项目
+- 需要多个独立视角的任务
+- 当处理时间至关重要且任务可并行时
+
+[source,java]
+----
+List<String> parallelResponse = new ParallelizationWorkflow(chatClient)
+    .parallel(
+        "Analyze how market changes will impact this stakeholder group.",
+        List.of(
+            "Customers: ...",
+            "Employees: ...",
+            "Investors: ...",
+            "Suppliers: ..."
+        ),
+        4
+    );
+----
+
+=== 3. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/routing-workflow[路由工作流程]
+
+路由模式实现了智能任务分配，能够对不同类型的输入进行专门的处理。
+
+image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F5c0c0e9fe4def0b584c04d37849941da55e5e71c-2401x1000.png&w=3840&q=75[Routing Workflow]
+
+*何时使用：*
+- 具有不同输入类别的复杂任务
+- 当不同的输入需要专门处理时
+- 何时可以准确处理分类
+
+[source,java]
+----
+@Autowired
+private ChatClient chatClient;
+
+RoutingWorkflow workflow = new RoutingWorkflow(chatClient);
+
+Map<String, String> routes = Map.of(
+    "billing", "You are a billing specialist. Help resolve billing issues...",
+    "technical", "You are a technical support engineer. Help solve technical problems...",
+    "general", "You are a customer service representative. Help with general inquiries..."
+);
+
+String input = "My account was charged twice last week";
+String response = workflow.route(input, routes);
+----
+
+=== 4. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/orchestrator-workers[Orchestrator-Workers]
+
+image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F8985fc683fae4780fb34eab1365ab78c7e51bc8e-2401x1000.png&w=3840&q=75[Orchestration Workflow]
+
+*何时使用：*
+- 无法预先预测子任务的复杂任务
+- 需要不同方法或视角的任务
+- 需要适应性解决问题的情况
+
+[source,java]
+----
+public class OrchestratorWorkersWorkflow {
+    public WorkerResponse process(String taskDescription) {
+        // 1. Orchestrator analyzes task and determines subtasks
+        OrchestratorResponse orchestratorResponse = // ...
+
+        // 2. Workers process subtasks in parallel
+        List<String> workerResponses = // ...
+
+        // 3. Results are combined into final response
+        return new WorkerResponse(/*...*/);
+    }
+}
+----
+
+使用示例：
+
+[source,java]
+----
+ChatClient chatClient = // ... initialize chat client
+OrchestratorWorkersWorkflow workflow = new OrchestratorWorkersWorkflow(chatClient);
+
+WorkerResponse response = workflow.process(
+    "Generate both technical and user-friendly documentation for a REST API endpoint"
+);
+
+System.out.println("Analysis: " + response.analysis());
+System.out.println("Worker Outputs: " + response.workerResponses());
+----
+
+=== 5. https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns/evaluator-optimizer[E评估器-优化器]
+
+image::https://www.anthropic.com/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F14f51e6406ccb29e695da48b17017e899a6119c7-2401x1000.png&w=3840&q=75[Evaluator-Optimizer Workflow]
+
+*何时使用：*
+- 存在明确的评估标准
+- 迭代细化提供可衡量的价值
+- 任务受益于多轮批评
+
+[source,java]
+----
+public class EvaluatorOptimizerWorkflow {
+    public RefinedResponse loop(String task) {
+        Generation generation = generate(task, context);
+        EvaluationResponse evaluation = evaluate(generation.response(), task);
+        return new RefinedResponse(finalSolution, chainOfThought);
+    }
+}
+----
+
+使用示例：
+
+[source,java]
+----
+ChatClient chatClient = // ... initialize chat client
+EvaluatorOptimizerWorkflow workflow = new EvaluatorOptimizerWorkflow(chatClient);
+
+RefinedResponse response = workflow.loop(
+    "Create a Java class implementing a thread-safe counter"
+);
+
+System.out.println("Final Solution: " + response.solution());
+System.out.println("Evolution: " + response.chainOfThought());
+----
+
+== Spring AI的实施优势
+
+Spring AI 对这些模式的实现提供了与 Anthropic 的建议一致的多个好处：
+
+=== xref:integrations/models/comparison.adoc[模型可移植性]
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+=== xref:structured-output/index.adoc[结构化输出]
+
+[source,java]
+----
+EvaluationResponse response = chatClient.prompt(prompt)
+    .call()
+    .entity(EvaluationResponse.class);
+----
+
+=== xref:chatclient/index.adoc[一致API]
+
+- 不同大语言模型提供商的统一接口
+- 模型集成中失败的模型调用重试（请参阅 xref:resilience/retry.adoc[Retry]）
+- 灵活的提示词管理
+
+== 最佳实践和建议
+
+- *从简单开始*
+- 在增加复杂性之前从基本工作流程开始
+- 使用满足您要求的最简单的模式
+- 仅在需要时添加复杂性
+
+- *可靠性设计*
+- 实施明确的错误处理
+- 尽可能使用类型安全的响应
+- 在每个步骤中内置验证
+
+- *考虑权衡*
+- 平衡延迟与准确性
+- 评估何时使用并行处理
+- 在固定工作流程和动态代理之间进行选择
+
+[[_future_work]]
+== 更进一步
+
+这些模式与其他 Spring AI 功能相结合，可以构建更强大的代理：
+
+* xref:agents/agent-utils.adoc[Spring AI Agent Utils]（社区）提供现成的代理块：工具、代理技能、长期记忆、子代理和循环控制，您可以添加到 `ChatClient`。
+* xref:memory/session/index.adoc[会话记忆] 跨请求保存会话，包括工具调用，并在其增长时对其进行压缩。
+* xref:tools/index.adoc[工具调用] 和 xref:mcp/index.adoc[MCP] 给出代理要采取的操作，定义为 Java 方法或由 MCP 服务器提供。
+* xref:tools/confirmation.adoc[工具调用确认] 要求人员在工具调用运行之前批准该工具调用。
+* xref:advisors/recursive.adoc[递归Advisor]允许您编写自己的循环，例如评估器优化器循环，如Advisor。
+* xref:agents/index.adoc[Agents] 列出了代理的构建块以及基于它们构建的社区库。
+
+== 结论
+
+Anthropic 的研究见解和 Spring AI 的实际实现相结合，为构建有效的基于大语言模型的系统提供了强大的框架。
+
+通过遵循这些模式和原则，开发人员可以创建健壮、可维护且有效的 AI 应用程序，这些应用程序可以提供真正的价值，同时避免不必要的复杂性。
+
+关键是要记住，有时最简单的解决方案是最有效的。
+从基本模式开始，彻底了解您的用例，只有在明显提高系统性能或功能时才增加复杂性。

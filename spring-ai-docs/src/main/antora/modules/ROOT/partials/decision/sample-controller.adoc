@@ -1,0 +1,31 @@
+== 样品控制器
+
+初学者创建一个 `DecisionModel` bean，您可以将其注入到您的类中。
+这是一个简单的 `@RestController`，它使用它对客户消息进行排序：
+
+[source,java]
+----
+@RestController
+public class DecisionController {
+
+    private final DecisionModel decisionModel;
+
+    public DecisionController(DecisionModel decisionModel) {
+        this.decisionModel = decisionModel;
+    }
+
+    @GetMapping("/ai/decision")
+    public Map<String, Object> triage(@RequestParam(value = "message",
+            defaultValue = "Where is my order? I ordered it two weeks ago.") String message) {
+        DecisionResponse response = this.decisionModel.call(DecisionPrompt.builder()
+            .text(message)
+            .question("defect", YesNoQuestion.of("Does the customer report a defect?"))
+            .question("topic", ChoiceQuestion.of("What is the message about?",
+                    "delivery", "product", "account", "other"))
+            .build());
+        return Map.of("defect", response.getYesNo("defect").isYes(),
+                "topic", response.getChoice("topic").getValue());
+    }
+
+}
+----

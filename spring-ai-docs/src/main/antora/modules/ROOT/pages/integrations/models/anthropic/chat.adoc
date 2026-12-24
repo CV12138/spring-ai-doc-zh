@@ -1,0 +1,1017 @@
+= Anthropic 聊天
+:page-aliases: api/chat/anthropic-chat.adoc
+
+Spring AI通过官方的link:https://github.com/anthropics/anthropic-sdk-java[Anthropic Java SDK]支持Anthropic的Claude模型，提供通过Anthropic的API访问Claude。
+
+== 先决条件
+
+在 https://console.anthropic.com/[Anthropic Console] 创建帐户，并在 https://console.anthropic.com/settings/keys[API 密钥页面 ] 生成 API 密钥。
+
+=== 添加存储库和 BOM
+
+Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
+
+为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
+
+== 自动配置
+
+Spring Boot 自动配置可通过 `spring-ai-starter-model-anthropic` 启动器使用。
+
+[tabs]
+======
+Maven::
++
+将其添加到项目的 Maven `pom.xml` 文件中：
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-anthropic</artifactId>
+</dependency>
+----
+
+Gradle::
++
+或您的 Gradle `build.gradle` 构建文件：
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 配置属性
+
+使用 `spring.ai.anthropic.*` 属性配置 Anthropic 连接和聊天选项：
+
+[cols="3,5,1"]
+|====
+| 物业 |描述 |默认
+
+| `spring.ai.anthropic.api-key` | Anthropic API 钥匙 | -
+| `spring.ai.anthropic.base-url` | API 基本 URL | `https://api.anthropic.com`
+| `spring.ai.anthropic.timeout` |构建时默认超时在启动时嵌入到共享 HTTP 客户端中。
+可以通过 `ChatClient` 上设置的 `AnthropicChatOptions.timeout()` 或每个请求的提示词选项来覆盖每次调用。 | `60s`
+| `spring.ai.anthropic.max-retries` |失败请求的最大重试次数 | `2`
+| `spring.ai.anthropic.custom-headers.*` |添加到所有 Anthropic 客户端请求的自定义 HTTP 标头 | -
+| `spring.ai.anthropic.chat.model` |模型名称 | `claude-haiku-4-5`
+| `spring.ai.anthropic.chat.max-tokens` |最大 Token | `4096`
+| `spring.ai.anthropic.chat.temperature` |已弃用并被 `WARN` 日志忽略；删除该属性。 | -
+| `spring.ai.anthropic.chat.top-p` |已弃用并被 `WARN` 日志忽略；删除该属性。 | -
+| `spring.ai.anthropic.chat.top-k` |已弃用并被 `WARN` 日志忽略；删除该属性。 | -
+| `spring.ai.anthropic.chat.cache-options.strategy` |缓存策略使用| `NONE`
+| `spring.ai.anthropic.chat.cache-options.multi-block-system-caching` |对每个系统消息使用单独的块 | `false`
+| `spring.ai.anthropic.chat.http-headers` |每个请求的 HTTP 标头传递给各个 API 调用。 | -
+| `spring.ai.anthropic.chat.inference-geo` |处理请求的地理区域（`us` 或 `eu`）| -
+| `spring.ai.anthropic.chat.web-search-tool.max-uses` |每个请求的最大网络搜索次数 | -
+| `spring.ai.anthropic.chat.web-search-tool.allowed-domains` |以逗号分隔的域列表，用于将搜索结果限制为 | -
+| `spring.ai.anthropic.chat.web-search-tool.blocked-domains` |要从搜索结果中排除的以逗号分隔的域列表 | -
+| `spring.ai.anthropic.chat.web-search-tool.user-location.city` |本地化搜索结果的城市 | -
+| `spring.ai.anthropic.chat.web-search-tool.user-location.country` | ISO 3166-1 alpha-2 国家/地区代码 | -
+| `spring.ai.anthropic.chat.web-search-tool.user-location.region` |地区或州 | -
+| `spring.ai.anthropic.chat.web-search-tool.user-location.timezone` | IANA 时区标识符 | -
+| `spring.ai.anthropic.chat.service-tier` |容量路由：`auto`（如果可用，请使用优先级）或 `standard_only`（始终标准）。请参阅 https://docs.claude.com/en/api/service-tiers[服务层]。 | -
+|====
+
+== 手动配置
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-anthropic/src/main/java/org/springframework/ai/anthropic/AnthropicChatModel.java[AnthropicChatModel] 实现了 `ChatModel` 接口，并使用官方的 Anthropic Java SDK 连接到 Claude。
+
+[tabs]
+======
+Maven::
++
+将 `spring-ai-anthropic` 依赖项添加到项目的 Maven `pom.xml` 文件中：
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-anthropic</artifactId>
+</dependency>
+----
+
+Gradle::
++
+或您的 Gradle `build.gradle` 构建文件：
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-anthropic'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 验证
+
+以编程方式或通过环境变量配置 API 密钥：
+
+[source,java]
+----
+var chatOptions = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(1024)
+    .apiKey(System.getenv("ANTHROPIC_API_KEY"))
+    .build();
+
+var chatModel = AnthropicChatModel.builder()
+    .options(chatOptions)
+    .build();
+----
+
+或者设置环境变量并让SDK自动检测它：
+
+[source,bash]
+----
+export ANTHROPIC_API_KEY=<your-api-key>
+----
+
+[source,java]
+----
+// API key will be detected from ANTHROPIC_API_KEY environment variable
+var chatModel = AnthropicChatModel.builder()
+    .options(AnthropicChatOptions.builder()
+        .model("claude-sonnet-4-6")
+        .maxTokens(1024)
+        .build())
+    .build();
+----
+
+=== 基本用法
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt("Generate the names of 5 famous pirates."));
+
+// Or with streaming responses
+Flux<ChatResponse> stream = chatModel.stream(
+    new Prompt("Generate the names of 5 famous pirates."));
+----
+
+== 运行时选项 [[聊天选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-anthropic/src/main/java/org/springframework/ai/anthropic/AnthropicChatOptions.java[AnthropicChatOptions.java] 类提供模型配置，例如要使用的模型、最大 Token 和停止序列。
+
+启动时，使用 `AnthropicChatModel.builder().options(options).build()` 配置默认选项。
+
+在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
+例如，要覆盖特定请求的默认模型和最大 Token 计数：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate the names of 5 famous pirates.",
+        AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .maxTokens(2048)
+        .build()
+    ));
+----
+
+=== 聊天选项
+
+[cols="3,5,1", stripes=even]
+|====
+| 选项 |描述 |默认
+
+| 模型|要使用的 Claude 模型的名称。模型包括：`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-sonnet-4-6`、`claude-haiku-4-5`等。参见https://docs.anthropic.com/en/docs/about-claude/models[克劳德模型]。 | `claude-haiku-4-5`
+| 最大代币数 |响应中生成的 Token 的最大数量。 | 4096
+| 温度|已弃用并被 `WARN` 日志忽略；删除该选项。 | -
+| 顶P |已弃用并被 `WARN` 日志忽略；删除该选项。 | -
+| 顶级K |已弃用并被 `WARN` 日志忽略；删除该选项。 | -
+| 停止序列 |将导致模型停止生成的自定义序列。 | -
+| api 密钥 |用于身份验证的 API 密钥。如果未设置，则自动从 `ANTHROPIC_API_KEY` 环境变量中检测。 | -
+| 基本网址 | Anthropic API 的基本 URL。 | https://api.anthropic.com
+| 超时|每次调用超时覆盖。
+当通过 `ChatClient.Builder.defaultOptions()` 或每个请求的 `ChatClient.prompt().options(...)` 设置时，它仅限制该调用并覆盖 `spring.ai.anthropic.timeout` 构造时默认值。 | 60秒
+| 最大重试次数 |失败请求的最大重试次数。 | 2
+| 代理| HTTP 客户端的代理设置。 | -
+| 自定义标题 |要包含在所有请求中的自定义 HTTP 标头（客户端级别）。 | -
+| http标头 |每个请求的 HTTP 标头。这些通过 `MessageCreateParams.putAdditionalHeader()` 添加到单独的 API 调用中。对于请求级跟踪、beta API 标头或路由很有用。 | -
+| 缓存选项 |用于配置提示词缓存行为的选项。包括缓存策略、多块缓存、TTL 和内容长度要求。 | -
+| 思考|思维配置。使用便利构建器 `thinkingEnabled(budgetTokens)`、`thinkingEnabled(budgetTokens, display)`、`thinkingAdaptive()`、`thinkingAdaptive(display)` 或 `thinkingDisabled()`，或传递原始 `ThinkingConfigParam`。 `display` 参数控制思考内容在响应中的显示方式：`SUMMARIZED`（简明摘要）或 `OMITTED`（经过编辑，仅签名）。 | -
+| 输出配置 | 结构化输出（JSON 模式）的输出配置和工作量控制。使用 `outputConfig(OutputConfig)` 进行完全控制，或使用便捷方法 `outputSchema(String)` 和 `effort(OutputConfig.Effort)`。需要 `claude-sonnet-4-6` 或更新版本。 | -
+| 推理地理|控制处理请求的地理区域。支持的值：`us`、`eu`。用于数据驻留合规性。可通过 `spring.ai.anthropic.chat.inference-geo` 配置。 | -
+| 服务等级 |控制请求的容量路由。使用 `AnthropicServiceTier.AUTO` 机会性地使用优先容量，或使用 `STANDARD_ONLY` 始终使用标准容量。请参阅 https://docs.claude.com/en/api/service-tiers[服务层]。 | -
+|====
+
+=== 工具调用选项
+
+[cols="3,5,1", stripes=even]
+|====
+| 选项 |描述 |默认
+
+| 工具选择|控制模型调用哪个工具（如果有）。使用 `ToolChoiceAuto`、`ToolChoiceAny`、`ToolChoiceTool` 或 `ToolChoiceNone`。 |自动
+| 工具回调 |用于向模型注册的工具回调列表。 | -
+| 禁用并行工具使用 |如果为 true，则模型每次响应最多使用一个工具。 |错误的
+|====
+
+TIP: 除了特定于模型的 https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-anthropic/src/main/java/org/springframework/ai/anthropic/AnthropicChatOptions.java[AnthropicChatOptions] 之外，您还可以使用通过 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/DefaultChatOptionsBuilder.java[ChatOptions#builder()] 创建的可移植 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/ChatOptions.java[ChatOptions] 实例。
+
+== 速率限制元数据
+
+Anthropic API 在每个响应中包括 https://docs.anthropic.com/en/api/rate-limits#response-headers[速率限制标头]，报告您当前的请求和 Token 预算以及每个窗口重置时的情况。
+Spring AI 通过标准 `ChatResponseMetadata#getRateLimit()` 访问器公开此数据，该访问器返回从响应标头填充的 `AnthropicRateLimit`。
+
+便携式 `RateLimit` 接口公开了请求和 Token 系列：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(prompt);
+
+RateLimit rateLimit = response.getMetadata().getRateLimit();
+rateLimit.getRequestsLimit();      // overall request ceiling
+rateLimit.getRequestsRemaining();  // requests left in the current window
+rateLimit.getRequestsReset();      // time until the request window resets
+
+rateLimit.getTokensLimit();        // overall token ceiling
+rateLimit.getTokensRemaining();    // tokens left in the current window
+rateLimit.getTokensReset();        // time until the token window resets
+----
+
+Anthropic 还报告输入 Token 和输出 Token 的单独存储桶。
+这些由 `AnthropicRateLimit` 具体类型公开：
+
+[source,java]
+----
+if (response.getMetadata().getRateLimit() instanceof AnthropicRateLimit anthropic) {
+    anthropic.getInputTokensLimit();
+    anthropic.getInputTokensRemaining();
+    anthropic.getInputTokensReset();
+
+    anthropic.getOutputTokensLimit();
+    anthropic.getOutputTokensRemaining();
+    anthropic.getOutputTokensReset();
+}
+----
+
+如果 Anthropic 在给定响应上不返回任何速率限制标头，则 `getRateLimit()` 将返回 `EmptyRateLimit` 实例，以匹配其他 Spring AI 提供程序使用的约定。
+
+速率限制元数据填充在同步 `call(Prompt)` 和流式输出 `stream(Prompt)` 路径上。
+对于流式输出响应，标头在流开始时读取一次，并附加到携带最终用途的响应块，因此 `getRateLimit()` 解析为那里填充的 `AnthropicRateLimit`。
+
+NOTE: 为了读取响应标头，流式输出路径会消耗 `Schedulers.boundedElastic()` 工作线程上的 Anthropic SDK 的阻塞流，因此流式输出调用在该流的持续时间内保留工作线程。
+
+== 工具调用
+
+`AnthropicChatModel` 支持工具调用。
+Claude 可以请求工具执行，但不运行工具本身 - Spring AI 处理执行。
+
+对于大多数应用程序，将 `ChatClient` 与自动注册的 `ToolCallingAdvisor` 一起使用 — 请参阅 xref:tools/index.adoc[Tool Calling]。
+对于您自己驱动循环的低级控制（例如，将工具调用与 xref:integrations/models/anthropic/prompt-caching.adoc[提示词缓存] 组合时），请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ]。
+
+=== 工具选择选项
+
+使用 `toolChoice` 选项控制 Claude 选择哪个工具：
+
+[source,java]
+----
+import com.anthropic.models.messages.ToolChoiceAny;
+import com.anthropic.models.messages.ToolChoiceTool;
+import com.anthropic.models.messages.ToolChoiceNone;
+
+// Force Claude to use any available tool
+var options = AnthropicChatOptions.builder()
+    .toolChoice(ToolChoiceAny.builder().build())
+    .toolCallbacks(...)
+    .build();
+
+// Force Claude to use a specific tool
+var options = AnthropicChatOptions.builder()
+    .toolChoice(ToolChoiceTool.builder().name("getCurrentWeather").build())
+    .toolCallbacks(...)
+    .build();
+
+// Prevent tool use entirely
+var options = AnthropicChatOptions.builder()
+    .toolChoice(ToolChoiceNone.builder().build())
+    .toolCallbacks(...)
+    .build();
+----
+
+[TIP]
+====
+Anthropic Java SDK 为常用工具选择提供了方便的静态工厂方法，可以使您的代码更加简洁：
+
+* 可以使用 `ToolChoice.auto()` 代替 `ToolChoice.ofAuto(...)`。
+* 可以使用 `ToolChoice.any()` 代替 `ToolChoice.ofAny(...)`。
+* 可以使用 `ToolChoice.none()` 代替 `ToolChoice.ofNone(...)`。
+====
+
+== 流式输出
+
+Anthropic SDK 模块支持同步和流式输出响应。
+流式输出允许 Claude 在生成响应时增量地返回响应。
+
+[source,java]
+----
+Flux<ChatResponse> stream = chatModel.stream(new Prompt("Tell me a story"));
+
+stream.subscribe(response -> {
+    String content = response.getResult().getOutput().getText();
+    if (content != null) {
+        System.out.print(content);
+    }
+});
+----
+
+== 延伸思考
+
+Anthropic Claude 模型支持“思考”功能，允许模型在提供最终答案之前展示其推理过程。
+这对于需要逐步推理的复杂问题特别有用，例如数学、逻辑和分析任务。
+
+[NOTE]
+====
+*支持的模型*
+
+当前所有 Claude 模型都支持思维，但模型接受的配置取决于模型：
+
+* *Claude Sonnet 4.6 和 Claude Opus 4.6*：适应性思维 (`thinkingAdaptive()`)。
+思考预算 (`thinkingEnabled(budget)`) 仍然有效，但已被弃用。
+* *Claude Opus 4.7 及更高版本，以及 Claude 5 模型*：仅限自适应思维。
+精心设计的预算因 400 错误而被拒绝。
+* *Claude Haiku 4.5*，默认模型：仅供思考预算。
+适应性思维被拒绝并出现 400 错误。
+
+在Claude 5模型上，默认情况下思考是打开的，其中一些拒绝`thinkingDisabled()`。
+有关每个模型的配置，请参阅 Anthropic 文档中的 link:https://platform.claude.com/docs/en/build-with-claude/thinking[Thinking]。
+====
+
+=== 思维配置
+
+要启用思维，请使用适应性思维或设置思维预算，具体取决于模型。
+思考预算的 `budgetTokens` 必须 >= 1024 且小于 `maxTokens`。
+
+=== 便利构建方法
+
+`AnthropicChatOptions.Builder`提供了便捷的思维配置方法：
+
+[source,java]
+----
+// Enable thinking with a specific token budget
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingEnabled(10000L)    // budget must be >= 1024 and < maxTokens
+    .build();
+
+// Let Claude adaptively decide whether to think
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .thinkingAdaptive()
+    .build();
+
+// Explicitly disable thinking
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .thinkingDisabled()
+    .build();
+----
+
+您还可以直接使用原始 SDK `ThinkingConfigParam`：
+
+[source,java]
+----
+import com.anthropic.models.messages.ThinkingConfigParam;
+import com.anthropic.models.messages.ThinkingConfigEnabled;
+
+var options = AnthropicChatOptions.builder()
+    .thinking(ThinkingConfigParam.ofEnabled(
+        ThinkingConfigEnabled.builder().budgetTokens(10000L).build()))
+    .build();
+----
+
+=== 思维显示设置
+
+默认取决于模型：Claude Sonnet 4.6、Claude Opus 4.6及更早的模型返回总结思维，后来的模型省略它。
+您可以使用 `display` 参数来控制它，以减少 Token 成本：
+
+* **`SUMMARIZED`** - Claude 仍然充分思考，但返回一个浓缩的摘要，而不是原始的思想链。
+减少输出 Token，同时仍然提供对推理的洞察。
+* **`OMITTED`** — 进行了思考，但完全从响应中删除。
+仅返回加密签名（多轮连续性所需）。
+最低的产出 Token 成本。
+
+[source,java]
+----
+import com.anthropic.models.messages.ThinkingConfigEnabled;
+import com.anthropic.models.messages.ThinkingConfigAdaptive;
+
+// Enabled thinking with summarized display
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingEnabled(10000L, ThinkingConfigEnabled.Display.SUMMARIZED)
+    .build();
+
+// Enabled thinking with omitted display
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingEnabled(10000L, ThinkingConfigEnabled.Display.OMITTED)
+    .build();
+
+// Adaptive thinking with summarized display
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingAdaptive(ThinkingConfigAdaptive.Display.SUMMARIZED)
+    .build();
+----
+
+NOTE: 显示设置不会影响最终答案的质量——无论如何，Claude 都会执行相同数量的思考。
+它仅控制响应中返回的思考内容。
+
+=== 非流式输出示例
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingEnabled(10000L)
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt("Are there an infinite number of prime numbers such that n mod 4 == 3?", options));
+
+// The response is a single generation whose message holds the content blocks in
+// order: ReasoningPart (thinking or redacted thinking), TextPart, ToolCallPart, ...
+AssistantMessage message = response.getResult().getOutput();
+for (MessagePart part : message.getParts()) {
+    if (part instanceof ReasoningPart reasoning) {
+        if (AnthropicChatModel.PAYLOAD_REDACTED_THINKING.equals(reasoning.payload().kind())) {
+            // Safety-redacted reasoning: no text, only the opaque payload to replay
+            System.out.println("Redacted thinking");
+        }
+        else {
+            // Claude's reasoning; the signature is in reasoning.payload().data()
+            System.out.println("Thinking: " + reasoning.text());
+        }
+    }
+    else if (part instanceof TextPart text) {
+        System.out.println("Answer: " + text.text());
+    }
+}
+// Convenience views
+System.out.println(message.getReasoning());  // the ReasoningParts
+System.out.println(message.getText());       // the TextParts joined
+----
+
+=== 流式输出示例
+
+流式输出模式完全支持思考。
+每个流式传输块都带有一个标有其所属内容块索引的部分（请参阅 `StreamingParts`）：认为增量作为部分 `ReasoningPart` 到达，签名作为仅携带有效负载的部分 `ReasoningPart` 到达，文本增量作为部分 `TextPart` 到达。
+一个经过编辑的思维块，以及任何尚未建模的块 Spring AI（例如服务器工具的使用或其结果），一旦块完成，就会作为一个完整的部分到达。
+当其块启动且其每个输入增量跟随时，工具的使用被宣布，作为不是工具调用的部分`ToolCallPart`（请参阅xref:tools/loop.adoc#streaming-tool-call-arguments[流工具调用参数]）。
+完整的工具调用到达响应的最后一块，与以前一样。
+`MessageAggregator`（由 `ChatClient` 和 Advisor 使用）从这些块中重建有序部分。
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .maxTokens(16000)
+    .thinkingEnabled(10000L)
+    .build();
+
+Flux<ChatResponse> stream = chatModel.stream(
+    new Prompt("Are there an infinite number of prime numbers such that n mod 4 == 3?", options));
+
+stream.subscribe(response -> {
+    AssistantMessage message = response.getResult().getOutput();
+    for (MessagePart part : message.getParts()) {
+        if (part instanceof ReasoningPart reasoning && reasoning.text() != null) {
+            // Thinking delta; getText() is empty on these chunks
+            System.out.print(reasoning.text());
+        }
+        else if (part instanceof TextPart text) {
+            // Answer delta
+            System.out.print(text.text());
+        }
+    }
+});
+----
+
+流末尾的聚合消息与上面的非流式输出响应的形状相同：`getParts()` 按块顺序保存完整的 `ReasoningPart`（文本加签名）、`TextPart` 和任何 `ToolCallPart`。
+
+NOTE: 对于一个版本，流式块还带有早期版本中的元数据密钥 `thinking`（思维增量上的 `AnthropicChatModel.THINKING_METADATA_KEY`、`true`）、`thinkingText`（`AnthropicChatModel.THINKING_TEXT_METADATA_KEY`，思维增量）、`signature` 和 `data`。
+它们已被弃用；而是阅读部分内容。
+
+=== 响应结构
+
+当思考被启用时，响应消息包含以下部分：
+
+[cols="2,3,3", stripes=even]
+|====
+| 部分|有效负载|描述
+
+| **`ReasoningPart`** | `OpaquePayload("anthropic", "signature", ...)` | Claude在`text()`中的推理。有效负载是必须按原样重放的加密签名。
+| **`ReasoningPart`（已编辑）** | `OpaquePayload("anthropic", "redacted_thinking", ...)` |安全编辑推理，由 `AnthropicChatModel.PAYLOAD_REDACTED_THINKING` 有效负载类型标识。 `text()` 是 `null`。
+| **`TextPart`** | _（无）_ |答案文本，也可通过 `getText()` 加入。
+| **`ToolCallPart`** | _（无）_ |工具调用，也可以通过 `getToolCalls()` 进行。
+| **`UnknownPart`** | _（无）_ |块 Spring AI 尚未建模（服务器工具使用、网络搜索和代码执行结果、容器上传），保留为原始 JSON。它按原样重播到 Anthropic，例如继续使用 `pause_turn` 暂停的回合，或继续引用网络搜索结果。来自其他提供商的部分不会重播。
+|====
+
+=== 用工具调用思考
+
+当思维被启用并且 Claude 决定调用工具时，思维会被阻止
+该响应会自动保留并在后续请求中重播
+与工具结果一起。
+从重播中省略思维块并不会使请求失败，但 Anthropic 然后会默默地回答它，而不会进行扩展思考；发生这种情况时，Spring AI 会记录警告。
+
+无需特殊配置。
+无论您是否使用自动管理工具循环，Spring AI 都会透明地处理重放
+（`ChatClient` 与 `ToolCallingAdvisor`）或通过 `ToolCallingManager` 手动驱动回路。
+
+== 多模式支持
+
+Anthropic SDK 模块支持多模式输入，允许您将图像和 PDF 文档与提示词中的文本一起发送。
+
+=== 图像输入
+
+使用 `Media` 类将图像发送到 Claude 进行分析：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/test-image.png");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("What do you see in this image?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, imageResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage)));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/test-image.png");
+
+var userMessage = UserMessage.builder()
+    .text("What do you see in this image?")
+    .media(List.of(new Media(MimeTypeUtils.IMAGE_PNG, imageResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage)));
+----
+======
+
+支持的图像格式：PNG、JPEG、GIF、WebP。
+图像可以提供为：
+
+* 字节数组（自动进行 Base64 编码）
+* HTTPS URL（直接传递到 API）
+
+=== PDF文档输入
+
+发送PDF文档给Claude分析：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var pdfResource = new ClassPathResource("/document.pdf");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Please summarize this document."))
+    .part(MediaPart.of(new Media(new MimeType("application", "pdf"), pdfResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage)));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var pdfResource = new ClassPathResource("/document.pdf");
+
+var userMessage = UserMessage.builder()
+    .text("Please summarize this document.")
+    .media(List.of(new Media(new MimeType("application", "pdf"), pdfResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(List.of(userMessage)));
+----
+======
+
+=== 多种媒体项目
+
+您可以在一条消息中包含多个图像或文档：
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Compare these two images."))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, image1Resource)))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, image2Resource)))
+    .build();
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .text("Compare these two images.")
+    .media(List.of(
+        new Media(MimeTypeUtils.IMAGE_PNG, image1Resource),
+        new Media(MimeTypeUtils.IMAGE_PNG, image2Resource)))
+    .build();
+----
+======
+
+首先发送文本，然后发送媒体，每个内容块。
+
+=== 交错文本和媒体
+
+要控制每个图像相对于文本的位置，请从各个部分构建消息。
+每个 `MessagePart` 成为一个内容块，按照各部分添加的顺序：
+
+[source,java]
+----
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("The first chart:"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, image1Resource)))
+    .part(TextPart.of("The second chart:"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, image2Resource)))
+    .part(TextPart.of("Which one shows the larger growth?"))
+    .build();
+----
+
+当提示词缓存应用于用户消息时，缓存断点将出现在最后一个文本块上。
+
+== 结构化输出
+
+结构化输出约束 Claude 生成符合 JSON 模式的响应。
+Anthropic SDK 模块还支持 Anthropic 的工作量控制，用于调整响应质量与速度。
+
+[NOTE]
+====
+*模型要求*
+
+结构化输出适用于所有 Claude 模型。
+努力量控制需要一个支持它的模型，例如`claude-sonnet-4-6`；默认模型 `claude-haiku-4-5` 则没有。
+有关支持的模型，请参阅 Anthropic 文档中的 link:https://platform.claude.com/docs/en/build-with-claude/effort[Effort]。
+
+*架构要求*
+
+使用 JSON 架构输出时，Anthropic 需要 `"additionalProperties": false` 来表示架构中的所有对象类型。
+====
+
+=== JSON 模式输出
+
+使用 `outputSchema` 便捷方法将 Claude 的响应限制为特定 JSON 模式：
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .outputSchema("""
+        {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "capital": {"type": "string"},
+                "population": {"type": "integer"}
+            },
+            "required": ["name", "capital"],
+            "additionalProperties": false
+        }
+        """)
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("Tell me about France.", options));
+// Response text will be valid JSON conforming to the schema
+----
+
+=== 努力控制
+
+控制 Claude 在其响应上花费的计算量。
+更少的努力意味着更快、更便宜的反应；更高的努力意味着更彻底的推理。
+
+[cols="2,5", stripes=even]
+|====
+| 努力程度|描述
+
+| `LOW` |用最少的推理快速而简洁的回答
+| `MEDIUM` |速度和彻底性之间的平衡权衡
+| `HIGH` |更彻底的推理和详细的回应
+| `MAX` |最大计算量以获得最彻底的响应
+|====
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .effort(OutputConfig.Effort.LOW)
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("What is the capital of France?", options));
+----
+
+=== 结合模式和工作
+
+您可以将 JSON 模式输出与工作量控制结合起来：
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .outputSchema("""
+        {
+            "type": "object",
+            "properties": {
+                "answer": {"type": "integer"},
+                "explanation": {"type": "string"}
+            },
+            "required": ["answer", "explanation"],
+            "additionalProperties": false
+        }
+        """)
+    .effort(OutputConfig.Effort.HIGH)
+    .build();
+
+ChatResponse response = chatModel.call(
+    new Prompt("What is 15 * 23? Show your reasoning.", options));
+----
+
+=== 直接输出配置
+
+要完全控制，请直接使用 SDK 的 `OutputConfig`：
+
+[source,java]
+----
+import com.anthropic.models.messages.OutputConfig;
+import com.anthropic.models.messages.JsonOutputFormat;
+import com.anthropic.core.JsonValue;
+
+var outputConfig = OutputConfig.builder()
+    .effort(OutputConfig.Effort.HIGH)
+    .format(JsonOutputFormat.builder()
+        .schema(JsonOutputFormat.Schema.builder()
+            .putAdditionalProperty("type", JsonValue.from("object"))
+            .putAdditionalProperty("properties", JsonValue.from(Map.of(
+                "name", Map.of("type", "string"))))
+            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+            .build())
+        .build())
+    .build();
+
+var options = AnthropicChatOptions.builder()
+    .model("claude-sonnet-4-6")
+    .outputConfig(outputConfig)
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("Tell me about France.", options));
+----
+
+=== StructuredOutputChatOptions 接口
+
+`AnthropicChatOptions` 实现了 `StructuredOutputChatOptions` 接口，它提供了可移植的 `getOutputSchema()` 方法。
+这使得结构化输出能够与 Spring AI 的通用结构化输出基础设施一起使用。
+
+== 服务等级
+
+Anthropic 提供不同的 https://docs.claude.com/en/api/service-tiers[服务层]，用于控制 API 请求的容量路由。
+您可以使用 `AnthropicServiceTier.AUTO` 在可用时伺机使用优先容量（较低延迟），或使用 `STANDARD_ONLY` 始终使用标准容量。
+
+通过 Spring Boot 属性：
+
+[source,properties]
+----
+spring.ai.anthropic.chat.service-tier=auto
+----
+
+或者根据请求以编程方式：
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .serviceTier(AnthropicServiceTier.AUTO)
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("Hello", options));
+----
+
+== 每个请求 HTTP 标头
+
+Anthropic SDK 模块支持每个请求的 HTTP 标头，这些标头被注入到单独的 API 调用中。
+这与 `customHeaders`（在客户端级别为所有请求设置）不同。
+
+每个请求标头可用于：
+
+* **请求跟踪**：为每个请求添加相关 ID 或跟踪标头
+* **Beta API 访问**：包括特定请求的 beta 功能标头
+* **路由**：添加路由或优先级标头以实现负载平衡
+
+[source,java]
+----
+var options = AnthropicChatOptions.builder()
+    .httpHeaders(Map.of(
+        "X-Request-Id", "req-12345",
+        "X-Custom-Tracking", "my-tracking-value"))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("Hello", options));
+----
+
+NOTE: `httpHeaders` 根据请求并通过 `MessageCreateParams.putAdditionalHeader()` 设置。
+它们不会影响其他请求。
+对于应适用于所有请求的标头，请改用 `customHeaders`。
+
+== 样品控制器
+
+以下是使用聊天模型进行文本生成的简单 `@RestController` 类的示例：
+
+[source,java]
+----
+@RestController
+public class ChatController {
+
+    private final AnthropicChatModel chatModel;
+
+    public ChatController() {
+        var options = AnthropicChatOptions.builder()
+            .model("claude-sonnet-4-6")
+            .maxTokens(1024)
+            .apiKey(System.getenv("ANTHROPIC_API_KEY"))
+            .build();
+        this.chatModel = AnthropicChatModel.builder()
+            .options(options)
+            .build();
+    }
+
+    @GetMapping("/ai/generate")
+    public Map<String, String> generate(
+            @RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        return Map.of("generation", chatModel.call(message));
+    }
+
+    @GetMapping("/ai/generateStream")
+    public Flux<ChatResponse> generateStream(
+            @RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        Prompt prompt = new Prompt(new UserMessage(message));
+        return chatModel.stream(prompt);
+    }
+}
+----
+
+== 访问原始响应
+
+完整的 Anthropic SDK `Message` 对象可在 `"anthropic-response"` 键下的响应元数据中找到。
+这提供了对 Spring AI 抽象未显式映射的任何字段的访问：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(new Prompt("Hello"));
+
+com.anthropic.models.messages.Message rawMessage =
+    (com.anthropic.models.messages.Message) response.getMetadata().get("anthropic-response");
+
+// Access native SDK fields
+rawMessage.stopReason();    // Optional<StopReason>
+rawMessage.content();       // List<ContentBlock>
+rawMessage.usage();         // Usage with cache token details
+----
+
+NOTE: 原始响应仅适用于同步调用。
+流式输出响应不包含它。
+
+== 可观察性
+
+对于每个 Anthropic 调用，Spring AI 在两层发出微米观测值：
+
+* **聊天模型层。** `gen_ai.client.operation` 观察包装了对 `AnthropicChatModel.call(...)` 或 `.stream(...)` 的每次调用，携带请求参数、响应元数据和 Token 用法。
+有关完整的标签和指标集，请参阅 xref:observability/index.adoc[observability 参考 ]。
+* **HTTP 层。** `okhttp.requests` 观察将每个 HTTP 尝试包装到 Anthropic API，携带 HTTP 方法、URI、状态代码和异常标记。
+每个请求还将 `traceparent` 在线传播到任何下游服务（AI 网关、OpenAI 兼容的推理服务器、代理）。
+
+对于 `call(...)` 和 `stream(...)`，`okhttp.requests` 观察嵌套在 `gen_ai.client.operation` 观察下，因此发送到 Anthropic 的 `traceparent` 携带调用者的跟踪。
+一个例外是流式输出通过 `AnthropicChatModel.builder().anthropicClientAsync(...)` 设置了您自己的异步客户端：Spring AI 继续使用该客户端，但其 HTTP 观察未嵌套在聊天模型观察下。
+
+Anthropic Java SDK 也可以发出自己的 OpenTelemetry 范围。
+Spring AI 在它构建的客户端中关闭它们，因为上面的观察已经涵盖了每个请求。
+您自己构建并传递给 `AnthropicChatModel.builder()` 的客户端会保留您为其提供的任何 SDK 跟踪设置。
+
+在具有 `spring-boot-starter-actuator` 和跟踪桥（`micrometer-tracing-bridge-otel` 或 `micrometer-tracing-bridge-brave`）的 Spring Boot 应用中，两个层都会自动连接 - 无需选择加入。
+对于非引导应用程序，将 `ObservationRegistry` 传递到 `AnthropicChatModel.builder()`：
+
+[source,java]
+----
+AnthropicChatModel chatModel = AnthropicChatModel.builder()
+    .options(...)
+    .observationRegistry(observationRegistry)
+    .build();
+----
+
+=== Anthropic 服务器端跨度
+
+Claude API 还可以将每个请求的自己的跨度（例如 `anthropic.messages.create`）导出到您的可观测平台。
+由于 Spring AI 随每个请求发送 `traceparent` 标头，因此这些跨度会在该请求的 `okhttp.requests` 跨度下加入应用程序的跟踪。
+这不需要代码或 Spring AI 配置；您将其设置在 Anthropic 一侧。
+
+. 在 Claude 控制台中，组织管理员添加遥测目标：可观察性平台的 OTLP/HTTP 端点及其凭据。
+目标必须覆盖应用程序使用的 API 密钥的工作区。
+有关步骤，请参阅 https://platform.claude.com/docs/en/manage-claude/opentelemetry/api[将 OpenTelemetry 与 Claude API] 一起使用。
+. 将应用程序的痕迹导出到同一个可观察平台，以便它可以将两侧显示为一条痕迹。
+. 要查找 Anthropic 范围，请按 `service.name` = `claude-platform` 进行过滤。
+
+记住：
+
+* Claude API 遵循 `traceparent` 中的采样标志：当您的应用程序不对请求进行采样时，API 也不会为其发出跨度。
+默认情况下，Spring Boot 对 10% 的请求进行采样，您可以使用 `management.tracing.sampling.probability` 进行更改。
+* Claude API 仅读取 W3C `traceparent` 标头，这是 Spring Boot 的默认值。
+如果您使用 B3 传播，请同时添加 W3C，例如使用 `management.tracing.propagation.type=w3c,b3`。
+* AWS 上的 Claude 平台尚未读取 `traceparent`，因此发送到它的请求范围始终会启动自己的跟踪。
+
+=== 连接池指标（选择加入）
+
+Spring AI 还可以将 OkHttp 连接池仪表（`okhttp.pool.connection.count` 与 `state=active|idle` 和 `client.kind=sync|async`）绑定到应用程序的 `MeterRegistry`。
+这些是辅助遥测 - 对于容量调整很有用，但对于跟踪或每个请求延迟不需要 - 因此默认情况下禁用它们。
+
+要在 Spring Boot 应用程序中启用它们：
+
+[source,properties]
+----
+spring.ai.anthropic.chat.connection-pool-metrics-enabled=true
+----
+
+对于非 Boot 应用程序，将 `MeterRegistry` 直接传递给构建器；只要提供注册表，仪表就会绑定：
+
+[source,java]
+----
+AnthropicChatModel chatModel = AnthropicChatModel.builder()
+    .options(...)
+    .observationRegistry(observationRegistry)
+    .meterRegistry(meterRegistry)
+    .build();
+----
+
+=== HTTP调度执行器（高级）
+
+默认情况下，Spring AI 管理 OkHttp 调度程序的执行器——一个无限的平台线程池，复制 SDK 的库存行为。
+对于具有高 HTTP 并发性的工作负载，或者要利用 Java 21+ 虚拟线程，您可以提供自己的 `ExecutorService`：
+
+[source,java]
+----
+AnthropicChatModel chatModel = AnthropicChatModel.builder()
+    .options(...)
+    .dispatcherExecutor(Executors.newVirtualThreadPerTaskExecutor())
+    .build();
+----
+
+同一个执行器支持同步和异步客户端。
+当您提供自己的执行器时，您就拥有了它的生命周期 - Spring AI 永远不会在其上调用 `shutdown()`。
+当省略时，内部执行器将被自动创建和清理。
+
+== 记录
+
+通过设置环境变量启用 SDK 日志记录：
+
+[source,bash]
+----
+export ANTHROPIC_LOG=debug
+----
+
+== 局限性
+
+尚不支持以下功能：
+
+* 亚马逊 Bedrock 后端
+* Google Vertex AI 后端
+
+这些功能计划在未来版本中提供。
+
+include::partial$anthropic/anthropic-http-client-customization.adoc[]
+
+== 其他资源
+
+* link:https://github.com/anthropics/anthropic-sdk-java[官方 Anthropic Java SDK]
+* link:https://docs.anthropic.com/[人类 API 文档]
+* link:https://docs.anthropic.com/en/docs/about-claude/models[克劳德模型]

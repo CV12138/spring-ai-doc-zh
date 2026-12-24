@@ -1,0 +1,409 @@
+= OpenAI 回复 API
+:page-aliases: api/chat/openai-responses-chat.adoc
+
+Spring AI 通过 `OpenAiResponsesChatModel` 支持 OpenAI 的响应 API (`/v1/responses`)，第二个 OpenAI `ChatModel` 以及 xref:integrations/models/openai/chat.adoc[OpenAI Chat] 中描述的聊天完成。
+
+响应 API 是新 OpenAI 功能落地的端点。
+选择它的两个理由：
+
+* **与工具调用一起推理。** 从 GPT-5.4 开始，聊天完成不支持工具调用以及 `none` 之外的推理工作。
+回应确实如此。
+如果您在当前的旗舰模型上构建代理，那么这是正确性差距而不是缺失的功能。
+* **推理摘要和服务器执行的工具。** Web 搜索、文件搜索、代码解释器、远程 MCP 和图像生成在 OpenAI 自己的请求内运行，并且推理摘要会返回而不是隐藏。
+
+[IMPORTANT]
+====
+`OpenAiResponsesChatModel` 是**无状态**。
+每次调用都会发送整个 `Prompt`； OpenAI 从未被要求记住您的对话。
+“响应 API”并不意味着“OpenAI 为您存储线程” - 请参阅 <<statelessness,Stateless>>。
+====
+
+[IMPORTANT]
+====
+在聊天记忆存储库中，只有 `InMemoryChatMemoryRepository` 保留了完整的对话，包括推理。
+xref:memory/session/index.adoc[会话记忆]存储每条消息的部分，因此它的存储库（例如xref:integrations/stores/session-jdbc.adoc[JDBC存储库]）也保留推理。
+
+在失去连续性的情况下，对话仍然有效，答案仍然正确；模型每回合都从头开始推理。
+在单个工具循环内，始终保持连续性，因为聊天记忆位于循环外部。
+====
+
+== 先决条件
+
+与 xref:integrations/models/openai/chat.adoc[OpenAI Chat] 相同：通过 `spring.ai.openai.api-key` 设置 API 密钥，以及类路径上的 `spring-ai-starter-model-openai` 启动器。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+== 选择端点
+
+OpenAI 是 Spring AI 的默认聊天提供程序，而 `ChatClient` 自动配置恰好需要一个 `ChatModel` bean，因此两个 OpenAI 端点是互斥的，而不是同时配置的。
+一项财产选择您获得的一项：
+
+[source,properties]
+----
+# chat-completions (default) | responses
+spring.ai.openai.chat.api=responses
+----
+
+使用 `responses`，自动配置创建单个 `OpenAiResponsesChatModel` bean，而不创建 `OpenAiChatModel` bean。
+连接设置保留在原来位置，位于 `spring.ai.openai` 下。
+
+如果您确实想要两者 - 例如用于廉价分类的聊天完成和代理的响应 - 将该属性保留为默认值并自行声明第二个模型：
+
+[source,java]
+----
+@Bean
+OpenAiResponsesChatModel agentChatModel() {
+	return OpenAiResponsesChatModel.builder()
+		.options(OpenAiResponsesChatOptions.builder()
+			.model("gpt-5.4-mini")
+			.reasoningEffort("medium")
+			.build())
+		.build();
+}
+----
+
+请注意，第二个 `ChatModel` bean 会使 `ChatClient` 自动配置不明确，因此标记一个 `@Primary` 或显式构建您的 `ChatClient` 实例。
+
+== 聊天属性
+
+`spring.ai.openai.responses` 前缀配置模型。
+
+[cols="3,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.OpenAI.responses.model | spring.AI.OpenAI.responses.model |要使用的模型。 | `gpt-5.4-mini`
+| spring.AI.OpenAI.responses.max-输出-Token |生成的 Token 的上限，包括 Token 的推理。 | -
+| spring.AI.OpenAI.responses.温度|取样温度。 | -
+| spring.AI.OpenAI.responses.top-p | spring.AI.OpenAI.responses.top-p |细胞核取样。 | -
+| spring.AI.OpenAI.responses.reasoning-effort | spring.AI.OpenAI.responses.reasoning-effort | spring.AI.OpenAI.responses.reasoning-effort `none`、`minimal`、`low`、`medium` 或 `high`。 | -
+| spring.AI.OpenAI.responses.reasoning-summary | spring.AI.OpenAI.responses.reasoning-summary | spring.AI.OpenAI.responses.reasoning-summary `auto`、`concise` 或 `detailed`。 | -
+| spring.AI.OpenAI.responses.verbosity | spring.AI.OpenAI.responses.verbosity | `low`、`medium` 或 `high`。 | -
+| spring.AI.OpenAI.responses.strict | spring.AI.OpenAI.responses.strict |工具架构是否严格发送。 |假的
+| spring.AI.OpenAI.responses.parallel-tool-calls | spring.AI.OpenAI.responses.parallel-tool-calls模型是否可以同时请求多个工具。 | -
+| spring.AI.OpenAI.responses.max-tool-calls | spring.AI.OpenAI.responses.max-tool-calls |一次响应中工具调用的上限。 | -
+| spring.AI.OpenAI.responses.工具选择| `auto`、`none`、`required` 或 JSON 对象命名函数或托管工具类型。 | -
+| spring.AI.OpenAI.responses.include | spring.AI.OpenAI.responses.include |额外的响应字段，例如`web_search_call.results`。 | -
+| spring.AI.OpenAI.responses.truncation | spring.AI.OpenAI.responses.truncation | `auto` 在上下文溢出时删除项目，`disabled` 失败。 | -
+| spring.AI.OpenAI.responses.service-tier | spring.AI.OpenAI.responses.service-tier | spring.AI.OpenAI.responses.service-tier处理层。 | -
+| spring.AI.OpenAI.responses.提示词-缓存键 | spring.AI.OpenAI.responses.提示词-缓存键提示词缓存的缓存密钥。 | -
+| spring.AI.OpenAI.responses.安全标识符 | spring.AI.OpenAI.responses.safety-identifier稳定的、不可识别的最终用户 ID。 | -
+| 弹簧.AI.OpenAI.responses.元数据 |附加到响应的任意键/值对。 | -
+| spring.AI.OpenAI.responses.extra-body | spring.AI.OpenAI.responses.extra-body |额外的请求主体属性。 | -
+| spring.AI.OpenAI.responses.hosted-tools.web-search.enabled | spring.AI.OpenAI.responses.hosted-tools.web-search.enabled |启用服务器端网络搜索。 |假的
+| spring.AI.OpenAI.responses.hosted-tools.web-search.search-context-size | spring.AI.OpenAI.responses.hosted-tools.web-search.search-context-size | `low`、`medium` 或 `high`。 | -
+| spring.AI.OpenAI.responses.hosted-tools.web-search.allowed-domains | spring.AI.OpenAI.responses.hosted-tools.web-search.allowed-domains |将结果限制在这些域中。 | -
+| spring.AI.OpenAI.responses.hosted-tools.file-search.vector-store-ids | spring.AI.OpenAI.responses.hosted-tools.file-search.vector-store-ids | 向量存储进行搜索；设置 1 启用该工具。 | -
+| spring.AI.OpenAI.responses.hosted-tools.file-search.max-num-结果 | spring.AI.OpenAI.responses.hosted-tools.file-search.max-num-results最大结果。 | -
+| spring.AI.OpenAI.responses.hosted-tools.code-interpreter.enabled | spring.AI.OpenAI.responses.hosted-tools.code-interpreter.enabled |启用服务器端 Python 执行。 |假的
+| spring.AI.OpenAI.responses.hosted-tools.image- Generation.enabled | spring.AI.OpenAI.responses.hosted-tools.image- Generation.enabled |启用服务器端图像生成。 |错误的
+|====
+
+NOTE: 默认模型 `gpt-5.4-mini` 仅接受 `temperature` 和 `top-p`，推理工作为 `none`，这是其默认值。
+
+连接属性（`api-key`、`base-url`、`timeout`、`max-retries`、`proxy`、`custom-headers`、Microsoft Foundry 和 GitHub 模型标志）与 `spring.ai.openai` 下的其他 OpenAI 模型共享，并且可以按 `spring.ai.openai.responses` 下的每个模型覆盖。
+
+所有这些也可以根据请求通过 `OpenAiResponsesChatOptions` 设置：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(new Prompt("Plan a two-day trip to Rome.",
+		OpenAiResponsesChatOptions.builder()
+			.model("gpt-5.4-mini")
+			.reasoningEffort("medium")
+			.reasoningSummary("auto")
+			.maxOutputTokens(1024)
+			.build()));
+----
+
+[#statelessness]
+== 无国籍状态
+
+Spring AI 目前仅实现了响应 API 的无状态模式
+
+因此，`store: false` 会根据每个请求发送，并且不可配置。
+有两个原因，都是正确性而不是偏好：
+
+* OpenAI没有什么可以保留的。
+对话位于 `Prompt` 中，并且 `previous_response_id` 和服务器端对话均不受支持，因此存储的响应只是无人读取的副本。
+* 这就是推理重放发挥作用的根本原因。
+对于 `store: true`，OpenAI 保留推理服务器端以供 `previous_response_id` 进行寻址，并且不会返回任何推理来交还，因此 `include: ["reasoning.encrypted_content"]` 不会产生任何结果，并且连续性会默默地丢失。
+
+因此，OpenAI 不会代表 Spring AI 保留回复；您组织的数据保留设置仍然适用于请求本身。
+
+[#lossless-replay]
+== 助手回合无损重播
+
+推理模型以 **不透明的加密 blob** 的形式返回其思想链，您无法读取它。
+为了在工具调用或后续轮次中保持模型的思路，必须在下一个请求时返回该确切的 blob。
+放弃它不会产生错误 - 只是更糟糕的答案，更多的 Token 和重复的工作。
+
+因此，整个助理轮流不是一条消息，而是键入项目的抄本 - 一个推理项目，然后函数调用它生成，然后是一条文本消息。
+该转录本是辅助消息的有序 `List<MessagePart>`，每个项目一个部分，因此交错得以保留，并且加密的 blob 以其所属的推理方式传输：
+
+[cols="2,3", stripes=even]
+|====
+| 输出项目|留言部分
+
+| `reasoning` | `ReasoningPart`，其 `payload()` 是 `OpaquePayload("openai.responses", "encrypted_content", <blob>)`
+| `message` | `TextPart`
+| `function_call` | `ToolCallPart`，其`ToolCall.id()`是`call_id`
+| `image_generation_call` 结果 | `MediaPart`，也可通过 `getMedia()` 看到
+| 其他任何内容，包括 SDK 尚未建模的项目类型 | `UnknownPart`，逐字保存该项目
+|====
+
+在下一个请求时，每个零件都会按零件顺序返回到它原来的项目。
+项目 ID、项目状态和辅助消息 `phase` 位于部件的 `attributes()` 中，因为没有它们就无法重建项目。
+
+有两件事故意不重播：前一个助手轮上的引文 `annotations`，在生成元数据上仍然可读，但对模型没有用处，以及生成的媒体，API 没有输入项。
+
+仅当推理部分的有效负载来自该提供程序时（`ReasoningPart.replayableTo("openai.responses")` 报告的），才会重播推理部分。
+响应 API 在没有自己加密内容的情况下拒绝推理，因此由 Anthropic 或 Bedrock 生成的推理部分，或者其有效负载在通过过程中丢失的推理部分，将通过 `DEBUG` 日志跳过，而不是发送和拒绝。
+回合仍然进行；该模型只是从头开始推理。
+
+== 工具调用
+
+应用程序端工具的工作方式与 `OpenAiChatModel` 完全相同，通过 `ToolCallingAdvisor`。
+该模型不运行自己的工具循环。
+
+[source,java]
+----
+String answer = ChatClient.create(chatModel)
+	.prompt()
+	.advisors(ToolCallingAdvisor.builder().build())
+	.tools(new WeatherTools())
+	.user("What is the weather in Paris?")
+	.call()
+	.content();
+----
+
+此端点有两个特定行为：
+
+* **工具架构将作为非严格发送**，除非您设置 `strict`。
+当省略该标志时，响应 API 尝试严格模式，并且 Spring AI 生成的模式经常不满足它，因此显式发送它可以使工具在两个 OpenAI 模型中表现相同。
+* **服务器执行的工具永远不会显示为工具调用。**
+它们在元数据代上的 `openai.responses.hosted_tool_calls` 键下报告，因此 `ToolCallingAdvisor` 从不查找名为 `web_search` 的本地回调。
+
+== 服务器执行的工具
+
+这些在 OpenAI 的请求内运行；您的应用程序无需执行任何内容。
+
+[source,java]
+----
+var options = OpenAiResponsesChatOptions.builder()
+	.model("gpt-5.4-mini")
+	.hostedTools(
+			new HostedTool.WebSearch("high", List.of("spring.io")),
+			HostedTool.FileSearch.of("vs_abc123"),
+			HostedTool.CodeInterpreter.of(),
+			HostedTool.Mcp.of("my-server", "https://mcp.example.com"),
+			HostedTool.ImageGeneration.of())
+	.build();
+----
+
+`HostedTool.Raw` 是 OpenAI 工具在 Spring AI 键入之前发布的逃生舱口：
+
+[source,java]
+----
+new HostedTool.Raw(Map.of("type", "local_shell"))
+----
+
+来自网络和文件搜索的引用位于元数据一代的 `annotations` 键下。
+生成的图像以 `Media` 形式到达助理消息中，并标有项目报告的 `output_format`。
+
+MCP 批准往返未实施，因此 `HostedTool.Mcp` 在构造时拒绝 `requireApproval = "always"`：`mcp_approval_request` 将在工具运行的情况下结束转弯。
+使用`never`。
+
+== 推理
+
+[source,java]
+----
+var options = OpenAiResponsesChatOptions.builder()
+	.model("gpt-5.4-mini")
+	.reasoningEffort("medium")
+	.reasoningSummary("auto")
+	.build();
+
+ChatResponse response = chatModel.call(new Prompt("...", options));
+String summary = response.getResult().getMetadata().get(OpenAiResponsesMetadata.REASONING_CONTENT);
+----
+
+OpenAI 永远不会返回原始推理文本 - 只返回摘要和加密的 blob。
+推理 Token 计数可通过本机使用对象 `response.getMetadata().getUsage().getNativeUsage()` 获得。
+
+Spring AI 始终将 `include: ["reasoning.encrypted_content"]` 添加到请求中。
+这是该模型上仅有的两个框架级默认值之一，它的存在是为了确保正确性：如果 blob 没有返回，则不可能重放推理回合，而不仅仅是降级。
+另一种是上面描述的非严格工具模式。
+
+== 结构化输出
+
+`ChatClient.entity()` 工作原理不变。
+下面，`response_format` 变为 `text.format`。
+
+[source,java]
+----
+ActorFilms films = ChatClient.create(chatModel)
+	.prompt("Generate the filmography for a random actor.")
+	.call()
+	.entity(ActorFilms.class);
+----
+
+== 多模态输入
+
+支持图像（按 URL 或字节）和 PDF。
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var media = Media.builder()
+    .mimeType(MimeTypeUtils.IMAGE_PNG)
+    .data(new ClassPathResource("/chart.png"))
+    .build();
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain this chart."))
+    .part(MediaPart.of(media))
+    .build();
+
+String description = ChatClient.create(chatModel)
+    .prompt()
+    .messages(userMessage)
+    .call()
+    .content();
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var media = Media.builder()
+    .mimeType(MimeTypeUtils.IMAGE_PNG)
+    .data(new ClassPathResource("/chart.png"))
+    .build();
+
+String description = ChatClient.create(chatModel)
+    .prompt()
+    .user(user -> user.text("Explain this chart.").media(media))
+    .call()
+    .content();
+----
+======
+
+该端点不支持音频输入和输出，并以明确消息拒绝；使用 `OpenAiChatModel` 进行音频。
+
+== 键入访问回合记录
+
+对于您想要文字记录而不是扁平化消息的情况，请阅读以下部分：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(new Prompt("..."));
+AssistantMessage message = response.getResult().getOutput();
+
+for (MessagePart part : message.getParts()) {
+	if (part instanceof ReasoningPart reasoning) {
+		System.out.println("thought: " + reasoning.summary());
+	}
+	else if (part instanceof ToolCallPart toolCall) {
+		System.out.println("calls: " + toolCall.toolCall().name());
+	}
+	else if (part instanceof UnknownPart hostedTool) {
+		System.out.println("ran server-side: " + hostedTool.kind());
+	}
+}
+----
+
+`getReasoning()`、`getToolCalls()`、`getMedia()` 和 `getText()` 是同一列表的视图，因此熟悉的访问器可以继续工作。
+不存在特定于 OpenAI 的 `AssistantMessage` 子类：这些部分是提供者中立的，这就是让重播在流式输出聚合或聊天记忆往返之后继续工作的原因。
+
+[#metadata-reference]
+== 元数据参考
+
+辅助消息中不携带元数据。
+一轮报告超出其部分的所有内容都描述了一个响应而不是消息，因此它依赖于生成和响应元数据；消息元数据被某些聊天记忆存储库保留并被其他存储库删除，这使得它成为任何重要内容的错误位置。
+这与 `OpenAiChatModel` 不同，`OpenAiChatModel` 在消息上发布 `id`、`role`、`finishReason`、`refusal`、`annotations` 和 `reasoningContent`。
+下面的键将这些名称保留在它们适用的位置，因此交换 bean 只会更改您读取它们的位置。
+
+在元数据代上，用 `response.getResult().getMetadata()` 读取：
+
+[cols="3,4", stripes=even]
+|====
+| 关键|意义
+
+| `getFinishReason()` | `STOP`、`TOOL_CALLS`、`LENGTH` 或 `CONTENT_FILTER`，通过类型化访问器而不是密钥
+| `openai.responses.status` | `completed`、`incomplete`、`failed`、...
+| `openai.responses.incomplete_reason` | `max_output_tokens` 或 `content_filter`
+| `openai.responses.hosted_tool_calls` |服务器执行的工具调用，作为 `{type, id, status}` 条目
+| `refusal` |模型的拒绝文本，或空字符串
+| `annotations` |生成文本附带的引文
+| `reasoningContent` |推理摘要：推理项之间换行，一项的摘要条目之间空行
+|====
+
+`reasoningContent` 是一个扁平视图，在 `OpenAiChatModel` 和 DeepSeek 使用密钥下发布。
+权威形式是 `ReasoningPart`，它将每个推理项分开，在工具中将其称为合理的，并携带重放它所需的加密内容。
+
+`openai.responses.hosted_tool_calls` 总结单个请求内的活动，因此下一回合无需重播任何内容；每个项目的权威副本是它所映射到的 `UnknownPart`，它逐字保存该项目。
+
+`annotations` 密钥仅在名称上与 `OpenAiChatModel` 匹配。
+该模型发布`List<Map<String, Object>>`； `OpenAiChatModel` 发布了 OpenAI SDK 自己的注释对象。
+当您将一个 bean 替换为另一个 bean 时，需要调整转换条目的代码。
+
+在响应元数据上，用 `response.getMetadata()` 读取：
+
+[cols="3,4", stripes=even]
+|====
+| 关键|意义
+
+| `getId()` |响应的 `resp_...` id，通过类型化访问器
+| `openai.responses.created_at` |响应创建时间（自纪元以来的秒数）
+| `openai.responses.status` | `completed`、`incomplete`、`failed`、...
+| `openai.responses.incomplete_reason` | `max_output_tokens` 或 `content_filter`
+|====
+
+请注意，`response.getMetadata()` 是在流式输出聚合期间从固定字段集重建的，因此 `openai.responses.*` 密钥存在于每个流式传输块上，但不存在于聚合响应上。
+`getId()`、`getModel()` 和 `getUsage()` 在聚合中幸存下来。
+
+完成原因：
+`STOP`、`TOOL_CALLS`、`LENGTH`（由于 `max_output_tokens` 不完整）和 `CONTENT_FILTER`。
+`failed` 响应会引发 `OpenAiResponsesException`，而不是返回空答案。
+
+== 局限性
+
+[cols="3,5", stripes=even]
+|====
+| 面积 |行为
+
+| `n`、停止序列、频率和存在惩罚、`seed`、`logit_bias`、`topK` |没有等效的响应。每个选项警告一次并被忽略。
+| 音频输入和输出|端点不支持。明确拒绝。
+| 服务器端会话状态 |未实施；请参阅 <<statelessness,无状态>>。
+| `store` |始终以 `false` 形式发送且不可配置，因为存储的响应不会返回重播的推理。请参阅 <<statelessness,无状态>>。
+| 后台执行、上下文压缩、MCP 批准、WebSocket 模式 |未实施。
+| 推理过程中的连续性 | `InMemoryChatMemoryRepository` 以外的聊天记忆存储库会丢失，因为它们不保留消息部分。使用 `InMemoryChatMemoryRepository`、xref:memory/session/index.adoc[会话记忆] 存储库以及工具循环内进行保存。请参阅 <<lossless-replay, 无损重播 >>。
+| OpenAI 兼容后端（vLLM、Ollama、LiteLLM、网关）|经常实施 `/v1/chat/completions`，但不实施 `/v1/responses`。因此，“聊天完成”仍然是默认值。
+| GitHub 模型 | GitHub 模型不支持响应 API
+|====
+
+== 从聊天完成迁移
+
+. 设置 `spring.ai.openai.chat.api=responses`。
+. 将选项属性从 `spring.ai.openai.chat.*` 移动到 `spring.ai.openai.responses.*`。
+大多数名字都沿用至今。从您的角度来看，`max-tokens` 变为 `max-output-tokens`，而 `response-format`/`verbosity` 没有变化。
+. 删除任何 `n`、停止顺序、惩罚、`seed` 或 `logit_bias` 设置 - 此处将忽略它们。
+. 将 `id`、`role`、`finishReason`、`refusal`、`annotations` 或 `reasoningContent` 的任何读取从助理消息的元数据移至 `response.getResult().getMetadata()`。
+该模型不会在消息上发布任何内容；请参阅 <<metadata-reference, 元数据参考 >>。
+. 如果您依赖轮次之间的推理连续性，请使用 `InMemoryChatMemoryRepository` 或 xref:memory/session/index.adoc[会话记忆]。
+其他聊天记忆存储库不会保留消息部分，因此它们会丢失它。
+. 删除任何 `store` 设置。
+该端点总是发送`store=false`；如果您依赖 OpenAI 保留聊天完成输出，则此处不再发生这种情况。
+. 将任何请求时间 `OpenAiChatOptions` 替换为 `OpenAiResponsesChatOptions`。
+`OpenAiChatOptions` 构建器像任何其他提供商的选项一样合并到此模型中：`model`、`temperature`、`top-p`、`max-tokens` 和工具会保留，但 OpenAI 特定设置（例如 `reasoningEffort`、`responseFormat` 和 `toolChoice`）不会。
+. `ChatClient` 代码、Advisor、`.tools()` 和 `.entity()` 无需更改。

@@ -1,0 +1,186 @@
+[[EmbeddingModel]]
+= 嵌入模型 API
+:page-aliases: api/embeddings.adoc
+
+嵌入是捕获输入之间关系的文本、图像或视频的数字表示。
+
+嵌入的工作原理是将文本、图像和视频转换为浮点数数组（称为向量）。 
+这些向量旨在捕获文本、图像和视频的含义。 
+嵌入数组的长度称为向量的维数。
+
+通过计算两段文本的向量表示之间的数值距离，应用程序可以确定用于生成嵌入向量的对象之间的相似性。
+
+`EmbeddingModel` 接口旨在与 AI 和机器学习中的嵌入模型直接集成。
+它的主要功能是将文本转换为数值向量，通常称为嵌入。
+这些嵌入对于语义分析和文本分类等各种任务至关重要。
+
+EmbeddingModel 界面的设计围绕两个主要目标：
+
+* *便携性*：该接口确保了各种嵌入模型的轻松适应性。
+它允许开发人员以最少的代码更改在不同的嵌入技术或模型之间切换。
+这种设计符合 Spring 的模块化和可互换性理念。
+
+* *简单*：EmbeddingModel 简化了将文本转换为嵌入的过程。
+通过提供 `embed(String text)` 和 `embed(Document document)` 等简单方法，它消除了处理原始文本数据和嵌入算法的复杂性。
+这种设计选择使开发人员（尤其是刚接触 AI 的开发人员）能够更轻松地在其应用程序中使用嵌入，而无需深入研究底层机制。
+
+== API概述
+
+嵌入模型 API 构建在通用 https://github.com/spring-projects/spring-ai/tree/main/spring-ai-model/src/main/java/org/springframework/ai/model[Spring AI 模型 API] 之上，它是 Spring AI 库的一部分。
+因此，EmbeddingModel 接口扩展了 `Model` 接口，后者提供了一组与 AI 模型交互的标准方法。
+`EmbeddingRequest` 和 `EmbeddingResponse` 类从 `ModelRequest` 和 `ModelResponse` 扩展而来，分别用于封装嵌入模型的输入和输出。
+
+嵌入 API 又被更高级别的组件用来实现特定嵌入模型的嵌入模型，例如 OpenAI、Amazon Bedrock Titan、Ollama 等。
+
+下图说明了嵌入 API 及其与 Spring AI 模型 API 和嵌入模型的关系：
+
+image::spring-ai-embedding-api.svg[The Embedding Model API and the generic Model API,900,opts=inline]
+
+=== EmbeddingModel
+
+本节提供 `EmbeddingModel` 接口和关联类的指南。
+
+[source,java]
+----
+public interface EmbeddingModel extends Model<EmbeddingRequest, EmbeddingResponse> {
+
+	@Override
+	EmbeddingResponse call(EmbeddingRequest request);
+
+
+	/**
+	 * Embeds the given document's content into a vector.
+	 * @param document the document to embed.
+	 * @return the embedded vector.
+	 */
+	float[] embed(Document document);
+
+	/**
+	 * Extracts the text content from a Document to be used for embedding.
+	 * By default, returns Document.getText(). Implementations that support
+	 * MetadataMode should override this to return
+	 * Document.getFormattedContent(MetadataMode) so that metadata is
+	 * included in the text sent to the embedding API.
+	 */
+	default @Nullable String getEmbeddingContent(Document document) {
+		return document.getText();
+	}
+
+	/**
+	 * Embeds the given text into a vector.
+	 * @param text the text to embed.
+	 * @return the embedded vector.
+	 */
+	default float[] embed(String text) {
+		Assert.notNull(text, "Text must not be null");
+		return this.embed(List.of(text)).iterator().next();
+	}
+
+	/**
+	 * Embeds a batch of texts into vectors.
+	 * @param texts list of texts to embed.
+	 * @return list of list of embedded vectors.
+	 */
+	default List<float[]> embed(List<String> texts) {
+		Assert.notNull(texts, "Texts must not be null");
+		return this.call(new EmbeddingRequest(texts, EmbeddingOptions.builder().build()))
+			.getResults()
+			.stream()
+			.map(Embedding::getOutput)
+			.toList();
+	}
+
+	/**
+	 * Embeds a batch of texts into vectors and returns the {@link EmbeddingResponse}.
+	 * @param texts list of texts to embed.
+	 * @return the embedding response.
+	 */
+	default EmbeddingResponse embedForResponse(List<String> texts) {
+		Assert.notNull(texts, "Texts must not be null");
+		return this.call(new EmbeddingRequest(texts, EmbeddingOptions.builder().build()));
+	}
+
+	/**
+	 * Embeds a batch of documents into vectors, in batches chosen by the batching strategy.
+	 */
+	default List<float[]> embed(List<Document> documents, @Nullable EmbeddingOptions options,
+			BatchingStrategy batchingStrategy) {...}
+
+	/**
+	 * @return the number of dimensions of the embedded vectors.
+	 */
+	default int dimensions() {
+		return embed("Test String").length;
+	}
+
+}
+----
+
+嵌入方法提供了将文本转换为嵌入、容纳单个字符串、结构化 `Document` 对象或批量文本的各种选项。
+
+为嵌入文本提供了多种快捷方法，包括 `embed(String text)` 方法，该方法接受单个字符串并返回相应的嵌入向量。
+所有快捷方式都是围绕 `call` 方法实现的，这是调用嵌入模型的主要方法。
+
+`getEmbeddingContent(Document)` 方法控制如何在嵌入之前从 `Document` 中提取文本。
+默认情况下，它返回 `Document.getText()`，但支持 `MetadataMode` 的嵌入模型实现（例如 OpenAI 或 Mistral AI）会覆盖此方法以返回 `Document.getFormattedContent(MetadataMode)`，确保配置时发送到嵌入 API 的文本中包含文档元数据。
+该方法由向量存储依赖的批处理嵌入路径使用。
+
+嵌入作为数值向量 `float[]` 返回。
+
+`embedForResponse` 方法提供更全面的输出，可能包括有关嵌入的附加信息。
+
+`embed(List<Document>, EmbeddingOptions, BatchingStrategy)` 方法是向量存储使用的批处理路径：`BatchingStrategy` 将文档拆分为符合嵌入 API 限制的批次。
+
+`dimensions()` 方法返回嵌入向量的大小。
+默认情况下它嵌入一个测试字符串，因此它调用嵌入模型；知道其尺寸的实现会覆盖它。
+
+==== 嵌入请求
+
+`EmbeddingRequest` 是一个 `ModelRequest`，它采用文本对象列表和可选的嵌入请求选项。
+以下清单显示了 EmbeddingRequest 类的截断版本，不包括构造函数和其他实用方法：
+
+[source,java]
+----
+public class EmbeddingRequest implements ModelRequest<List<String>> {
+	private final List<String> inputs;
+	private final EmbeddingOptions options;
+	// other methods omitted
+}
+----
+
+==== 嵌入响应
+
+`EmbeddingResponse`类的结构如下：
+
+[source,java]
+----
+public class EmbeddingResponse implements ModelResponse<Embedding> {
+
+	private List<Embedding> embeddings;
+	private EmbeddingResponseMetadata metadata = new EmbeddingResponseMetadata();
+	// other methods omitted
+}
+----
+
+`EmbeddingResponse` 类保存 AI 模型的输出，每个 `Embedding` 实例包含来自单个文本输入的结果向量数据。
+
+`EmbeddingResponse` 类还带有关于 AI 模型响应的 `EmbeddingResponseMetadata` 元数据。
+
+==== 嵌入
+
+`Embedding` 表示单个嵌入向量。
+
+[source,java]
+----
+public class Embedding implements ModelResult<float[]> {
+	private float[] embedding;
+	private Integer index;
+	private EmbeddingResultMetadata metadata;
+	// other methods omitted
+}
+----
+
+== 可用实现 [[可用实现]]
+
+xref:integrations/models/index.adoc[Model Providers] 页面列出了实现嵌入模型的提供程序。
+其中一些无需托管服务即可运行：xref:integrations/models/transformers.adoc[Transformers (ONNX)] 和社区维护的 xref:integrations/models/jinfer/embeddings.adoc[Quixotic AI Jinfer] 在 JVM 内计算嵌入，以及在您自己的计算机上计算 xref:integrations/models/ollama/embeddings.adoc[Ollama]。

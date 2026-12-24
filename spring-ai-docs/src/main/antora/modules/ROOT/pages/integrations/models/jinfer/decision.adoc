@@ -1,0 +1,242 @@
+= 不切实际的 AI 决策模型
+
+https://github.com/qxoticai/qxotic/tree/main/jinfer[jinfer] 是来自 https://qxotic.ai[Quixotic AI] 项目的纯 JVM 推理引擎。
+它通过 xref:models/decision.adoc[决策模型] API 在应用程序的 JVM 内运行 GGUF 决策模型，无需 API 密钥或外部服务。
+决策模型从一组已知的可能结果（例如是或否、几个类别之一或等级中的一个级别）中选择一个结果，并告诉您每个结果的可能性有多大。
+
+`JinferDecisionModel` 在模型的一次前向传递中回答呼叫的所有问题，而不生成文本。
+
+NOTE: jinfer Spring AI 集成是由 Quixotic AI 项目维护的外部模块，而不是 Spring AI 存储库的一部分。
+其工件发布到 `com.qxotic` 组下的 Maven Central。
+有关最新详细信息，请参阅 https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-spring-ai[jinfer Spring AI README]。
+
+== 先决条件
+
+* 与 xref:integrations/models/jinfer/chat.adoc#_prerequisites[Quixotic AI Chat] 相同的 Java 25、JVM 标志和 Spring Boot 要求。
+* 类路径上的决策模型系列：
++
+[cols="3,4,2", stripes=even]
+|====
+| 模型|输入 |神器
+| https://huggingface.co/LiquidAI/d1-2B-GGUF[液体 AI d1] |文字、图像和视频 | `jinfer-lfm3`
+| https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF[液体 AI d1-Omni] |文字、图像、视频和音频| `jinfer-lfm3`
+| https://huggingface.co/ggml-org/vllm-d3-mini-GGUF[vLLM 语义路由器 d3]（edge、lite、nano 和 mini）|文字和图像| `jinfer-qwen35`
+|====
+
+模型配置为本地 `.gguf` 路径或 xref:integrations/models/jinfer/chat.adoc#_model_references[模型参考]，例如 `LiquidAI/d1-2B-GGUF:Q8_0`。
+当应用程序启动时或您自己构建模型时，会下载模型引用，然后进行缓存。
+不需要 API 密钥或外部服务。
+
+== 自动配置
+
+添加 jinfer Spring Boot 启动器和决策模型系列。
+导入两个 BOM，如 xref:integrations/models/jinfer/chat.adoc#_auto_configuration[Quixotic AI Chat] 中所示。
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-spring-ai-spring-boot-starter</artifactId>
+</dependency>
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-lfm3</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'com.qxotic:jinfer-spring-ai-spring-boot-starter'
+    implementation 'com.qxotic:jinfer-lfm3'
+}
+----
+======
+
+[[decision-properties]]
+=== 决策属性
+
+[NOTE]
+====
+`spring.ai.model.decision` 属性启用和禁用自动配置决策。
+
+要启用它，请设置 `spring.ai.model.decision=jinfer`。
+对于嵌入，单独设置`spring.ai.jinfer.decision.model`并不能启用它。
+
+要禁用它，请保留 `spring.ai.model.decision` 未设置或将其设置为任何其他值，例如 `none`。
+====
+
+前缀`spring.ai.jinfer.decision`是配置jinfer决策模型的属性前缀。
+
+[cols="3,6,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision | spring.AI.model.decision启用 jinfer 决策模型。将其设置为 `jinfer`。 | -
+| spring.AI.jinfer.decision.model | spring.AI.jinfer.decision.model | *必需。* 决策模型的本地 GGUF 路径或模型参考。 | -
+| spring.AI.jinfer.decision.companions.media |模型的多模式投影仪 (`mmproj`)，作为路径或模型参考给出。图像、视频和音频输入所需。 | -
+| spring.AI.jinfer.decision.context-capacity | spring.AI.jinfer.decision.context-capacity | spring.AI.jinfer.decision.context-capacity输入的上限及其问题，在 Token 中，其中每一行媒体嵌入都算作一个 Token。 `0` 使用 4096，或者模型较小时的最大上下文长度。 `-1` 使用模型的最大上下文长度。高于模型最大值的值在启动时会失败。 | `0`
+| spring.AI.jinfer.decision.independent | spring.AI.jinfer.decision.independent | spring.AI.jinfer.decision.independent | spring.AI.jinfer.decision.independent像单独询问一样回答电话中的每个问题。参见 <<independent-questions>>。 | `false`
+|====
+
+Liquid AI 的 d1 及其用于图像和视频输入的投影仪的配置如下所示：
+
+[source,yaml]
+----
+spring:
+  ai:
+    model:
+      decision: jinfer
+    jinfer:
+      decision:
+        model: LiquidAI/d1-2B-GGUF:Q8_0
+        companions:
+          media: LiquidAI/d1-2B-GGUF/mmproj-d1-2B-F16.gguf
+----
+
+自动配置创建一个 `JinferDecisionModel` bean，除非应用程序定义了自己的 `DecisionModel` bean。
+Spring 在应用程序关闭时关闭 bean，从而释放模型权重。
+要更改视频帧的采样方式，请声明 `VideoSampler` bean。
+
+== 运行时选项
+
+`JinferDecisionModel` 没有选项类。
+模型、上下文容量和 `independent` 设置在模型构建时是固定的。
+
+便携式 `DecisionOptions` 被接受，但与加载模型不同的 `model` 选项在 `UnsupportedOperationException` 中失败，因为每个 `JinferDecisionModel` 都绑定到一个 GGUF 文件。
+加载模型的名称就是它的文件名，例如`d1-2B-Q8_0.gguf`。
+
+[[independent-questions]]
+== 一通电话问几个问题
+
+默认情况下，电话问题的处理方式与模型训练时处理多个问题的方式相同。
+d1 和 d1-Omni 会针对一次调用的所有问题读取一次输入，这比每个问题调用一次要快几倍。
+作为交换，这些问题并不是彼此孤立的，因此答案可以随着通话中的其他问题而变化。
+
+在构建器上设置 `spring.ai.jinfer.decision.independent=true` 或 `independent(true)`，以回答每个问题，就像单独询问一样。
+d3 没有接受过同时阅读多个问题的训练，因此它会单独回答每个问题。
+
+== 支持的功能
+
+[cols="3,2,5"]
+|====
+| 特色 |支持 |笔记
+
+| 文字输入 |是的 |
+| 文字与媒体 |是的 | d1 读取图像和视频，d1-Omni 还读取音频，d3 读取图像。
+必须配置 `media` 配套。
+将视频作为本地文件提供，并在 `new Media(mimeType, uri)` 中使用 `file:` URI：内联视频字节和远程 URL 失败。
+视频帧是用`ffmpeg`采样的，必须在`PATH`上。
+| 字段输入|是的 |这些字段以 JSON 形式发送到模型，d1 是在其上进行训练的，因此使用 `LinkedHashMap` 来保持它们的顺序。
+保存内容部分的字段作为其文本发送，并且其媒体被添加到输入中。
+仅保存媒体的字段作为其媒体类型发送，例如 `image`。
+| 对话输入|是的 |对话以 `{"messages": [...]}` 转录本的形式发送，正如 System One 集成发送的那样。
+发送工具调用和工具结果，而不发送推理。
+保存媒体的消息失败并显示 `UnsupportedOperationException`，因此请改为使用 `content(...)` 传递媒体。
+| 概率|是的 |对于所有三种问题。
+| 信心|是的 |对于选择和评分答案：最可能的选项或级别的概率。
+| 拒绝 |没有 |
+| 响应 ID |没有 | `response.getMetadata().getId()` 是 `null`。
+| 模型名称 |是的 |加载的 GGUF 的文件名，或 `null`（对于根据代码加载的权重构建的模型）。
+| Token 用法 |是的 |输入 Token 是调用读取的 Token，其中介质嵌入的每一行都算作一个 Token。
+决策不会生成文本，因此输出 Token 是 `0`。
+|====
+
+`ChoiceAnswer` 选择最有可能的选项，并且当几个选项的可能性相同时列出第一个选项。
+`ScoreAnswer` 的 `getValue()` 是预期水平，即按概率加权的平均水平。
+
+例如，要询问客户随消息发送的照片：
+
+[source,java]
+----
+Media photo = new Media(MimeTypeUtils.IMAGE_JPEG, new FileSystemResource("parcel.jpg"));
+
+DecisionResponse response = decisionModel.call(DecisionPrompt.builder()
+    .content(TextPart.of("The parcel arrived like this. Can I get a refund?"),
+            MediaPart.of(photo))
+    .question("damaged", YesNoQuestion.of("Is the parcel damaged?"))
+    .build());
+----
+
+== 可观察性
+
+Spring AI 将调用观察为 `decision` 操作，其中 `jinfer` 作为 `gen_ai.system` 键，加载的 GGUF 的文件名作为 `gen_ai.request.model` 键。
+自动配置使用应用程序的 `ObservationRegistry` 和可选的 `DecisionModelObservationConvention` bean。
+当您自己构建模型时，请在构建器上使用 `observationRegistry(...)` 和 `observationConvention(...)` 传递它们。
+请参阅 xref:observability/index.adoc#_decision_model[决策模型可观测性]。
+
+== 并发和资源
+
+`JinferDecisionModel` 一次处理一个调用：并发调用在公平队列中等待。
+对于并行调用，构建多个实例。
+要在它们之间共享权重，请将模型加载到您的代码使用 `Models.loadDecisionModel(path, arena, companions)` 管理的区域中，并使用 `model(loaded)` 构建每个实例。
+在关闭竞技场之前关闭实例。
+
+`close()` 等待正在进行的调用完成，然后释放模型状态和实例加载的权重。
+稍后的调用失败并显示 `IllegalStateException`。
+
+include::partial$decision/sample-controller.adoc[]
+
+== 手动配置
+
+要在没有 Spring Boot 自动配置的情况下使用 jinfer，请将启动器替换为 `com.qxotic:jinfer-spring-ai` 并保留 BOM 和模型系列：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-spring-ai</artifactId>
+</dependency>
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-lfm3</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'com.qxotic:jinfer-spring-ai'
+    implementation 'com.qxotic:jinfer-lfm3'
+}
+----
+======
+
+然后构建模型：
+
+[source,java]
+----
+try (var decisionModel = JinferDecisionModel.builder()
+        // or .modelPath(Path.of("d1-2B-Q8_0.gguf"))
+        .model("LiquidAI/d1-2B-GGUF:Q8_0")
+        // the projector, for images and video
+        .companion("media", "LiquidAI/d1-2B-GGUF/mmproj-d1-2B-F16.gguf")
+        .build()) {
+
+    DecisionResponse response = decisionModel.call(DecisionPrompt.builder()
+include::partial$decision/example-questions.adoc[indent=8]
+        .build());
+
+include::partial$decision/example-answers.adoc[indent=4]
+}
+----
+
+当您自己构建模型时，您的应用程序拥有它：使用 try-with-resources 或在关闭时关闭它。
+使用 `companionPath(capability, path)` 配置本地配套文件。
+
+== 相关页面
+
+* xref:integrations/models/jinfer/chat.adoc[Quixotic AI 聊天]
+* xref:integrations/models/jinfer/embeddings.adoc[Quixotic AI 嵌入和重新排名]
+* xref:models/decision.adoc[决策模型 API]

@@ -1,0 +1,424 @@
+= 语义缓存
+
+语义缓存是一种强大的优化技术，它利用 Redis 矢量搜索功能根据用户查询的“语义相似性”而不是精确的字符串匹配来缓存和检索 AI 聊天响应。
+即使用户以不同的方式表达相似的问题，这也可以实现智能响应的重用。
+
+== 为什么要进行语义缓存？
+
+传统的缓存依赖于精确的键匹配，当用户使用不同的措辞提出语义相同的问题时，就会失败：
+
+* “法国的首都是哪里？”
+* “告诉我法国的首都”
+* “哪个城市是法国的首都？”
+
+所有三个查询都有相同的答案，但传统缓存会将它们视为不同的请求，从而导致冗余的大语言模型 API 调用。
+语义缓存通过使用向量嵌入比较查询的*含义*来解决这个问题。
+
+**好处：**
+
+* **降低 API 成本**：避免对昂贵的大语言模型 API 进行冗余调用
+* **更低的延迟**：立即返回缓存的响应，而不是等待模型推理
+* **提高可扩展性**：处理更高的查询量，而不会成比例地增加 API 成本
+* **一致的响应**：对于语义相似的问题返回相同的答案
+
+== 自动配置
+
+Spring AI 为 Redis 语义缓存提供 Spring Boot 自动配置。
+没有启动器。
+将自动配置、语义缓存模块、`spring-ai-transformers`（自动配置在类路径上需要它）和 Spring Boot 的 Redis 启动器添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-autoconfigure-vector-store-redis-semantic-cache</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-redis-semantic-cache</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-transformers</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-data-redis</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-autoconfigure-vector-store-redis-semantic-cache'
+    implementation 'org.springframework.ai:spring-ai-redis-semantic-cache'
+    implementation 'org.springframework.ai:spring-ai-transformers'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+}
+----
+
+自动配置通过 Spring Boot 从 `spring.data.redis.*` 属性创建的 `JedisConnectionFactory` 连接到 Redis。
+Spring Boot默认使用Lettuce，所以设置`spring.data.redis.client-type=jedis`； Jedis 附带 `spring-ai-redis-semantic-cache`。
+
+TIP: 自动配置提供了针对语义缓存优化的默认嵌入模型 (`redis/langcache-embed-v1`)。
+您可以通过提供自己的 `EmbeddingModel` bean 来覆盖它。
+
+[[semantic-cache-properties]]
+== 配置属性
+
+以 `spring.ai.vectorstore.redis.semantic-cache.*` 开头的属性配置语义缓存：
+
+[cols="2,5,1",stripes=even]
+|===
+|物业 |描述 |默认值
+
+|`spring.ai.vectorstore.redis.semantic-cache.enabled`|启用或禁用语义缓存 | `true`
+|`spring.ai.vectorstore.redis.semantic-cache.similarity-threshold`|缓存命中的相似度阈值 (0.0-1.0)。较高的值需要更紧密的语义匹配。 | `0.95`
+|`spring.ai.vectorstore.redis.semantic-cache.index-name`|缓存条目的 Redis 搜索索引的名称 | `semantic-cache-index`
+|`spring.ai.vectorstore.redis.semantic-cache.prefix`| Redis 中缓存条目的键前缀 | `semantic-cache:`
+|`spring.ai.vectorstore.redis.semantic-cache.ttl`|由自动配置的 `SemanticCacheAdvisor` 缓存的响应的生存时间，例如 `1h`。未设置时，缓存的响应永远不会过期。 | -
+|===
+
+Redis 主机、端口和凭据是 Spring Boot 的 `spring.data.redis.*` 属性。
+
+`application.yml` 中的示例配置：
+
+[source,yaml]
+----
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      client-type: jedis
+  ai:
+    vectorstore:
+      redis:
+        semantic-cache:
+          enabled: true
+          similarity-threshold: 0.85
+          index-name: my-app-cache
+          prefix: "my-app:semantic-cache:"
+----
+
+== 使用 SemanticCacheAdvisor
+
+`SemanticCacheAdvisor` 与 Spring AI 的 `ChatClient` Advisor 图案无缝集成。
+它自动缓存响应并返回类似查询的缓存结果。
+Advisor 需要一个 `SemanticCacheScopeResolver` 来决定哪些请求可以共享缓存的响应，请参阅 <<semantic-cache-scope>>：
+
+[source,java]
+----
+@Autowired
+private SemanticCache semanticCache;
+
+@Autowired
+private ChatModel chatModel;
+
+public void example() {
+    // Create the cache advisor, sharing cached responses across all users
+    SemanticCacheAdvisor cacheAdvisor = SemanticCacheAdvisor.builder()
+        .cache(semanticCache)
+        .scopeResolver(request -> "shared")
+        .build();
+
+    // First query - calls the LLM and caches the response
+    ChatResponse response1 = ChatClient.builder(chatModel)
+        .build()
+        .prompt("What is the capital of France?")
+        .advisors(cacheAdvisor)
+        .call()
+        .chatResponse();
+
+    // Similar query - returns cached response (no LLM call)
+    ChatResponse response2 = ChatClient.builder(chatModel)
+        .build()
+        .prompt("Tell me the capital city of France")
+        .advisors(cacheAdvisor)
+        .call()
+        .chatResponse();
+
+    // response1 and response2 contain the same cached answer
+}
+----
+
+Advisor 自动：
+
+1. 在调用大语言模型之前检查缓存中是否有语义相似的查询
+2. 当发现匹配高于相似度阈值时返回缓存的响应
+3. 成功调用大语言模型后缓存新响应
+4. 支持同步和流式输出聊天操作
+
+NOTE: 当应用程序定义 `SemanticCacheScopeResolver` bean 时，自动配置仅注册 `SemanticCacheAdvisor` bean。
+
+[[semantic-cache-scope]]
+== 缓存范围
+
+语义缓存将针对一个请求生成的响应返回给任何其他语义相似的请求。
+在多用户应用程序中，另一个用户向另一个用户询问类似的问题可能会访问他们的数据。
+
+为了防止这种情况，`SemanticCacheAdvisor` 需要 `SemanticCacheScopeResolver`。
+解析器可以访问 `ChatClientRequest` 并返回请求的范围，例如租户或用户标识符。
+缓存的响应仅在解析到同一范围的请求之间共享。
+当解析器返回 `null` 或空白字符串时，请求将绕过缓存：不会从缓存中读取或写入任何内容。
+
+一种方法是将范围作为 Advisor 参数传递，该参数最终出现在请求上下文中：
+
+[source,java]
+----
+@Bean
+public SemanticCacheScopeResolver semanticCacheScopeResolver() {
+    return request -> (String) request.context().get("tenantId");
+}
+
+// For each request
+ChatResponse response = chatClient.prompt()
+    .user("What is my account balance?")
+    .advisors(a -> a.param("tenantId", tenantId))
+    .call()
+    .chatResponse();
+----
+
+IMPORTANT: 范围必须来自受信任的来源，例如经过身份验证的主体，而不是来自最终用户可以选择的值。
+对于流式输出请求，解析器可能在与发出请求的线程不同的线程上调用，因此优先使用请求上下文而不是线程绑定
+状态，例如 SpringSecurity `SecurityContextHolder`。
+
+仅当所有用户都打算共享相同的缓存响应时才返回常量。
+
+== 直接缓存使用
+
+您还可以直接与 `SemanticCache` 交互以进行细粒度控制：
+
+[source,java]
+----
+@Autowired
+private SemanticCache semanticCache;
+
+// Store a response with a query
+semanticCache.set("What is the capital of France?", chatResponse);
+
+// Store with TTL (time-to-live) for automatic expiration
+semanticCache.set("What's the weather today?", weatherResponse, Duration.ofHours(1));
+
+// Retrieve a semantically similar response
+Optional<ChatResponse> cached = semanticCache.get("Tell me France's capital");
+
+if (cached.isPresent()) {
+    // Use the cached response
+    String answer = cached.get().getResult().getOutput().getText();
+}
+
+// Clear all cached entries
+semanticCache.clear();
+----
+
+== 手动配置
+
+为了获得更多控制，您可以手动配置语义缓存组件：
+
+[source,java]
+----
+@Configuration
+public class SemanticCacheConfig {
+
+    @Bean
+    public RedisClient jedisClient() {
+        return RedisClient.builder().hostAndPort("localhost", 6379).build();
+    }
+
+    @Bean
+    public SemanticCache semanticCache(RedisClient jedisClient, EmbeddingModel embeddingModel) {
+        return DefaultSemanticCache.builder()
+            .jedisClient(jedisClient)
+            .embeddingModel(embeddingModel)
+            .distanceThreshold(0.3)           // Lower = stricter matching
+            .indexName("my-semantic-cache")
+            .prefix("cache:")
+            .build();
+    }
+
+    @Bean
+    public SemanticCacheAdvisor semanticCacheAdvisor(SemanticCache cache) {
+        return SemanticCacheAdvisor.builder()
+            .cache(cache)
+            .scopeResolver(request -> (String) request.context().get("tenantId"))
+            .build();
+    }
+}
+----
+
+== 使用命名空间进行缓存隔离
+
+对于多租户应用程序或当您需要单独的缓存空间时，请使用不同的索引名称来隔离缓存条目：
+
+[source,java]
+----
+// Create isolated caches for different users or contexts
+SemanticCache user1Cache = DefaultSemanticCache.builder()
+    .jedisClient(jedisClient)
+    .embeddingModel(embeddingModel)
+    .indexName("user-1-cache")
+    .build();
+
+SemanticCache user2Cache = DefaultSemanticCache.builder()
+    .jedisClient(jedisClient)
+    .embeddingModel(embeddingModel)
+    .indexName("user-2-cache")
+    .build();
+
+// Each user gets their own isolated cache space
+SemanticCacheAdvisor user1Advisor = SemanticCacheAdvisor.builder()
+    .cache(user1Cache)
+    .scopeResolver(request -> "user-1")
+    .build();
+----
+
+== 系统提示词隔离
+
+作用域是 `SemanticCacheAdvisor` 的唯一隔离边界：不同系统提示词的请求共享作用域内的缓存响应。
+具有多个 AI 角色或上下文相关行为的应用程序可以通过将系统提示词包含在范围中来隔离它们，以便使用不同系统提示词的相同用户查询返回不同的缓存响应。
+
+[source,java]
+----
+SemanticCacheAdvisor cacheAdvisor = SemanticCacheAdvisor.builder()
+    .cache(semanticCache)
+    .scopeResolver(request -> {
+        String tenantId = (String) request.context().get("tenantId");
+        // No tenant, no scope: bypass the cache instead of sharing a "null" scope
+        return (tenantId != null) ? tenantId + "|" + request.prompt().getSystemMessage().getText() : null;
+    })
+    .build();
+
+// Query with technical support persona
+ChatResponse technicalResponse = ChatClient.builder(chatModel)
+    .build()
+    .prompt()
+    .system("You are a technical support specialist. Provide detailed technical answers.")
+    .user("How do I reset my password?")
+    .advisors(cacheAdvisor)
+    .call()
+    .chatResponse();
+
+// Same query with customer service persona - cache MISS (different context)
+ChatResponse serviceResponse = ChatClient.builder(chatModel)
+    .build()
+    .prompt()
+    .system("You are a friendly customer service agent. Keep responses brief and helpful.")
+    .user("How do I reset my password?")
+    .advisors(cacheAdvisor)
+    .call()
+    .chatResponse();
+
+// Same query with technical support persona again - cache HIT
+ChatResponse technicalAgain = ChatClient.builder(chatModel)
+    .build()
+    .prompt()
+    .system("You are a technical support specialist. Provide detailed technical answers.")
+    .user("How do I reset my password?")
+    .advisors(cacheAdvisor)
+    .call()
+    .chatResponse();
+// Returns the cached technical response
+----
+
+**它是如何工作的：**
+
+Advisor 计算范围的确定性哈希，并在存储和检索缓存响应时将其用作元数据过滤器：
+
+* 相同范围+语义相似的用户问题→缓存命中
+* 不同的范围→缓存未命中，无论用户问题如何
+* 使用上面的范围解析器，不同的系统提示词会导致不同的范围，从而导致缓存未命中
+
+== 上下文感知缓存 API
+
+对于高级用例，您可以直接使用上下文感知缓存方法：
+
+[source,java]
+----
+// Store with explicit context hash
+String contextHash = "technical-support-context";
+semanticCache.set("How do I reset my password?", response, contextHash);
+
+// Retrieve with context filtering
+Optional<ChatResponse> cached = semanticCache.get("How do I reset my password?", contextHash);
+
+// Different context hash returns empty (no match)
+Optional<ChatResponse> otherContext = semanticCache.get("How do I reset my password?", "billing-context");
+----
+
+== 调整相似度阈值
+
+相似性阈值确定查询必须与缓存条目匹配的紧密程度才能被视为命中。
+阈值表示为 0.0 到 1.0 之间的值：
+
+* **更高的阈值（例如，0.95）**：需要非常接近的语义匹配。
+减少误报，但可能会错过有效的缓存命中。
+* **较低阈值（例如 0.70）**：允许更广泛的语义匹配。
+提高缓存命中率，但可能返回不太相关的缓存响应。
+
+[source,java]
+----
+// Strict matching - only very similar queries hit the cache
+SemanticCache strictCache = DefaultSemanticCache.builder()
+    .jedisClient(jedisClient)
+    .embeddingModel(embeddingModel)
+    .distanceThreshold(0.2)  // Strict (distance-based, lower = stricter)
+    .build();
+
+// Lenient matching - broader semantic similarity accepted
+SemanticCache lenientCache = DefaultSemanticCache.builder()
+    .jedisClient(jedisClient)
+    .embeddingModel(embeddingModel)
+    .distanceThreshold(0.5)  // Lenient
+    .build();
+----
+
+TIP: 从较高的阈值（更严格的匹配）开始，然后根据应用程序对语义变化的容忍度逐渐降低阈值。
+
+== TTL 和缓存过期
+
+缓存的响应可以配置生存时间 (TTL) 以自动过期。
+这对于时间敏感的数据至关重要：
+
+[source,java]
+----
+// Cache weather data for 1 hour
+semanticCache.set("What's the weather in New York?", weatherResponse, Duration.ofHours(1));
+
+// Cache general knowledge indefinitely (no TTL)
+semanticCache.set("What is photosynthesis?", scienceResponse);
+
+// Redis automatically removes expired entries
+----
+
+默认情况下，`SemanticCacheAdvisor` 存储没有 TTL 的缓存响应，因此它们永远不会过期。
+在 Advisor 上配置 TTL，或使用自动配置的 Advisor 的 `spring.ai.vectorstore.redis.semantic-cache.ttl` 属性来使其过期。
+这也限制了为一个请求生成的响应对同一范围的其他请求可用的时间：
+
+[source,java]
+----
+SemanticCacheAdvisor cacheAdvisor = SemanticCacheAdvisor.builder()
+    .cache(semanticCache)
+    .scopeResolver(request -> (String) request.context().get("tenantId"))
+    .ttl(Duration.ofHours(1))
+    .build();
+----
+
+NOTE: TTL 要求 `DefaultSemanticCache` 由 `RedisVectorStore` 支持，否则存储响应会因 `UnsupportedOperationException` 而失败，而不是存储永不过期的条目。
+
+== 它是如何运作的
+
+语义缓存使用以下流程进行操作：
+
+1. **查询嵌入**：当查询到达时，使用配置的`EmbeddingModel`将其转换为向量嵌入
+
+2. **矢量搜索**：使用上下文哈希（Advisor 始终将其作为范围的哈希传递），Redis 运行 KNN 搜索，查找具有相同 `context_hash` 的 5 个最近条目，并将这些条目保持在阈值内。
+如果没有上下文哈希，当您直接调用 `SemanticCache` 时，它会运行范围查询 (ZZT1​​ZZ)，返回相似性阈值内的缓存条目。
+
+3. **缓存命中**：如果找到语义相似的查询，则立即返回缓存的`ChatResponse`
+
+4. **缓存未命中**：如果未找到匹配项，则查询将继续到大语言模型，并且响应将被缓存以供将来使用
+
+该实现利用 Redis 的高效矢量索引（HNSW 算法）进行快速相似性搜索，即使缓存大小很大。

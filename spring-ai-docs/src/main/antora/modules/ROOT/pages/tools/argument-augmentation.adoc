@@ -1,0 +1,65 @@
+[[tool-argument-augmentation]]
+= 工具参数增强
+
+Spring AI 提供了一个实用程序，用于使用附加参数动态增强工具输入模式。
+这使您可以从模型中捕获额外的信息，例如推理、置信度或元数据，而无需修改底层工具实现。
+模型看到增强的模式并填充额外的字段；您的代码通过消费者接收它们；原始工具仅接收其预期参数，未更改。
+
+常见用例：
+
+* **内部思考/推理** — 在执行工具之前捕获模型的逐步推理。
+* **记忆增强** — 提取见解并存储在长期记忆中。
+* **分析和跟踪** — 收集元数据、用户意图或使用模式。
+* **多代理协调** — 传递代理标识符或协调信号。
+
+image::tools/spring-ai-tool-arg-augmenter.png[Tool Argument Augmentation, width=700, align="center"]
+
+[[augmentation-quick-start]]
+== 快速入门
+
+将增强参数定义为 Java 记录：
+
+[source,java]
+----
+public record AgentThinking(
+    @ToolParam(description = "Your reasoning for calling this tool", required = true)
+    String innerThought,
+
+    @ToolParam(description = "Confidence level (low, medium, high)", required = false)
+    String confidence
+) {}
+----
+
+用 `AugmentedToolCallbackProvider` 包裹你的工具：
+
+[source,java]
+----
+AugmentedToolCallbackProvider<AgentThinking> provider = AugmentedToolCallbackProvider
+    .<AgentThinking>builder()
+    .toolObject(new WeatherTools())     // wrap the original tools
+    .argumentType(AgentThinking.class)  // augmentation schema type
+    .argumentConsumer(event -> {        // receives the augmented arguments; required
+        AgentThinking thinking = event.arguments();
+        log.info("Tool: {} | Reasoning: {}", event.toolDefinition().name(), thinking.innerThought());
+    })
+    .removeExtraArgumentsAfterProcessing(true)
+    .build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultTools(provider)
+    .build();
+----
+
+大语言模型会看到带有附加字段的增强架构。
+您的消费者收到 `AgentThinking` 记录；原始工具仅接收其预期参数。
+
+[[augmentation-components]]
+== 核心组件
+
+* `AugmentedToolCallbackProvider<T>` — 包装工具对象或提供者，用指定的记录类型扩充所有工具。
+* `AugmentedToolCallback<T>` — 包装各个 `ToolCallback` 实例。
+* `AugmentedArgumentEvent<T>` — 包含面向消费者的 `toolDefinition()`、`rawInput()` 和 `arguments()`。
+* `ToolInputSchemaAugmenter` — 用于模式操作的低级实用程序。
+
+`AugmentedToolCallbackProvider`（默认`true`）的`removeExtraArgumentsAfterProcessing`选项控制是否将扩充参数传递给原始工具； `AugmentedToolCallback` 构造函数需要它。
+如果该工具可以忽略额外字段并且您希望将它们保留在输入中，请将其设置为 `false`。

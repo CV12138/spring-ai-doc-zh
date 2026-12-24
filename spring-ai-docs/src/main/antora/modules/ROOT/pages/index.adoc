@@ -1,0 +1,103 @@
+[[introduction]]
+= Spring AI是什么
+
+Spring AI 是一个应用程序框架，用于使用 Spring 构建由 AI 驱动的应用程序。
+它为 AI 模型、向量存储和工具提供可移植的抽象，因此您编写的代码不依赖于某个提供商。
+
+NOTE: Spring AI 解决了 AI 集成的基本挑战：将企业数据和 API 与 AI 模型连接起来。
+
+image::spring-ai-overview.svg[Spring AI connects your application to AI models,860,opts=inline]
+
+Spring AI 位于您的应用程序和模型之间。
+一方面，它为模型提供了所需的上下文：您的提示词、您的文档和对话的记忆。
+另一方面，它将模型的工作带入您的应用程序中：答案为 Java 类型，并调用您自己的方法和服务。
+
+== 您可以构建什么
+
+* *使用 xref:chatclient/index.adoc[ChatClient] 和 xref:memory/session/index.adoc[会话记忆] 进行对话的助手和聊天应用程序*。
+* *对您自己的文档进行问答*，使用 xref:rag/index.adoc[检索增强生成] 和 xref:integrations/vector-stores/index.adoc[向量存储]。
+* *采取行动的 xref:agents/index.adoc[Agents]*，让模型以 xref:tools/index.adoc[tools] 的形式调用您的 Java 方法，或通过 xref:mcp/index.adoc[Model Context Protocol] 到达外部系统，并在重要的情况下由人员 xref:tools/confirmation.adoc[批准]。
+* *通过使用 xref:structured-output/index.adoc[结构化输出] 将模型输出映射到 Java 类型，返回数据而不是散文的应用程序。
+* *看、听和说的应用程序*，使用 xref:multimodality.adoc[多模式输入] 和 xref:models/index.adoc[图像和音频模型 API]。
+
+== 构建块
+
+下图显示了Spring AI的部件。
+绿色部分属于Spring AI，紫色部分在https://github.com/spring-projects-experimental[spring-projects-experimental]中孵化，然后成为Spring AI的一部分，蓝色部分是https://github.com/spring-ai-community[Spring AI Community]的项目。
+浅蓝色模型提供程序是 xref:integrations/community/index.adoc[社区维护的集成]，其提供程序在自己的存储库中维护。
+选择一个部件以转到其文档。
+
+image::spring-ai-project-map.svg[The building blocks of Spring AI,920,opts=inline]
+
+该表描述了主要构建块：
+
+[cols="1,3", options="header"]
+|===
+| 构建块|它的作用
+
+| xref:chatclient/index.adoc[ChatClient]
+| 流利的 API，用于与聊天模型对话，风格与 `WebClient` 和 `RestClient` 类似。
+
+| xref:models/index.adoc[模型 API]
+| 用于聊天、嵌入、图像、音频、审核和决策模型的便携式界面。
+聊天、文本转语音和转录模型也可以流式传输其输出。
+
+| xref:prompts/index.adoc[提示词]
+| 发送到模型的文本的消息和模板。
+
+| xref:advisors/index.adoc[Advisor]
+| 围绕模型调用的拦截器添加内存、检索、工具调用、日志记录和其他重复模式。
+
+| xref:tools/index.adoc[刀具调用]
+| 让模型请求执行 `@Tool` 方法以获取信息或采取操作。
+一个人可以在 xref:tools/confirmation.adoc[运行之前批准一个工具调用]，而 xref:tools/tool-search.adoc[工具搜索] 在有很多工具时使提示词保持较小。
+
+| xref:mcp/index.adoc[模型上下文协议]
+| 对于两代协议（包括 2026-07-28 修订版），客户端和服务器支持使用 MCP 服务器并向 AI 生态系统公开 Spring 服务。
+
+| xref:memory/index.adoc[内存]
+| 跨请求保持对话。
+xref:memory/session/index.adoc[会话记忆]将其存储为事件日志，在其增长时对其进行压缩，并让模型对其进行搜索。
+
+| xref:rag/index.adoc[检索增强生成]
+| 通过用于摄取的 xref:rag/etl/index.adoc[ETL pipeline] 和带有元数据过滤器的便携式 xref:rag/vector-store/index.adoc[vector 存储 API] 将数据引入模型。
+
+| xref:structured-output/index.adoc[结构化输出]
+| 将模型输出映射到 Java 类型。
+
+| xref:agents/index.adoc[Agent]
+| 将这些块组合到应用程序中，模型在其中使用 xref:agents/chat-client.adoc[`ChatClient`] 或孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API 来决定下一步做什么，并组合到多个模型调用的 xref:agents/patterns.adoc[workflows] 中。
+
+| xref:evaluation/index.adoc[评估与测试]
+| 用于评估生成的内容以及在测试中本地运行模型和存储的实用程序。
+
+| xref:observability/index.adoc[可观测性]
+| AI 操作的指标和跟踪。
+
+| xref:resilience/index.adoc[弹性和安全性]
+| 重试失败的模型调用，并使用护栏和审核模型阻止不需要的输入。
+|===
+
+Spring Boot 自动配置和启动器可用于模型提供程序、向量存储、MCP 客户端和服务器以及会话存储。
+请参阅 xref:reference/modules.adoc[模块和启动器]。
+
+== 要求
+
+Spring AI 需要 Java 17 或更高版本以及 Spring Boot 4。
+xref:get-started/project-setup.adoc[项目设置]列出了支持的Spring Boot版本和依赖关系管理。
+
+== 支持的提供商
+
+Spring AI 与主要的 xref:integrations/models/index.adoc[模型提供商] 集成，包括 Anthropic、OpenAI、Google、Amazon Bedrock、Mistral AI 和 Ollama，以及各种 xref:integrations/vector-stores/index.adoc[向量存储]。
+每个集成都遵循相同的可移植 API，并且还会在您需要时公开特定于提供商的选项。
+
+社区维护的项目扩展了 Spring AI，例如使用现成的代理工具和 MCP 的安全性。
+它们在这些文档中被标记为“（社区）”，并列在 xref:integrations/community/index.adoc[社区维护的集成] 下。
+
+== 下一步去哪里
+
+* xref:get-started/quickstart.adoc[Quickstart] 在几分钟内构建第一个应用程序。
+* 教程在此基础上构建：xref:tutorials/rag.adoc[与您的文档聊天]、xref:tutorials/tools.adoc[提供模型工具]、xref:tutorials/sessions.adoc[A 会话应用程序] 和 xref:tutorials/mcp.adoc[构建并使用 MCP 服务器]。
+* xref:concepts.adoc[AI 概念] 解释了 API 背后的想法。
+* xref:get-started/choose-provider.adoc[选择模型提供商] 可帮助您选择一个模型作为开始。
+* xref:upgrading/spring-ai-2-1.adoc[升级到2.1]描述了自2.0以来发生的变化，xref:upgrading/index.adoc[升级说明]涵盖了早期版本。

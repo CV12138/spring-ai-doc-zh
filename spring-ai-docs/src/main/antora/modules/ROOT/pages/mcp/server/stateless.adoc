@@ -1,0 +1,283 @@
+= 无状态流-HTTP MCP 服务器
+:page-aliases: api/mcp/mcp-stateless-server-boot-starter-docs.adoc
+
+无状态 Streamable-HTTP MCP 服务器专为简化部署而设计，其中请求之间不维护会话状态。 
+这些服务器非常适合微服务架构和云原生部署。
+
+TIP: 设置 `spring.ai.mcp.server.protocol=STATELESS` 属性
+
+TIP: 使用 xref:mcp/client/transports.adoc#_streamable_http_transport_properties[Streamable-HTTP 客户端 ] 连接到无状态服务器。
+
+NOTE: 无状态服务器不支持对 MCP 客户端的消息请求（例如，启发、采样、ping）。
+
+== 无状态 WebMVC 服务器
+
+使用 `spring-ai-starter-mcp-server-webmvc` 依赖项：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+</dependency>
+----
+
+并将 `spring.ai.mcp.server.protocol` 属性设置为 `STATELESS`。
+
+----
+spring.ai.mcp.server.protocol=STATELESS
+----
+
+- Spring MVC 传输的无状态操作
+- 无会话状态管理
+- 简化的部署模型
+- 针对云原生环境进行了优化
+
+== 无状态 WebFlux 服务器
+
+使用 `spring-ai-starter-mcp-server-webflux` 依赖项：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-mcp-server-webflux</artifactId>
+</dependency>
+----
+
+并将 `spring.ai.mcp.server.protocol` 属性设置为 `STATELESS`。
+
+- 使用 WebFlux 传输进行反应式无状态操作
+- 无会话状态管理
+- 非阻塞请求处理
+- 针对高吞吐量场景进行了优化
+
+== 配置属性
+
+=== 共同属性
+
+所有常见属性均以 `spring.ai.mcp.server` 为前缀：
+
+[options="header"]
+|===
+|属性|描述|默认
+|`enabled` |启用/禁用无状态 MCP 服务器 |`true`
+|`protocol` |MCP 服务器协议 |必须设置为 `STATELESS` 才能启用无状态服务器
+|`tool-callback-converter` |启用/禁用 Spring AI ToolCallbacks 到 MCP 工具规范的转换 |`true`
+|`name` |用于识别的服务器名称 |`mcp-server`
+|`version` |服务器版本 |`1.0.0`
+|`instructions` |客户端交互的可选说明 |`null`
+|`type` |服务器类型（同步/异步）|`SYNC`
+|`capabilities.resource` |启用/禁用资源功能 |`true`
+|`capabilities.tool` |启用/禁用工具功能 |`true`
+|`capabilities.prompt` |启用/禁用提示词功能 |`true`
+|`capabilities.completion` |启用/禁用完成功能 |`true`
+|`expose-mcp-client-tools` |是否将下游 MCP 工具（由 MCP 客户端提供）重新公开为本 MCP 服务器中的工具 |`false`
+|`tool-response-mime-type` |每个工具名称的响应 MIME 类型 |`-`
+|`request-timeout` |请求超时时长 |`20 seconds`
+|===
+
+=== MCP 注释属性
+
+MCP 服务器注释提供了一种使用 Java 注释实现 MCP 服务器处理程序的声明性方法。
+
+服务器 MCP-annotations 属性以 `spring.ai.mcp.server.annotation-scanner` 为前缀：
+
+[cols="3,4,3"]
+|===
+|属性|描述|默认值
+
+|`enabled`
+|启用/禁用 MCP 服务器注释自动扫描
+|`true`
+
+|===
+
+=== 无状态连接属性
+
+无状态传输从 Streamable-HTTP 属性读取其端点，前缀为 `spring.ai.mcp.server.streamable-http`：
+
+[options="header"]
+|===
+|属性|描述|默认
+|`mcp-endpoint` |自定义 MCP 端点路径 |`/mcp`
+|===
+
+其他 Streamable-HTTP 属性、`keep-alive-interval` 和 `disallow-delete` 不适用于无状态传输。
+
+== 特性和功能
+
+MCP 服务器启动启动器允许服务器向客户端公开工具、资源和提示词。
+它会根据服务器类型自动将注册为 Spring bean 的自定义功能处理程序转换为同步/异步规范。
+
+NOTE: 无状态服务器不发送列表更改通知。
+它不会为工具、资源或提示词宣传 `listChanged`，并且 `*-change-notification` 属性不适用于它。
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/server/tools[工具]
+允许服务器公开可由语言模型调用的工具。
+MCP 服务器引导启动器提供：
+
+* xref:tools/index.adoc[Spring AI Tools] 根据服务器类型自动转换为同步/异步规范
+* 通过 Spring beans 自动指定工具：
+
+[source,java]
+----
+@Bean
+public ToolCallbackProvider myTools(...) {
+    List<ToolCallback> tools = ...
+    return ToolCallbackProvider.from(tools);
+}
+----
+
+或使用低级 API：
+
+[source,java]
+----
+@Bean
+public List<McpStatelessServerFeatures.SyncToolSpecification> myTools(...) {
+    List<McpStatelessServerFeatures.SyncToolSpecification> tools = ...
+    return tools;
+}
+----
+
+自动配置将自动检测并注册来自以下位置的所有工具回调：
+
+- 单个 `ToolCallback` 豆
+- `ToolCallback` bean 列表
+- `ToolCallbackProvider` 豆子
+
+工具按名称进行重复数据删除，并使用每个工具名称第一次出现的位置。
+
+TIP: 您可以通过将 `tool-callback-converter` 设置为 `false` 来禁用所有工具回调的自动检测和注册。
+
+NOTE: 工具上下文支持不适用于无状态服务器。
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/server/resources/[资源]
+
+为服务器提供向客户端公开资源的标准化方法。
+
+* 静态和动态资源规范
+* 支持资源模板
+* 同步/异步资源规格自动转换
+* 通过 Spring beans 自动指定资源：
+
+[source,java]
+----
+@Bean
+public List<McpStatelessServerFeatures.SyncResourceSpecification> myResources(...) {
+    var systemInfoResource = McpSchema.Resource.builder(...).build();
+    var resourceSpecification = new McpStatelessServerFeatures.SyncResourceSpecification(systemInfoResource, (context, request) -> {
+        try {
+            var systemInfo = Map.of(...);
+            String jsonContent = new JsonMapper().writeValueAsString(systemInfo);
+            return McpSchema.ReadResourceResult.builder(
+                    List.of(McpSchema.TextResourceContents.builder(request.uri(), jsonContent).mimeType("application/json").build())).build();
+        }
+        catch (Exception e) {
+            throw new RuntimeException("Failed to generate system info", e);
+        }
+    });
+
+    return List.of(resourceSpecification);
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/server/prompts/[提示词]
+
+为服务器提供向客户端公开提示词模板的标准化方法。
+
+* 模板版本控制
+* 同步/异步提示词规格之间的自动转换
+* 通过 Spring beans 自动指定提示词：
+
+[source,java]
+----
+@Bean
+public List<McpStatelessServerFeatures.SyncPromptSpecification> myPrompts() {
+    var prompt = McpSchema.Prompt.builder("greeting").description("A friendly greeting prompt")
+        .arguments(List.of(McpSchema.PromptArgument.builder("name").description("The name to greet").required(true).build())).build();
+
+    var promptSpecification = new McpStatelessServerFeatures.SyncPromptSpecification(prompt, (context, getPromptRequest) -> {
+        String nameArgument = (String) getPromptRequest.arguments().get("name");
+        if (nameArgument == null) { nameArgument = "friend"; }
+        var userMessage = PromptMessage.builder(Role.USER, TextContent.builder("Hello " + nameArgument + "! How can I assist you today?").build()).build();
+        return GetPromptResult.builder(List.of(userMessage)).description("A personalized greeting message").build();
+    });
+
+    return List.of(promptSpecification);
+}
+----
+
+=== link:https://modelcontextprotocol.io/specification/2025-03-26/server/utilities/completion/[完成]
+
+为服务器提供标准化方法来向客户端公开完成功能。
+
+* 支持同步和异步完成规范
+* 通过Spring bean自动注册：
+
+[source,java]
+----
+@Bean
+public List<McpStatelessServerFeatures.SyncCompletionSpecification> myCompletions() {
+    var completion = new McpStatelessServerFeatures.SyncCompletionSpecification(
+        McpSchema.PromptReference.builder("code-completion").title("Provides code completion suggestions").build(),
+        (exchange, request) -> {
+            // Implementation that returns completion suggestions
+            return new McpSchema.CompleteResult(
+                new McpSchema.CompleteResult.CompleteCompletion(List.of("python", "pytorch", "pyside"), 10, true));
+        }
+    );
+
+    return List.of(completion);
+}
+----
+
+== 使用示例
+
+=== 无状态服务器配置
+[source,yaml]
+----
+spring:
+  ai:
+    mcp:
+      server:
+        protocol: STATELESS
+        name: stateless-mcp-server
+        version: 1.0.0
+        type: ASYNC
+        instructions: "This stateless server is optimized for cloud deployments"
+        streamable-http:          
+          mcp-endpoint: /api/mcp
+----
+
+=== 使用 MCP 服务器创建 Spring Boot 应用程序
+
+[source,java]
+----
+@Service
+public class WeatherService {
+
+    @Tool(description = "Get weather information by city name")
+    public String getWeather(String cityName) {
+        // Implementation
+    }
+}
+
+@SpringBootApplication
+public class McpServerApplication {
+
+    private static final Logger logger = LoggerFactory.getLogger(McpServerApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(McpServerApplication.class, args);
+    }
+
+	@Bean
+	public ToolCallbackProvider weatherTools(WeatherService weatherService) {
+		return MethodToolCallbackProvider.builder().toolObjects(weatherService).build();
+	}
+}
+----
+
+自动配置会自动将工具回调注册为 MCP 工具。
+您可以让多个 bean 生成 ToolCallbacks，自动配置将合并它们。

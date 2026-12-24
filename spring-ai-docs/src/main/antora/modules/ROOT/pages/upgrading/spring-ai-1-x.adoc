@@ -1,0 +1,260 @@
+= 升级到1.0和1.1
+
+[[upgrading-to-1-1-0-RC1]]
+== 升级到1.1.0-RC1
+
+=== 重大变化
+
+==== 文本转语音 (TTS) API 迁移
+
+OpenAI 文本转语音实现已从特定于提供者的类迁移到共享接口。
+这使得编写可跨多个 TTS 提供商（OpenAI、ElevenLabs 和未来提供商）工作的可移植代码成为可能。
+
+===== 删除的课程
+
+以下已弃用的类已从 `org.springframework.ai.openai.audio.speech` 包中删除：
+
+* `SpeechModel` → 使用 `TextToSpeechModel`（来自 `org.springframework.ai.audio.tts`）
+* `StreamingSpeechModel` → 使用 `StreamingTextToSpeechModel`（来自 `org.springframework.ai.audio.tts`）
+* `SpeechPrompt` → 使用 `TextToSpeechPrompt`（来自 `org.springframework.ai.audio.tts`）
+* `SpeechResponse` → 使用 `TextToSpeechResponse`（来自 `org.springframework.ai.audio.tts`）
+* `SpeechMessage` → 使用 `TextToSpeechMessage`（来自 `org.springframework.ai.audio.tts`）
+* `Speech`（在`org.springframework.ai.openai.audio.speech`中）→使用`Speech`（来自`org.springframework.ai.audio.tts`）
+
+此外，所有 OpenAI TTS 组件的 `speed` 参数类型从 `Float` 更改为 `Double`，以便与其他 TTS 提供商保持一致。
+
+===== 迁移步骤
+
+1. **更新导入**：将 `org.springframework.ai.openai.audio.speech.*` 中的所有导入替换为 `org.springframework.ai.audio.tts.*`
+
+2. **更新类型引用**：将所有出现的旧类名称替换为新类名称：
++
+[source,text]
+----
+Find:    SpeechModel
+Replace: TextToSpeechModel
+
+Find:    StreamingSpeechModel
+Replace: StreamingTextToSpeechModel
+
+Find:    SpeechPrompt
+Replace: TextToSpeechPrompt
+
+Find:    SpeechResponse
+Replace: TextToSpeechResponse
+
+Find:    SpeechMessage
+Replace: TextToSpeechMessage
+----
+
+3. **更新速度参数**：从 `Float` 更改为 `Double`：
++
+[source,text]
+----
+Find:    .speed(1.0f)
+Replace: .speed(1.0)
+
+Find:    Float speed
+Replace: Double speed
+----
+
+4. **更新依赖注入**：如果注入`SpeechModel`，则更新为`TextToSpeechModel`：
++
+[source,java]
+----
+// Before
+public MyService(SpeechModel speechModel) { ... }
+
+// After
+public MyService(TextToSpeechModel textToSpeechModel) { ... }
+----
+
+===== 好处
+
+* **可移植性**：编写一次代码，即可在 OpenAI、ElevenLabs 或其他 TTS 提供商之间轻松切换
+* **一致性**：与 ChatModel 和其他 Spring AI 抽象相同的模式
+* **类型安全**：通过正确的接口实现改进类型层次结构
+* **面向未来**：新的 TTS 提供商将自动使用您现有的代码
+
+===== 其他资源
+
+有关包含详细代码示例的综合迁移指南，请参阅：
+
+* xref:upgrading/text-to-speech.adoc[OpenAI TTS 迁移指南]
+* xref:models/audio/speech.adoc#_writing_provider_agnostic_code[编写与提供商无关的 TTS 代码]
+
+[[upgrading-to-1-0-0-snapshot]]
+== 升级到 1.0.0-SNAPSHOT
+
+=== 概述
+1.0.0-SNAPSHOT 版本包括对工件 ID、包名称和模块结构的重大更改。
+本节提供特定于使用 SNAPSHOT 版本的指南。
+
+=== 添加快照存储库
+
+要使用 1.0.0-SNAPSHOT 版本，您需要将快照存储库添加到构建文件中。
+有关详细说明，请参阅入门指南中的 xref:get-started/project-setup.adoc#_snapshots_add_snapshot_repositories[Snapshots - 添加快照存储库] 部分。
+
+=== 更新依赖管理
+
+在构建配置中将 Spring AI BOM 版本更新为 `1.0.0-SNAPSHOT`。
+有关配置依赖项管理的详细说明，请参阅入门指南中的 xref:get-started/project-setup.adoc#dependency-management[ 依赖项管理] 部分。
+
+=== 工件 ID、包和模块更改
+1.0.0-SNAPSHOT 包括对工件 ID、包名称和模块结构的更改。
+
+详情请参考：
+- xref:upgrading/archive.adoc#common-artifact-id-changes[普通神器ID变更]
+- xref:upgrading/archive.adoc#common-package-changes[常见封装变更]
+- xref:upgrading/archive.adoc#common-module-structure[通用模块结构]
+
+[[upgrading-to-1-0-0-RC1]]
+== 升级到1.0.0-RC1
+
+您可以使用 OpenRewrite 配方自动执行到 1.0.0-RC1 的升级过程。
+此秘籍有助于应用此版本的许多必要的代码更改。
+在 https://github.com/arconia-io/arconia-migrations/blob/main/docs/spring-ai.md[Arconia Spring AI Migrations] 中查找配方和使用说明。
+
+=== 重大变化
+
+
+==== ChatClient和 Advisor
+
+影响最终用户代码的主要变化是：
+
+* 在 `VectorStoreChatMemoryAdvisor` 中：
+** 常量 `CHAT_MEMORY_RETRIEVE_SIZE_KEY` 已重命名为 `TOP_K`。
+** 常量 `DEFAULT_CHAT_MEMORY_RESPONSE_SIZE`（值：100）已重命名为 `DEFAULT_TOP_K`，新的默认值为 20。
+
+* 常量 `CHAT_MEMORY_CONVERSATION_ID_KEY` 已重命名为 `CONVERSATION_ID`，并从 `AbstractChatMemoryAdvisor` 移至 `ChatMemory` 接口。
+更新您的导入以使用 `org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID`。
+
+===== Advisor 中的独立模板
+
+执行提示词增强的内置 Advisor 已更新为使用独立模板。
+目标是每个 Advisor 都能够执行模板操作，而不会影响其他 Advisor 中的模板和提示词决策，也不会受到其他 Advisor 中的模板和提示词决策的影响。
+
+*如果您为以下 Advisor 提供自定义模板，则需要更新它们以确保包含所有预期的占位符。*
+
+* `QuestionAnswerAdvisor` 需要一个包含以下占位符的模板（请参阅 xref:rag/index.adoc#_questionansweradvisor[ 更多详细信息]）：
+** 用于接收用户问题的 `query` 占位符。
+** 用于接收检索到的上下文的 `question_answer_context` 占位符。
+* `VectorStoreChatMemoryAdvisor` 需要一个包含以下占位符的模板（请参阅 xref:memory/chat-memory.adoc#_vectorstorechatmemoryadvisor[ 更多详细信息]）：
+** 用于接收原始系统消息的 `instructions` 占位符。
+** 用于接收检索到的对话内存的 `long_term_memory` 占位符。
+
+==== 可观察性
+* 重构内容观察以使用日志记录而不是跟踪（https://github.com/spring-projects/spring-ai/commit/ca843e85887aa1da6300c77550c379c103500897[ca843e8]）
+  ** 用日志处理程序替换内容观察过滤器
+  ** 重命名配置属性以更好地反映其用途：
+    *** `include-prompt` → `log-prompt`
+    *** `include-completion` → `log-completion`
+    *** `include-query-response` → `log-query-response`
+  ** 添加了 `TracingAwareLoggingObservationHandler` 用于跟踪感知日志记录
+  ** 将 `micrometer-tracing-bridge-otel` 替换为 `micrometer-tracing`
+  ** 删除了基于事件的跟踪，转而采用直接日志记录
+  ** 消除了对 OTel SDK 的直接依赖
+  ** 在观测属性中将 `includePrompt` 重命名为 `logPrompt`（在 `ChatClientBuilderProperties`、`ChatObservationProperties` 和 `ImageObservationProperties` 中）
+
+==== 聊天记忆存储库模块和自动配置重命名
+
+我们通过在整个代码库中添加存储库后缀来标准化聊天记忆组件的命名模式。
+为了清楚起见，此更改会影响 Cassandra、JDBC 和 Neo4j 实现，从而影响工件 ID、Java 包名称和类名称。
+
+==== 工件 ID
+所有与内存相关的工件现在都遵循一致的模式：
+
+* `spring-ai-model-chat-memory-*` → `spring-ai-model-chat-memory-repository-*`
+* `spring-ai-autoconfigure-model-chat-memory-*` → `spring-ai-autoconfigure-model-chat-memory-repository-*`
+* `spring-ai-starter-model-chat-memory-*` → `spring-ai-starter-model-chat-memory-repository-*`
+
+==== Java 套餐
+
+* 包路径现在包括 `.repository.` 段
+* 示例：`org.springframework.ai.chat.memory.jdbc` → `org.springframework.ai.chat.memory.repository.jdbc`
+
+==== 配置类
+
+* 主要自动配置类现在使用 `Repository` 后缀
+* 示例：`JdbcChatMemoryAutoConfiguration` → `JdbcChatMemoryRepositoryAutoConfiguration`
+
+==== 特性
+
+* 配置属性从 `spring.ai.chat.memory.<storage>...` 重命名为 `spring.ai.chat.memory.repository.<storage>...`
+
+
+**需要迁移：**
+- 更新您的 Maven/Gradle 依赖项以使用新的工件 ID。
+- 更新使用旧包或类名称的所有导入、类引用或配置。
+
+==== 消息聚合器重构
+
+===== 变化
+
+* `MessageAggregator` 类已从 `spring-ai-client-chat` 模块中的 `org.springframework.ai.chat.model` 包移至 `spring-ai-model` 模块（相同的包名称）
+* `aggregateChatClientResponse` 方法已从 `MessageAggregator` 中删除，并移至 `org.springframework.ai.chat.client` 包中的新类 `ChatClientMessageAggregator`
+
+===== 迁移指南
+
+如果您直接使用 `MessageAggregator` 中的 `aggregateChatClientResponse` 方法，则需要使用新的 `ChatClientMessageAggregator` 类：
+
+[source,java]
+----
+// Before
+new MessageAggregator().aggregateChatClientResponse(chatClientResponses, aggregationHandler);
+
+// After
+new ChatClientMessageAggregator().aggregateChatClientResponse(chatClientResponses, aggregationHandler);
+----
+
+不要忘记添加适当的导入：
+
+[source,java]
+----
+import org.springframework.ai.chat.client.ChatClientMessageAggregator;
+----
+
+==== 沃森
+Watson AI 模型已被删除，因为它基于旧的文本生成，该文本生成被认为已经过时，因为有新的聊天生成模型可用。
+希望 Watson 能够在 Spring AI 的未来版本中再次出现
+
+==== 月射和千帆
+
+Moonshot 和千帆已被删除，因为它们无法从中国境外访问。
+这些已移至 Spring AI 社区存储库。
+
+==== 删除了向量存储
+* 删除了 HanaDB 向量存储自动配置 (https://github.com/spring-projects/spring-ai/commit/f3b46244942c5072c2e2fa89e62cde71c61bbf25[f3b4624])
+
+==== 内存管理
+* 删除了 CassandraChatMemory 实现 (https://github.com/spring-projects/spring-ai/commit/11e3c8f9a6636d77f203968b83625d3e5694c408[11e3c8f])
+* 简化了聊天记忆 Advisor 层次结构并删除了已弃用的 API (https://github.com/spring-projects/spring-ai/commit/848a3fd31fadd07c9ba77f6dc30425389d095e9a[848a3fd])
+* 删除了 JdbcChatMemory 中的弃用内容 (https://github.com/spring-projects/spring-ai/commit/356a68f15eea07a040bd27c66442472fc55e6475[356a68f])
+* 为了清晰起见，重构了聊天记忆存储库工件 (https://github.com/spring-projects/spring-ai/commit/2d517eec5cd7ce5f88149b876ed57a06ad353e11[2d517ee])
+* 为了清晰起见，重构了聊天记忆存储库自动配置和 Spring Boot 启动器 (https://github.com/spring-projects/spring-ai/commit/f6dba1bf083d847cdc07888ba62746683e3d61bb[f6dba1b])
+
+==== 消息和模板 API
+* 删除了已弃用的 UserMessage 构造函数 (https://github.com/spring-projects/spring-ai/commit/06edee406978d172a1f87f4c7b255282f9d55e4c[06edee4])
+* 删除了已弃用的 PromptTemplate 构造函数 (https://github.com/spring-projects/spring-ai/commit/722c77e812f3f3ea40cf2258056fcf1578b15c62[722c77e])
+* 从媒体中删除了已弃用的方法 (https://github.com/spring-projects/spring-ai/commit/228ef10bfbfe279d7d09f2a7ba166db873372118[228ef10])
+* 重构 StTemplateRenderer：将 supportStFunctions 重命名为 validateStFunctions (https://github.com/spring-projects/spring-ai/commit/0e15197298c0848b78a746f3d740191e6a6aee7a[0e15197])
+* 删除了移动后留下的 TemplateRender 接口 (https://github.com/spring-projects/spring-ai/commit/52675d854ccecbc702cec24c4f070520eca64938[52675d8])
+
+==== 其他客户端 API 更改
+* 删除了 ChatClient 和 Advisor (https://github.com/spring-projects/spring-ai/commit/4fe74d886e26d52abf6f2f5545264d422a0be4b2[4fe74d8]) 中的弃用内容
+* 删除了 OllamaApi 和 AnthropicApi 中的弃用内容 (https://github.com/spring-projects/spring-ai/commit/46be8987d6bc385bf74b9296aa4308c7a8658d2f[46be898])
+
+==== 封装结构变化
+* 删除了 spring-AI-model (https://github.com/spring-projects/spring-ai/commit/ebfa5b9b2cc2ab0d20e25dc6128c4b1c9c327f89[ebfa5b9]) 中的包间依赖循环
+* 将 MessageAggregator 移至 spring-AI-model 模块 (https://github.com/spring-projects/spring-ai/commit/54e5c07428909ceec248e3bbd71e2df4b0812e49[54e5c07])
+
+==== 依赖关系
+* 删除了 spring-AI-OpenAI 中未使用的 JSON 路径依赖项 (https://github.com/spring-projects/spring-ai/commit/9de13d1b2fdb67219dc7afbf319ade789784f2b9[9de13d1])
+
+=== 行为改变
+
+==== Azure OpenAI
+* 为 Azure OpenAI 添加了 Entra ID 身份管理，具有干净的自动配置 (https://github.com/spring-projects/spring-ai/commit/3dc86d33ce90ebd68ec3997a0eb4704ab7774e99[3dc86d3])
+
+=== 一般清理
+* 删除了所有代码弃用 (https://github.com/spring-projects/spring-ai/commit/76bee8ceb2854839f93a6c52876f50bb24219355[76bee8c]) 和 (https://github.com/spring-projects/spring-ai/commit/b6ce7f3e4a7aafe6b9031043f63813dde6e73605[b6ce7f3])

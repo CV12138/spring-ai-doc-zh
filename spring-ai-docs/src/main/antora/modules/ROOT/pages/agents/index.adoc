@@ -1,0 +1,106 @@
+[[agents]]
+= Agent
+
+++++
+<style>@media (max-width: 640px) { .doc .imageblock.agent-loop { float: none; } }</style>
+++++
+
+[[agentic-loop]]
+image::agent-loop.svg["The agentic loop: the LLM reasons and plans, the tools act on the environment, memory keeps the context, and the loop ends when the goal is achieved",300,float=right,role=agent-loop,opts=inline]
+
+代理是一个应用程序，模型在其中决定下一步要做什么：它调用工具，读取结果，然后继续直到任务完成。
+在https://simonwillison.net/2025/Sep/18/agents/[Simon Willison 的定义] 中，大语言模型代理循环运行工具来实现目标。
+
+循环的每个步骤都会组装上下文，让模型选择一个操作，观察结果，并为下一步组装上下文。
+在Spring AI中，大脑是xref:models/chat.adoc[聊天模型]，身体是其xref:tools/index.adoc[工具]和xref:tools/mcp.adoc[MCP工具]，xref:memory/session/index.adoc[会话记忆]保存跨请求的上下文。
+
+++++
+<div style="clear: both"></div>
+++++
+
+Spring AI提供了两种构建代理的方式，它们共享相同的模型、工具、MCP客户端和会话记忆，并协同工作：
+
+* xref:chatclient/index.adoc[`ChatClient`]、Spring AI 的稳定流式 API：其工具调用循环及其 Advisor 形成代理，请参阅 xref:agents/chat-client.adoc[Agent 和 ChatClient]。
+* `Agent<I, O>`，任何类型代理的类型安全抽象，正在孵化并计划用于 Spring AI 3.0：`ModelGraphAgent` 将代理构建为图，`GraphAgent` 组成代理，请参阅 xref:agents/foundations.adoc[`Agent<I, O>`]。
+
+[[agent-harness]]
+== 特工安全带
+
+模型本身只能预测文本。
+将其变成智能体的是它周围的_harness_：用LangChain的https://www.langchain.com/blog/the-anatomy-of-an-agent-harness[Agent Harness剖析]的话来说，就是除模型本身之外的每一段代码、配置和执行逻辑。
+简而言之，Agent = Model + Harness。
+线束运行循环，为模型提供工具，管理其上下文和内存，检查进出的内容，并记录发生的情况。
+
+Spring AI 允许您使用 `ChatClient` 或 `ModelGraphAgent` 构建代理的工具：
+
+[cols="1,3,3", options="header"]
+|===
+| | `ChatClient` | `ModelGraphAgent`
+
+| 状态
+| 稳定。
+| 正在孵化，计划用于 Spring AI 3.0。
+
+| 安全带
+| 客户端的xref:advisors/index.adoc[advisor链]，围绕模型驱动的xref:tools/loop.adoc[工具调用循环]。
+| 在该图中，每个模型调用和每个工具执行都是一个步骤，紧接着是确定性步骤并暂停一个人。
+
+| 输入输出
+| 将提示词作为输入，并以文本或键入的 xref:structured-output/index.adoc[结构化输出]。
+| 类型化输入和输出，例如 Java 记录或 Kotlin 数据类，也在图形的步骤之间。
+
+| 扩展为
+| Advisor。
+| 图的节点和 xref:agents/foundations.adoc#features[特征]。
+
+| 耐用性
+| xref:memory/session/index.adoc[会话记忆]保留对话，包括工具调用。
+xref:tools/confirmation.adoc[tool 调用确认] 的暂停保留在会话中，并在任何实例上恢复，也在使用持久会话存储库重新启动后，随着社区 xref:integrations/community/index.adoc#session-extensions[Session Extensions] 的转向 Advisor。
+崩溃的呼叫不会恢复。
+| 使用 xref:agents/foundations.adoc#built-in-features[`CheckpointFeature`] 时，暂停或崩溃的运行会在使用相同的运行 ID 再次运行时，以及使用持久检查点存储重新启动后，在最后完成的步骤后恢复。
+
+| 选择它是为了
+| 其循环由模型驱动的代理，从助手到编码代理，用 Advisor 扩展，如 xref:resilience/guardrails.adoc[guardrails]，并用 xref:tools/confirmation.adoc[tool 调用确认]。
+| 您控制其步骤的代理：所需的第一步、对最终答案的检查、批准操作的人员或每个阶段的不同提示词。
+
+| 了解更多
+| xref:agents/chat-client.adoc[Agent 与 ChatClient]
+| xref:agents/graph.adoc[Agent 作为图]
+|===
+
+`ChatClient` 没有被 `Agent<I, O>` 取代：它仍然是构建代理的稳定方式，并且 `ChatClientAgent` 将其公开为 `Agent<I, O>`，以便它与其他代理组合。
+社区 xref:agents/agent-utils.adoc[Spring AI Agent Utils] 库添加了现成的工具，例如文件、shell 和代理技能工具，以及 `ChatClient` 的 Advisor。
+
+[[composing-agents]]
+== 合成剂
+
+代理可以将其部分任务交给子代理，子代理使用自己的模型、工具和指令，并返回其输出：
+
+* `GraphAgent` 按照图的步骤运行子代理，就像将 `ChatClient` 包裹在 `ChatClientAgent` 中，然后再包裹在 `ModelGraphAgent` 中。
+它适合预先知道步骤的情况，因为步骤的顺序是确定的，并且每个步骤都是键入的，请参阅 xref:agents/subagents.adoc#graph-agent[GraphAgent]。
+* 任何 `Agent<I, O>` 也可以被 `ChatClient` 以及 `ModelGraphAgent` 调用为工具，当模型决定何时委托时，请参阅 xref:agents/subagents.adoc#subagents-as-tools[Agent 作为 Tool]。
+
+代理还可以通过开放协议与使用其他框架或语言构建的代理一起使用：MCP 用于其工具，A2A 用于其他代理，ACP 用于驱动它们的编辑器和命令行客户端，请参阅 xref:agents/protocols.adoc[Protocols]。
+
+[[workflow-pattern-examples]]
+== 工作流模式示例
+
+Anthropic 的 https://www.anthropic.com/research/building-effective-agents[构建有效代理] 描述了五种工作流模式：链式、路由式、并行化、编排器-工作器和评估器-优化器。
+xref:agents/patterns.adoc[工作流模式示例]展示了如何将它们与`ChatClient`一起应用。
+这些示例是学习模式的起点，它们的代码位于 https://github.com/spring-projects/spring-ai-examples/tree/main/agentic-patterns[spring-AI-examples] 存储库中，而不是添加到应用程序的库。
+
+[[in-this-section]]
+== 在这个部分
+
+* xref:agents/chat-client.adoc[Agent 与 ChatClient]
+* xref:agents/foundations.adoc[代理<I, O>（孵化）]
+* xref:agents/graph.adoc[Agent 作为图]
+* xref:agents/subagents.adoc[子代理]
+* xref:agents/protocols.adoc[协议]
+* xref:agents/agent-utils.adoc[代理实用程序（社区）]
+* xref:agents/patterns.adoc[工作流模式示例]
+
+== 工作坊
+
+AWS 维护着两个研讨会，逐步使用 Spring AI 构建代理，其中之一使用 Amazon Bedrock AgentCore。
+它们与其他研讨会一起列在 xref:resources/samples.adoc#_workshops[Samples 和 Workshops] 中。

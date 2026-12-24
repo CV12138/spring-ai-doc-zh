@@ -1,0 +1,159 @@
+[[tool-search-guide]]
+= 指南：动态工具发现
+:page-aliases: guides/dynamic-tool-search.adoc
+
+随着代理连接到更多服务，例如 Slack、GitHub、Jira 或多个 MCP 服务器，其工具库会不断增长。
+每个工具定义都会随每个请求发送到模型，这会花费 Token，并且模型在许多类似工具中选择的可靠性较低。
+
+Anthropic] 描述的工具搜索模式 link:https://www.anthropic.com/engineering/advanced-tool-use[ 解决了这个问题：模型首先只接收一个搜索工具，搜索它需要的功能，然后只接收它找到的工具的定义。
+Spring AI 通过 `ToolSearchToolCallingAdvisor` 实现它，`ToolSearchToolCallingAdvisor` 可与支持工具调用的每个聊天模型配合使用。
+
+本指南逐步展示了设置过程。
+xref:tools/tool-search.adoc[工具搜索]是所有选项的参考。
+
+== 它是如何运作的
+
+`ToolSearchToolCallingAdvisor` 扩展了 xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`]，因此它也运行工具调用循环：
+
+image::tools/spring-ai-tool-search-tool-calling-flow.png[Tool search flow,600]
+
+. *索引。* 请求的工具在 `ToolIndex` 中索引，每个会话一次。
+仅当工具集发生变化时，才会再次对它们编制索引。
+. *第一个请求。*模型仅接收搜索工具的定义。
+. *搜索。* 当模型需要某种功能时，它会调用搜索工具并描述其所需的功能。
+. *扩展。* `ToolIndex` 返回匹配的工具，Advisor 将它们的定义添加到下一个请求的工具中。
+. *工具调用。*模型调用它找到的工具，循环继续，直到模型应答。
+
+== 使用 Spring Boot 设置
+
+添加启动器：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-starter-tool-search-advisor</artifactId>
+</dependency>
+----
+
+启用 Advisor：
+
+[source,properties]
+----
+spring.ai.chat.client.tool-search-advisor.enabled=true
+----
+
+然后，自动配置的 `ChatClient.Builder` 使用 `ToolSearchToolCallingAdvisor` 代替默认的工具调用 Advisor，并默认使用正则表达式索引。
+像往常一样注册您的工具：
+
+[source,java]
+----
+@Bean
+ChatClient chatClient(ChatClient.Builder builder) {
+	return builder
+		.defaultTools(new MyTools()) // indexed, but not sent to the model up front
+		.build();
+}
+----
+
+== 无 Spring Boot 的设置
+
+添加`spring-ai-tool-search-advisor`，选择一个`ToolIndex`，然后自己注册Advisor：
+
+[source,java]
+----
+var advisor = ToolSearchToolCallingAdvisor.builder()
+	.toolIndex(new LuceneToolIndex())
+	.build();
+
+ChatClient chatClient = ChatClient.builder(chatModel)
+	.defaultTools(new MyTools())
+	.defaultAdvisors(advisor) // replaces the default ToolCallingAdvisor
+	.build();
+----
+
+`LuceneToolIndex` 在类路径上需要 `lucene-core`，而 `VectorToolIndex` 需要 `spring-ai-vector-store`：模块将它们声明为可选依赖项。
+`RegexToolIndex` 不需要更多。
+
+== 调用模型
+
+Advisor 为每个会话保留一个索引，因此每个调用都需要一个会话 ID。
+它从与内存 Advisor 相同的参数中读取它：
+
+[source,java]
+----
+String answer = chatClient.prompt()
+	.user("""
+		Help me plan what to wear today in Amsterdam.
+		Please suggest clothing shops that are open right now.
+		""")
+	.advisors(a -> a.param(MemoryAdvisor.CONVERSATION_ID, "session-42"))
+	.call()
+	.content();
+----
+
+当您使用xref:memory/session/chat-client.adoc[会话记忆]时，`SessionAdvisors.session(sessionId)`设置相同的参数。
+没有会话 ID 的调用会失败并显示 `IllegalArgumentException`。
+
+本例中的工具：
+
+[source,java]
+----
+class MyTools {
+
+	@Tool(description = "Get the weather for a given location at a given time")
+	String weather(String location, @ToolParam(description = "YYYY-MM-DDTHH:mm") String atTime) {
+		return weatherService.forecast(location, atTime);
+	}
+
+	@Tool(description = "Get the names of clothing shops in a location that are open at a given time")
+	List<String> clothingShops(String location, @ToolParam(description = "YYYY-MM-DDTHH:mm") String openAt) {
+		return shopDirectory.openShops(location, openAt);
+	}
+
+	@Tool(description = "Get the current date and time in a location")
+	String currentTime(String location) {
+		return clock.now(location);
+	}
+}
+----
+
+== 选择索引
+
+[cols="1,2,3", options="header"]
+|===
+| 索引 |实施 |查找工具的依据
+
+| 正则表达式（默认与启动器一起使用）
+| `RegexToolIndex`
+| 搜索查询的单词，与工具名称和描述相匹配。
+没有额外的依赖。
+
+| 关键词
+| `LuceneToolIndex`
+| 对工具名称和描述进行全文搜索。
+
+| 语义学
+| `VectorToolIndex`
+| 使用 `VectorStore` 查询与工具描述的相似性。
+
+| 决定
+| `DecisionToolIndex`
+| 一个xref:models/decision.adoc[决策模型]，用于判断哪些工具适用于查询。
+|===
+
+各索引的详细信息请参见xref:tools/tool-search.adoc[工具搜索]。
+
+== 何时使用工具搜索
+
+当工具定义与请求的其余部分相比较大时，例如具有数十个工具或多个 MCP 服务器，或者当模型在许多相似的工具中选择错误的工具时，工具搜索就会得到回报。
+由于每次会话都会使用一些紧凑的工具，因此额外的搜索轮次的成本超过了节省的成本。
+
+https://spring.io/blog/2025/12/11/spring-ai-tool-search-tools-tzolov[announcement 博客文章 ] 报告了 28 种工具的基准测试，其中工具搜索将 OpenAI 每个请求的 Token 减少了 34%，使用 Gemini 减少了 60%，使用 Anthropic 减少了 64%。
+您的结果取决于您的工具和模型。
+
+== 相关文档
+
+* xref:tools/tool-search.adoc[工具搜索]
+* xref:advisors/recursive.adoc[递归Advisor]
+* link:https://spring.io/blog/2025/11/04/spring-ai-recursive-advisors[Spring AI 递归Advisor]（博客文章）

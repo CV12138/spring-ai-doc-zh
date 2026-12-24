@@ -1,0 +1,117 @@
+= 亚马逊 Bedrock
+:page-aliases: api/bedrock-chat.adoc, api/bedrock.adoc
+
+[NOTE]
+====
+根据 Bedrock 建议，Spring AI 转换为使用 Amazon Bedrock 的 Converse API 来实现 Spring AI 中的所有聊天对话。
+xref:integrations/models/bedrock/converse.adoc[Bedrock Converse API] 具有以下主要优点：
+
+- 统一接口：编写一次代码即可与任何支持的 Amazon Bedrock 模型一起使用
+- 模型灵活性：不同会话模型之间无缝切换，无需更改代码
+- 扩展功能：通过专用结构支持特定于模型的参数
+- 工具支持：与函数调用原生集成和工具使用功能
+- 多模式功能：对视觉和其他多模式功能的内置支持
+- 面向未来：与 Amazon Bedrock 推荐的最佳实践保持一致
+
+Converse API 不支持嵌入操作，因此这些操作将保留在当前的 API 中，并且现有 `InvokeModel API` 中的嵌入模型功能将保留
+====
+
+
+link:https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html[Amazon Bedrock] 是一项托管服务，提供来自各个 AI 提供商的基础模型，可通过统一的 API 获取。
+
+Spring AI 通过实现 Spring `EmbeddingModel` 接口，支持通过 Amazon Bedrock 提供的 https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids-arns.html[、嵌入 AI 模型 ]。
+
+此外，Spring AI 为所有客户端提供 Spring 自动配置和引导启动器，从而可以轻松引导和配置 Bedrock 模型。
+
+== 入门
+
+有几个步骤可以开始
+
+* 将 Bedrock 的 Spring Boot 启动器添加到您的项目中。
+* 获取 AWS 凭证：如果您尚未配置 AWS 账户和 AWS CLI，此视频指南可以帮助您配置它：link:https://youtu.be/gswVHTrRX8I?si=buaY7aeI0l3-bBVb[AWS CLI 和 SDK 在 4 分钟内完成设置！]。
+您应该能够获取您的访问密钥和安全密钥。
+* 启用模型以使用：转至 link:https://us-east-1.console.aws.amazon.com/bedrock/home[Amazon Bedrock]，然后从左侧的 link:https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/modelaccess[Model Access] 菜单中，配置对要使用的模型的访问权限。
+
+=== 项目依赖关系
+
+然后将 Spring Boot Starter 依赖项添加到项目的 Maven `pom.xml` 构建文件中：
+
+[source,xml]
+----
+<dependency>
+ <artifactId>spring-ai-starter-model-bedrock</artifactId>
+ <groupId>org.springframework.ai</groupId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-bedrock'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 连接到 AWS Bedrock
+
+使用 `BedrockAwsConnectionProperties` 配置 AWS 凭证和区域：
+
+[source,shell]
+----
+spring.ai.bedrock.aws.region=eu-north-1
+
+spring.ai.bedrock.aws.access-key=YOUR_ACCESS_KEY
+spring.ai.bedrock.aws.secret-key=YOUR_SECRET_KEY
+
+spring.ai.bedrock.aws.profile.name=YOUR_PROFILE_NAME
+spring.ai.bedrock.aws.profile.credentials-path=YOUR_CREDENTIALS_PATH
+spring.ai.bedrock.aws.profile.configuration-path=YOUR_CONFIGURATION_PATH
+
+spring.ai.bedrock.aws.timeout=10m
+----
+
+AWS 凭证按以下顺序解析：
+
+1. Spring AI Bedrock `spring.ai.bedrock.aws.access-key` 和 `spring.ai.bedrock.aws.secret-key` 属性。
+2. Spring AI Bedrock `spring.ai.bedrock.aws.profile.name`，如果未指定 `spring.ai.bedrock.aws.profile.credentials-path` 和 `spring.ai.bedrock.aws.profile.configuration-path`，则 Spring AI 使用标准 AWS 共享文件：`~/.aws/credentials` 用于凭证，`~/.aws/config` 用于配置。
+3. Java 系统属性 - `aws.accessKeyId` 和 `aws.secretAccessKey`。
+4. 环境变量 - `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。
+5. 来自系统属性或环境变量的 Web 身份 Token 凭据。
+6. 位于所有 AWS 开发工具包和 AWS CLI 共享的默认位置 (`~/.aws/credentials`) 的凭证配置文件文件。
+7. 如果设置了 `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` 环境变量并且安全管理器有权访问该变量，则通过 Amazon EC2 容器服务传递凭证。
+8. 通过 Amazon EC2 元数据服务传递的实例配置文件凭证或设置 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY` 环境变量。
+
+AWS 区域是 `spring.ai.bedrock.aws.region` 属性，默认为 `us-east-1`。
+由于该属性始终具有值，因此不会使用 AWS SDK 区域链（`aws.region` 系统属性、`AWS_REGION` 环境变量、配置文件和 EC2 元数据服务）。
+要使用该链，请将该属性设置为空值 (`spring.ai.bedrock.aws.region=`)，或定义您自己的 `AwsRegionProvider` bean。
+
+除了标准 Spring AI Bedrock 凭证和区域属性配置之外，Spring AI 还提供对自定义 `AwsCredentialsProvider` 和 `AwsRegionProvider` bean 的支持。
+
+NOTE: 例如，同时使用 Spring AI 和 https://spring.io/projects/spring-cloud-aws[Spring Cloud for Amazon Web Services]。
+Spring AI 与 Spring Cloud for Amazon Web Services 凭证配置兼容。
+
+=== 启用选定的 Bedrock 模型
+
+NOTE: 默认情况下，Bedrock 嵌入模型均已启用。
+要仅使用其中之一，请设置 `spring.ai.model.embedding=<model-name>` 属性。
+
+以下是支持的 `<model-name>`：
+
+[cols="|,|,|,|"]
+|====
+| 模型
+| Bedrock-一致
+| Bedrock-titan（暂不支持批量）
+|====
+
+例如，要仅使用 Bedrock Cohere 嵌入模型，请设置 `spring.ai.model.embedding=bedrock-cohere`。
+
+接下来，您可以使用 `spring.ai.bedrock.<model>.embedding.*` 属性来配置所提供的每个模型。
+
+有关更多信息，请参阅以下每个受支持模型的文档。
+
+* xref:integrations/models/bedrock/cohere-embeddings.adoc[Spring AI Bedrock Cohere 嵌入]：`spring.ai.model.embedding=bedrock-cohere`
+* xref:integrations/models/bedrock/titan-embeddings.adoc[Spring AI Bedrock Titan 嵌入]：`spring.ai.model.embedding=bedrock-titan`

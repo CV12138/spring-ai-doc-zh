@@ -1,0 +1,15 @@
+[[evaluation]]
+= 评估与测试
+
+模型的输出不是确定性的，因此测试 AI 应用程序意味着评估答案并对答案进行断言。
+Spring AI 有两个作用。
+
+== 评估反应
+
+* xref:evaluation/evaluators.adoc[Evaluators] 描述了 `Evaluator` 界面和 Spring AI 附带的评估器，用于检查响应的相关性和事实准确性。
+* xref:evaluation/llm-as-judge.adoc[LLM 作为法官] 展示了如何使用一种模型对另一种模型的答案进行评分。
+
+== 在本地运行模型和存储
+
+* xref:evaluation/testcontainers.adoc[Testcontainers] 为集成测试提供服务连接。
+* xref:evaluation/docker-compose.adoc[Docker Compose Dev Services] 在开发时启动应用程序所需的服务。

@@ -1,0 +1,67 @@
+[[testcontainers]]
+= Testcontainers
+:page-aliases: api/testcontainers.adoc
+
+Spring AI 提供 Spring Boot 自动配置用于建立与模型服务的连接
+或通过 Testcontainers 运行向量存储。
+要启用它，请添加以下依赖项
+到您项目的 Maven `pom.xml` 文件：
+
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-spring-boot-testcontainers</artifactId>
+   <scope>test</scope>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    testImplementation 'org.springframework.ai:spring-ai-spring-boot-testcontainers'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+== 服务连接
+
+`spring-ai-spring-boot-testcontainers` 模块中提供了以下服务连接工厂：
+
+[cols="|,|"]
+|====
+| 连接详情 |匹配于
+
+| `AwsOpenSearchConnectionDetails`
+| `LocalStackContainer` 类型的容器
+
+| `ChromaConnectionDetails`
+| `ChromaDBContainer` 类型的容器
+
+| `McpSseClientConnectionDetails`
+| `DockerMcpGatewayContainer` 类型的容器
+
+| `MilvusServiceClientConnectionDetails`
+| `MilvusContainer` 类型的容器
+
+| `OllamaConnectionDetails`
+| `OllamaContainer` 类型的容器
+
+| `OpenSearchConnectionDetails`
+| `OpenSearchContainer` 类型的容器
+
+| `QdrantConnectionDetails`
+| `QdrantContainer` 类型的容器
+
+| `TypesenseConnectionDetails`
+| `TypesenseContainer` 类型的容器
+
+| `WeaviateConnectionDetails`
+| `WeaviateContainer` 类型的容器
+|====
+
+Spring Boot 模块 `spring-boot-testcontainers` 提供更多服务连接。
+有关完整列表，请参阅 https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#testing.testcontainers.service-connections[Testcontainers Service Connections] 文档页面。

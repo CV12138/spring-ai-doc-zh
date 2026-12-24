@@ -1,0 +1,10 @@
+[[mistral-ai]]
+= Mistral AI
+
+`spring-ai-mistral-ai`模块集成了Mistral AI平台。
+将 `spring-ai-starter-model-mistral-ai` 启动器添加到自动配置中。
+
+* xref:integrations/models/mistral-ai/chat.adoc[聊天]
+* xref:integrations/models/mistral-ai/embeddings.adoc[嵌入]
+* xref:integrations/models/mistral-ai/moderation.adoc[内容审核]
+* xref:integrations/models/mistral-ai/chat.adoc#_mistral_ai_ocr[OCR]，通过低级`MistralOcrApi`客户端

@@ -1,0 +1,174 @@
+= 定义工具
+
+[[defining-tools]]
+== 定义工具
+
+Spring AI 提供了三种定义工具的方法，从最高级别到最明确：
+
+[cols="1,3,1", options="header"]
+|====
+| 风格|使用时 |部分
+| 声明式 `@Tool` |您拥有该方法并需要最少的仪式 | xref:#declarative-tool[声明式]
+| `MethodToolCallback` |您需要对方法支持的工具进行编程控制 | xref:#method-tool-callback[编程：方法]
+| `FunctionToolCallback` |您想要公开 `Function` / `Supplier` / `Consumer` lambda 或方法引用 | xref:#function-tool-callback[编程：功能]
+|====
+
+所有三个都会生成流经同一循环的 `ToolCallback` 实例。
+您可以自由混合风格。
+
+[[declarative-tool]]
+=== 声明式：`@Tool`
+
+注释任何方法——public、package-private、private；静态或实例 — 使用 `@Tool`：
+
+[source,java]
+----
+class WeatherTools {
+
+    @Tool(description = "Get the current weather for a given city")
+    public String getWeather(String city) {
+        return weatherService.fetch(city);
+    }
+}
+----
+
+`@Tool` 注释支持：
+
+* `name` — 工具名称。
+默认为方法名称。
+在提供给模型的工具集中必须是唯一的。
+* `description` — 该工具的用途以及何时使用它。
+强烈推荐；如果没有它，描述就是方法名称，它很少告诉模型何时调用该工具。
+* `returnDirect` — 将结果直接返回给调用者，而不是将其反馈给模型。
+请参阅 xref:tools/reference.adoc#return-direct[返回直接]。
+* `requiresConfirmation` — 在工具调用运行之前暂停工具调用循环，以便人们可以允许或拒绝它。
+请参阅 xref:tools/confirmation.adoc[工具调用确认]。
+* `resultConverter` — 要使用的 `ToolCallResultConverter`。
+请参见 xref:tools/reference.adoc#result-conversion[结果转换]。
+
+NOTE: 对于 AOT 编译（GraalVM 本机映像），包含 `@Tool` 方法的类必须是 Spring bean（例如 `@Component`）。
+否则，用 `@RegisterReflection(memberCategories = MemberCategory.INVOKE_DECLARED_METHODS)` 对其进行注释。
+
+添加 `@ToolParam` 来描述各个参数：
+
+[source,java]
+----
+class WeatherTools {
+
+    @Tool(description = "Get the weather for a city at a specific time")
+    public String getWeather(
+            @ToolParam(description = "City name") String city,
+            @ToolParam(description = "Time in ISO-8601 format", required = false) String at) {
+        return weatherService.fetch(city, at);
+    }
+}
+----
+
+默认情况下，所有参数都是必需的。
+`@ToolParam(required = false)` 或 `@Nullable` 使参数可选。
+有关完整架构自定义选项，请参阅 xref:tools/reference.adoc#json-schema[JSON Schema]。
+
+[[method-tool-callback]]
+=== 程序化：`MethodToolCallback`
+
+对于动态工具注册 - 当您不控制源类，或者您想在运行时构建工具定义时 - 使用 `MethodToolCallback`：
+
+[source,java]
+----
+Method method = ReflectionUtils.findMethod(WeatherTools.class, "getWeather", String.class);
+
+MethodToolCallback callback = MethodToolCallback.builder()
+    .toolDefinition(ToolDefinitions.builder(method)
+        .description("Get the current weather for a given city")
+        .build())
+    .toolMethod(method)
+    .toolObject(new WeatherTools())
+    .build();
+----
+
+`toolObject` 对于实例方法是必需的，对于静态方法是可选的。
+有关完整构建器 API，请参阅 xref:tools/reference.adoc#tool-specification-reference[工具规范参考]。
+
+[[function-tool-callback]]
+=== 程序化：`FunctionToolCallback`
+
+对于由 `Function`、`Supplier`、`Consumer` 或 `BiFunction` 支持的工具（包括 lambda 和方法引用），请使用 `FunctionToolCallback`：
+
+[source,java]
+----
+FunctionToolCallback callback = FunctionToolCallback.builder("currentWeather", weatherService::getWeather)
+    .description("Get the weather in location")
+    .inputType(WeatherRequest.class)
+    .build();
+----
+
+工厂有一个名称和函数引用。
+构建器设置描述和输入类型（用于 JSON 模式生成）。
+
+[[tool-callback-beans]]
+=== `ToolCallback` 豆类
+
+将工具定义一次为 `ToolCallback` bean 并在需要的地方注入它，然后使用 `.tools(...)` 传递它。
+Spring AI 还向 `ToolCallbackResolver` 注册 `ToolCallback` bean，当启用 xref:tools/reference.adoc#tool-resolution[分辨率后备 ] 时，`ToolCallbackResolver` 会按名称解析工具：
+
+[source,java]
+----
+@Configuration(proxyBeanMethods = false)
+class WeatherToolsConfig {
+
+    @Bean
+    ToolCallback currentWeather(WeatherService weatherService) {
+        return FunctionToolCallback.builder("currentWeather", weatherService::getWeather)
+            .description("Get the weather in location")
+            .inputType(WeatherRequest.class)
+            .build();
+    }
+}
+----
+
+注入并将 bean 传递给 `ChatClient`：
+
+[source,java]
+----
+@Autowired ToolCallback currentWeather;
+
+ChatClient.create(chatModel)
+    .prompt("What's the weather in Copenhagen?")
+    .tools(currentWeather)
+    .call()
+    .content();
+----
+
+NOTE: Spring AI 2.0 删除了 `SpringBeanToolCallbackResolver` 模式，其中裸露的 `Function` beans 通过 `toolNames(...)` 通过名称解析。
+工具现在必须注册为显式 `ToolCallback` beans。
+请参阅 xref:upgrading/spring-ai-2-0.adoc#tool-calling-1x-to-2x[ 将工具调用从 1.x 升级到 2.0]。
+
+[[passing-tools]]
+== 将工具传递给 ChatClient
+
+`ChatClient`公开了两种提供工具的方法：
+
+[source,java]
+----
+// Per call — tools available only for this single request
+chatClient.prompt(...)
+    .tools(new WeatherTools(), currentWeather)
+    .call();
+
+// As defaults — tools available on every request built from this client
+ChatClient client = ChatClient.builder(chatModel)
+    .defaultTools(new WeatherTools(), currentWeather)
+    .build();
+----
+
+这两种方法都是异构的：它们接受带 `@Tool` 注释的 POJO 实例、`ToolCallback` 实例、`ToolCallbackProvider` 实例以及其中任何一个的数组或集合。
+您可以在一次调用中混合样式。
+
+每次调用 `.tools(...)` **附加**到客户端的默认值 - 它不会替换它们。
+发送到模型的最终工具列表是 `.defaultTools(...)` 和在调用站点添加的任何 `.tools(...)` 的并集。
+
+WARNING: 默认工具在从同一个 `ChatClient.Builder` 构建的每个请求之间共享。
+它们对于应该始终可用的工具很有用，但如果使用不慎，它们也可能很危险 - 通常应在每次调用时添加风险层和破坏性工具，而不是默认添加。
+
+NOTE: 通过 `ToolCallingChatOptions.toolCallbacks(...)` 在基础 `ChatModel` 上注册的工具**被请求级工具列表覆盖。
+请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ] 了解优先规则。

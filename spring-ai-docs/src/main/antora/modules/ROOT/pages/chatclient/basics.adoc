@@ -1,0 +1,89 @@
+= 创建并调用 ChatClient
+
+== 创建 ChatClient
+
+`ChatClient` 是使用 `ChatClient.Builder` 对象创建的。
+您可以为任何 xref:models/chat.adoc[ChatModel] Spring Boot 自动配置获取一个自动配置的 `ChatClient.Builder` 实例，或者以编程方式创建一个实例。
+
+=== 使用自动配置的 ChatClient.Builder
+
+在最简单的用例中，Spring AI 提供 Spring Boot 自动配置，创建一个原型 `ChatClient.Builder` bean 供您注入到您的类中。
+以下是检索对简单用户请求的 `String` 响应的简单示例。
+
+[source,java]
+----
+@RestController
+class MyController {
+
+    private final ChatClient chatClient;
+
+    public MyController(ChatClient.Builder chatClientBuilder) {
+        this.chatClient = chatClientBuilder.build();
+    }
+
+    @GetMapping("/ai")
+    String generation(String userInput) {
+        return this.chatClient.prompt()
+            .user(userInput)
+            .call()
+            .content();
+    }
+}
+----
+
+在这个简单的示例中，用户输入设置用户消息的内容。
+`call()` 方法向 AI 模型发送请求，`content()` 方法将 AI 模型的响应作为 `String` 返回。
+
+TIP: 自动配置的构建器绑定到一个 `ChatModel` bean。
+要使用多个模型或多个提供程序，请参阅 xref:chatclient/multiple-models.adoc[ 使用多个聊天模型]。
+
+== ChatClient 流利 API
+
+`ChatClient` 流畅的 API 允许您使用重载的 `prompt` 方法以三种不同的方式创建提示词来启动流畅的 API：
+
+* `prompt()`：这个不带参数的方法让您开始使用流畅的 API，允许您构建用户、系统和提示词的其他部分。
+
+* `prompt(Prompt prompt)`：此方法接受 `Prompt` 参数，让您传入使用提示词的非流畅 API 创建的 `Prompt` 实例。
+
+* `prompt(String content)`：这是一个类似于之前的重载的便捷方法。
+它获取用户的文本内容。
+
+== 提示词模板
+
+`ChatClient` 流畅的 API 允许您提供用户和系统文本作为模板，并带有在运行时替换的变量。
+
+[source,java]
+----
+String answer = ChatClient.create(chatModel).prompt()
+    .user(u -> u
+            .text("Tell me the names of 5 movies whose soundtrack was composed by {composer}")
+            .param("composer", "John Williams"))
+    .call()
+    .content();
+----
+
+在内部，ChatClient 使用 `PromptTemplate` 类来处理用户和系统文本，并根据给定的 `TemplateRenderer` 实现将变量替换为运行时提供的值。
+默认情况下，Spring AI 使用 `StTemplateRenderer` 实现，该实现基于 Terence Parr 开发的开源 https://www.stringtemplate.org/[StringTemplate] 引擎。
+
+Spring AI 还为不需要模板处理的情况提供了 `NoOpTemplateRenderer`。
+
+NOTE: 直接在 `ChatClient` 上配置的 `TemplateRenderer`（通过 `.templateRenderer()`）仅适用于直接在 `ChatClient` 构建器链中定义的提示词内容（例如，通过 `.user()`、`.system()`）。
+它*不会*影响 xref:rag/index.adoc#_questionansweradvisor[Advisors] 内部使用的模板，如 `QuestionAnswerAdvisor`，它们有自己的模板自定义机制（请参阅 xref:rag/index.adoc#_custom_template[Custom Advisor Templates]）。
+
+如果您希望使用不同的模板引擎，则可以直接向 ChatClient 提供 `TemplateRenderer` 接口的自定义实现。
+您还可以继续使用默认的 `StTemplateRenderer`，但使用自定义配置。
+
+例如，默认情况下，模板变量由 `{}` 语法标识。
+如果您计划在提示词中包含 JSON，则可能需要使用不同的语法以避免与 JSON 语法发生冲突。
+例如，您可以使用 `<` 和 `>` 分隔符。
+
+[source,java]
+----
+String answer = ChatClient.create(chatModel).prompt()
+    .user(u -> u
+            .text("Tell me the names of 5 movies whose soundtrack was composed by <composer>")
+            .param("composer", "John Williams"))
+    .templateRenderer(StTemplateRenderer.builder().startDelimiterToken('<').endDelimiterToken('>').build())
+    .call()
+    .content();
+----

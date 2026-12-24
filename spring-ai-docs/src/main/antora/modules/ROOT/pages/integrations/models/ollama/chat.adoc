@@ -1,0 +1,870 @@
+= Ollama 聊天
+:page-aliases: api/chat/ollama-chat.adoc
+
+使用 https://ollama.ai/[Ollama]，您可以在本地运行各种大型语言模型 (大语言模型) 并从中生成文本。
+Spring AI 支持 Ollama 与 `OllamaChatModel` API 的聊天完成功能。
+
+TIP: Ollama 还提供 OpenAI API 兼容端点。 
+xref:_openai_api_compatibility[OpenAI API 兼容性] 部分介绍了如何使用 xref:integrations/models/openai/chat.adoc[Spring AI OpenAI] 连接到 Ollama 服务器。
+
+== 先决条件
+
+您首先需要访问 Ollama 实例。
+有几个选项，包括以下选项：
+
+* link:https://ollama.com/download[在本地计算机上下载并安装 Ollama]。
+* 通过 Testcontainers] 配置并运行 xref:evaluation/testcontainers.adoc[。
+
+您可以从 link:https://ollama.com/library[Ollama 模型库] 中提取要在应用程序中使用的模型：
+
+[source,shellscript]
+----
+ollama pull <model-name>
+----
+
+您还可以拉动数千个免费的 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型中的任何一个]：
+
+[source,shellscript]
+----
+ollama pull hf.co/<username>/<model-repository>
+----
+
+或者，您可以启用自动下载任何所需模型的选项：xref:auto-pulling-models[自动拉动模型]。
+
+== 自动配置
+
+Spring AI 为 Ollama 聊天集成提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+   <groupId>org.springframework.ai</groupId>
+   <artifactId>spring-ai-starter-model-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 基本属性
+
+前缀 `spring.ai.ollama` 是用于配置与 Ollama 的连接的属性前缀。
+
+[cols="3,6,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.base-url | Ollama API 服务器运行的基本 URL。 | `+http://localhost:11434+`
+|====
+
+以下是初始化 Ollama 集成和 xref:auto-pulling-models[自动拉动模型] 的属性。
+
+[cols="3,6,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.init.pull 模型策略 | spring.AI.Ollama.init.pull-model-strategy是否在启动时拉取模型以及如何拉取模型。 | `never`
+| spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout | spring.AI.Ollama.init.timeout等待模型被拉取需要多长时间。 | `5m`
+| spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries | spring.AI.Ollama.init.max-retries模型拉取操作的最大重试次数。 | `0`
+| spring.AI.Ollama.init.chat.include | spring.AI.Ollama.init.chat.include |将此类模型包含在初始化任务中。 | `true`
+| spring.AI.Ollama.init.chat.additional-models | spring.AI.Ollama.init.chat.additional-models |除了通过默认属性配置的模型之外，还需要初始化其他模型。 | `[]`
+|====
+
+=== 聊天属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.chat` 的顶级属性来配置聊天自动配置的启用和禁用。
+
+要启用， spring.AI.model.chat=Ollama （默认启用）
+
+要禁用， spring.AI.model.chat=none （或任何与 Ollama 不匹配的值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.ollama.chat` 是配​​置 Ollama 聊天模型的属性前缀。
+它包括 Ollama 请求（高级）参数，例如 `model`、`keep-alive` 和 `format` 以及 Ollama 模型 `options` 属性。
+
+以下是 Ollama 聊天模型的高级请求参数：
+
+[cols="3,6,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.model.chat |启用 Ollama 聊天模型。 | Ollama
+| spring.AI.Ollama.chat.model | spring.AI.Ollama.chat.model | https://github.com/ollama/ollama?tab=readme-ov-file#model-library[支持使用的模型] 的名称。 | Mistral
+| spring.AI.Ollama.chat.format | spring.AI.Ollama.chat.format |返回响应的格式。接受 `"json"`（任何 JSON 结构）或 JSON 架构对象（强制结构）。详细信息请参见 <<Structured Outputs>>。 | -
+| spring.AI.Ollama.chat.keep_alive | spring.AI.Ollama.chat.keep_alive |控制模型在请求后加载到内存中的时间长度 | 5m
+| spring.AI.Ollama.chat.think | spring.AI.Ollama.chat.think |控制模型是否在最终答案之前发出推理轨迹。 | -
+|====
+
+其余的 `options` 属性基于 link:https://docs.ollama.com/modelfile#valid-parameters-and-values[Ollama 有效参数和值 ] 和 link:https://github.com/ollama/ollama/blob/main/api/types.go[Ollama 类型 ]。
+默认值基于 link:https://github.com/ollama/ollama/blob/b538dc3858014f94b099730a592751a5454cab0a/api/types.go#L364[Ollama 类型默认值 ]。
+
+[cols="3,6,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa | spring.AI.Ollama.chat.use-numa是否使用NUMA。                                           |假的
+| spring.AI.Ollama.chat.num-ctx | spring.AI.Ollama.chat.num-ctx |设置用于生成下一个 Token 的上下文窗口的大小。 | 2048
+| spring.AI.Ollama.chat.num-batch | spring.AI.Ollama.chat.num-batch | 提示词加工最大批量。 |第512章
+| spring.AI.Ollama.chat.num-gpu | spring.AI.Ollama.chat.num-gpu |要发送到 GPU 的层数。在 macOS 上，默认为 1 启用金属支持，0 禁用。这里的1表示NumGPU应该动态设置 | -1
+| spring.AI.Ollama.chat.main-gpu | spring.AI.Ollama.chat.main-gpu |当使用多个 GPU 时，此选项控制将哪个 GPU 用于小张量，对于小张量，在所有 GPU 上分割计算的开销是不值得的。相关 GPU 将使用稍多的 VRAM 来存储临时结果的暂存缓冲区。 | 0
+| spring.AI.Ollama.chat.low-vram | spring.AI.Ollama.chat.low-vram | - |假的
+| 弹簧.AI.Ollama.chat.f16-kv | - |真实
+| spring.AI.Ollama.chat.logits-all | spring.AI.Ollama.chat.logits-all |返回所有 Token 的 logits，而不仅仅是最后一个。为了使完成能够返回 logprobs，这必须是 true。 | -
+| spring.AI.Ollama.chat.vocab-only | spring.AI.Ollama.chat.vocab-only |仅加载词汇，而不加载权重。 | -
+| spring.AI.Ollama.chat.use-mmap | spring.AI.Ollama.chat.use-mmap |默认情况下，模型被映射到内存中，这允许系统根据需要仅加载模型的必要部分。但是，如果模型大于 RAM 总量，或者系统可用内存不足，则使用 mmap 可能会增加页面调出的风险，从而对性能产生负面影响。禁用 mmap 会导致加载时间变慢，但如果不使用 mlock，则可能会减少页面输出。请注意，如果模型大于 RAM 总量，关闭 mmap 将根本无法加载模型。 |空
+| spring.AI.Ollama.chat.use-mlock | spring.AI.Ollama.chat.use-mlock |将模型锁定在内存中，防止其在内存映射时被换出。这可以提高性能，但会需要更多 RAM 来运行，并且在模型加载到 RAM 时可能会减慢加载时间，从而牺牲了内存映射的一些优势。 |假的
+| spring.AI.Ollama.chat.num-thread | spring.AI.Ollama.chat.num-thread | spring.AI.Ollama.chat.num-thread |设置计算期间使用的线程数。默认情况下，Ollama 将检测这一点以获得最佳性能。建议将此值设置为系统具有的物理 CPU 核心数（而不是逻辑核心数）。 0 = 让运行时决定 | 0
+| spring.AI.Ollama.chat.num-keep | spring.AI.Ollama.chat.num-keep | - | 4
+| 春天.AI.Ollama.chat.seed |设置用于生成的随机数种子。将其设置为特定数字将使模型为相同的提示词生成相同的文本。  | -1
+| spring.AI.Ollama.chat.num-predict | spring.AI.Ollama.chat.num-predict |生成文本时要预测的 Token 的最大数量。 (-1 = 无限生成，-2 = 填充上下文) | -1
+| spring.AI.Ollama.chat.top-k | spring.AI.Ollama.chat.top-k |减少产生废话的可能性。较高的值（例如 100）将给出更多样化的答案，而较低的值（例如 10）将更加保守。  | 40
+| spring.AI.Ollama.chat.top-p | spring.AI.Ollama.chat.top-p |与 top-k 一起工作。较高的值（例如 0.95）将生成更加多样化的文本，而较低的值（例如 0.5）将生成更加集中和保守的文本。  | 0.9
+| spring.AI.Ollama.chat.min-p | spring.AI.Ollama.chat.min-p |替代top_p，旨在确保质量和品种的平衡。参数 p 表示要考虑的 Token 的最小概率，相对于最可能的 Token 的概率。例如，当 p=0.05 且最可能的 Token 的概率为 0.9 时，值小于 0.045 的 logits 将被滤除。  | 0.0
+| spring.AI.Ollama.chat.tfs-z | spring.AI.Ollama.chat.tfs-z |无尾采样用于减少输出中不太可能的 Token 的影响。较高的值（例如 2.0）将更多地减少影响，而值 1.0 将禁用此设置。 | 1.0
+| spring.AI.Ollama.chat.典型-p | - | 1.0
+| spring.AI.Ollama.chat.repeat-last-n | spring.AI.Ollama.chat.repeat-last-n |设置模型回溯多远以防止重复。 （默认：64，0 = 禁用，-1 = num_ctx）| 64
+| spring.AI.Ollama.chat.温度|模型的温度。提高温度将使模型的答案更有创意。 | 0.8
+| spring.AI.Ollama.chat.repeat-penalty | spring.AI.Ollama.chat.repeat-penalty |设置惩罚重复的强度。较高的值（例如，1.5）将对重复进行更严厉的惩罚，而较低的值（例如，0.9）将更宽松。 | 1.1
+| spring.AI.Ollama.chat.presence-penalty | spring.AI.Ollama.chat.presence-penalty | - | 0.0
+| spring.AI.Ollama.chat.频率惩罚 | - | 0.0
+| spring.AI.Ollama.chat.mirostat | spring.AI.Ollama.chat.mirostat |启用 Mirostat 采样以控制Perplexity度。 （默认值：0、0 = 禁用、1 = Mirostat、2 = Mirostat 2.0）| 0
+| spring.AI.Ollama.chat.mirostat-tau | spring.AI.Ollama.chat.mirostat-tau |控制输出的一致性和多样性之间的平衡。较低的值将导致文本更加集中和连贯。 | 5.0
+| spring.AI.Ollama.chat.mirostat-eta | spring.AI.Ollama.chat.mirostat-eta |影响算法对生成文本反馈的响应速度。较低的学习率将导致调整速度较慢，而较高的学习率将使算法更具响应性。 | 0.1
+| spring.AI.Ollama.chat.penalize-newline | spring.AI.Ollama.chat.penalize-newline - |真实
+| spring.AI.Ollama.chat.stop |设置要使用的停止序列。当遇到这种模式时，大语言模型将停止生成文本并返回。可以通过在模型文件中指定多个单独的停止参数来设置多个停止模式。 | -
+|====
+
+TIP: 通过将请求特定的 <<chat-options>> 添加到 `Prompt` 调用，可以在运行时覆盖所有以 `spring.ai.ollama.chat` 为前缀的属性。
+
+== 运行时选项 [[聊天选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/api/OllamaChatOptions.java[OllamaChatOptions.java] 类提供模型配置，例如要使用的模型、温度、思维模式等。
+
+IMPORTANT: `OllamaOptions` 类已被删除。
+聊天模型使用 `OllamaChatOptions`，嵌入模型使用 `OllamaEmbeddingOptions`。
+
+启动时，可以使用 `OllamaChatModel.builder().options(...)` 构建器方法或 `spring.ai.ollama.chat.*` 属性配置默认选项。
+
+在运行时，您可以通过向 `Prompt` 调用添加新的、特定于请求的选项来覆盖默认选项。
+例如，要覆盖特定请求的默认模型和温度：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate the names of 5 famous pirates.",
+        OllamaChatOptions.builder()
+            .model(OllamaModel.LLAMA3_1)
+            .temperature(0.4)
+            .build()
+    ));
+----
+
+TIP: 除了特定于模型的 link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/api/OllamaChatOptions.java[OllamaChatOptions] 之外，您还可以使用使用 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/DefaultChatOptionsBuilder.java[ChatOptions#builder()] 创建的便携式 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/ChatOptions.java[ChatOptions] 实例。
+
+[[auto-pulling-models]]
+== 自动拉动模型
+
+当 Ollama 实例中不可用时，Spring AI Ollama 可以自动拉取模型。
+此功能对于开发和测试以及将应用程序部署到新环境特别有用。
+
+TIP: 您还可以按名称拉出数千个免费 link:https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱脸部模型 ] 中的任何一个。
+
+拉取模型的策略有以下三种：
+
+* `always`（在 `PullModelStrategy.ALWAYS` 中定义）：始终拉取模型，即使它已经可用。
+有助于确保您使用的是最新版本的模型。
+* `when_missing`（在 `PullModelStrategy.WHEN_MISSING` 中定义）：仅在模型尚不可用时才拉取模型。
+这可能会导致使用旧版本的模型。
+* `never`（在`PullModelStrategy.NEVER`中定义）：永远不要自动拉动模型。
+
+CAUTION: 由于下载模型时可能会出现延迟，因此不建议在生产环境中使用自动拉取。
+相反，请考虑提前评估和预下载必要的模型。
+
+通过配置属性和默认选项定义的所有模型都可以在启动时自动拉取。
+您可以使用配置属性配置拉取策略、超时和最大重试次数：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        timeout: 60s
+        max-retries: 1
+----
+
+CAUTION: 在所有指定模型在 Ollama 中可用之前，应用程序将不会完成其初始化。
+根据模型大小和互联网连接速度，这可能会显着减慢应用程序的启动时间。
+
+您可以在启动时初始化其他模型，这对于运行时动态使用的模型很有用：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        chat:
+          additional-models:
+            - llama3.2
+            - qwen2.5
+----
+
+如果您只想将拉动策略应用于特定类型的模型，则可以从初始化任务中排除聊天模型：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      init:
+        pull-model-strategy: always
+        chat:
+          include: false
+----
+
+此配置会将拉动策略应用于除聊天模型之外的所有模型。
+
+== 工具调用
+
+`OllamaChatModel` 支持工具调用。
+该模型可以请求工具执行，但本身不运行工具 - Spring AI 处理执行。
+
+TIP: 您需要 Ollama 0.2.8 或更高版本才能使用工具调用，并且需要 Ollama 0.4.6 或更高版本才能在流式输出模式下使用它。
+
+对于大多数应用程序，将 `ChatClient` 与自动注册的 `ToolCallingAdvisor` 一起使用 — 请参阅 xref:tools/index.adoc[Tool Calling]。
+对于您自己驱动循环的低级控制，请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ]。
+
+== 思维模式（推理）
+
+Ollama 支持推理模型的思维模式，可以在提供最终答案之前发出其内部推理过程。
+此功能适用于 Qwen3、DeepSeek-v3.1、DeepSeek R1 和 GPT-OSS 等模型。
+
+TIP: 思维模式可以帮助您理解模型的推理过程，并可以提高对复杂问题的响应质量。
+
+IMPORTANT: *默认行为 (Ollama 0.12+)*：具有思考能力的模型（例如 `qwen3:*-thinking`、`deepseek-r1`、`deepseek-v3.1`）*默认情况下自动启用思考*当未显式设置思考选项时。
+标准模型（例如 `qwen2.5:*`、`llama3.2`）默认不启用思考。
+要显式控制此行为，请使用 `.enableThinking()` 或 `.disableThinking()`。
+
+=== 启用思维模式
+
+大多数模型（Qwen3、DeepSeek-v3.1、DeepSeek R1）支持简单的布尔启用/禁用：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "How many letter 'r' are in the word 'strawberry'?",
+        OllamaChatOptions.builder()
+            .model("qwen3")
+            .enableThinking()
+            .build()
+    ));
+
+// Access the thinking process
+String thinking = response.getResult().getOutput().getReasoning().stream()
+    .map(ReasoningPart::text)
+    .filter(Objects::nonNull)
+    .collect(Collectors.joining());
+String answer = response.getResult().getOutput().getText();
+----
+
+您还可以明确地禁用思考：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "What is 2+2?",
+        OllamaChatOptions.builder()
+            .model("deepseek-r1")
+            .disableThinking()
+            .build()
+    ));
+----
+
+=== 思维水平（仅限 GPT-OSS）
+
+GPT-OSS模型需要明确的思维层次，而不是布尔值：
+
+[source,java]
+----
+// Low thinking level
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate a short headline",
+        OllamaChatOptions.builder()
+            .model("gpt-oss")
+            .thinkLow()
+            .build()
+    ));
+
+// Medium thinking level
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Analyze this dataset",
+        OllamaChatOptions.builder()
+            .model("gpt-oss")
+            .thinkMedium()
+            .build()
+    ));
+
+// High thinking level
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Solve this complex problem",
+        OllamaChatOptions.builder()
+            .model("gpt-oss")
+            .thinkHigh()
+            .build()
+    ));
+----
+
+=== 访问思考内容
+
+思考内容可作为辅助消息`getOutput().getReasoning()`的`ReasoningPart`获得。
+早期版本的 `thinking` 元数据条目自 2.1.0 起已弃用。
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Calculate 17 × 23",
+        OllamaChatOptions.builder()
+            .model("deepseek-r1")
+            .enableThinking()
+            .build()
+    ));
+
+// Get the reasoning process
+String thinking = response.getResult().getOutput().getReasoning().stream()
+    .map(ReasoningPart::text)
+    .filter(Objects::nonNull)
+    .collect(Collectors.joining());
+System.out.println("Reasoning: " + thinking);
+// Output: "17 × 20 = 340, 17 × 3 = 51, 340 + 51 = 391"
+
+// Get the final answer
+String answer = response.getResult().getOutput().getText();
+System.out.println("Answer: " + answer);
+// Output: "The answer is 391"
+----
+
+=== 流式输出有思考
+
+思维模式也适用于流式输出响应：
+
+[source,java]
+----
+Flux<ChatResponse> stream = chatModel.stream(
+    new Prompt(
+        "Explain quantum entanglement",
+        OllamaChatOptions.builder()
+            .model("qwen3")
+            .enableThinking()
+            .build()
+    ));
+
+stream.subscribe(response -> {
+    String thinking = response.getResult().getOutput().getReasoning().stream()
+        .map(ReasoningPart::text)
+        .filter(Objects::nonNull)
+        .collect(Collectors.joining());
+    String content = response.getResult().getOutput().getText();
+
+    if (thinking != null && !thinking.isEmpty()) {
+        System.out.println("[Thinking] " + thinking);
+    }
+    if (content != null && !content.isEmpty()) {
+        System.out.println("[Response] " + content);
+    }
+});
+----
+
+NOTE: 当思考被禁用或未设置时，`getOutput().getReasoning()` 返回一个空列表。
+
+== 多式联运
+
+多模态是指模型同时理解和处理来自各种来源（包括文本、图像、音频和其他数据格式）的信息的能力。
+
+Ollama 中提供多模态支持的一些模型包括 https://ollama.com/library/llava[LLaVA] 和 https://ollama.com/library/bakllava[BakLLaVA]（请参阅 link:https://ollama.com/search?c=vision[ 完整列表]）。
+有关更多详细信息，请参阅 link:https://llava-vl.github.io/[LLaVA：大型语言和视觉助手]。
+
+Ollama link:https://github.com/ollama/ollama/blob/main/docs/api.md#parameters-1[Message API] 提供了一个“images”参数，用于将 Base64 编码的图像列表与消息合并在一起。
+
+Spring AI 的 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/messages/Message.java[Message] 接口通过引入 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-commons/src/main/java/org/springframework/ai/content/Media.java[Media] 类型来促进多模式 AI 模型。
+这种类型包含有关消息中媒体附件的数据和详细信息，利用 Spring 的 `org.springframework.util.MimeType` 和 `org.springframework.core.io.Resource` 作为原始媒体数据。
+
+下面是摘自 link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/test/java/org/springframework/ai/ollama/OllamaChatModelMultimodalIT.java[OllamaChatModelMultimodalIT.java] 的简单代码示例，说明了用户文本与图像的融合。
+
+[tabs]
+======
+媒体部分::
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .part(TextPart.of("Explain what do you see on this picture?"))
+    .part(MediaPart.of(new Media(MimeTypeUtils.IMAGE_PNG, imageResource)))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OllamaChatOptions.builder().model(OllamaModel.LLAVA).build()));
+----
+
+媒体（...）：：
++
+[source,java]
+----
+var imageResource = new ClassPathResource("/multimodal.test.png");
+
+var userMessage = UserMessage.builder()
+    .text("Explain what do you see on this picture?")
+    .media(new Media(MimeTypeUtils.IMAGE_PNG, imageResource))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(userMessage,
+        OllamaChatOptions.builder().model(OllamaModel.LLAVA).build()));
+----
+======
+
+该示例显示了一个以 `multimodal.test.png` 图像作为输入的模型：
+
+image::multimodal.test.png[Multimodal Test Image, 200, 200, align="left"]
+
+以及文本消息“解释一下你在这张图片上看到了什么？”，并生成如下响应：
+
+----
+The image shows a small metal basket filled with ripe bananas and red apples. The basket is placed on a surface,
+which appears to be a table or countertop, as there's a hint of what seems like a kitchen cabinet or drawer in
+the background. There's also a gold-colored ring visible behind the basket, which could indicate that this
+photo was taken in an area with metallic decorations or fixtures. The overall setting suggests a home environment
+where fruits are being displayed, possibly for convenience or aesthetic purposes.
+----
+
+== 结构化输出
+
+Ollama 提供自定义 https://ollama.com/blog/structured-outputs[ 结构化输出] API，确保您的模型生成严格符合您提供的 `JSON Schema` 的响应。
+除了现有的 Spring AI 模型无关的 xref:structured-output/index.adoc[结构化输出] 之外，这些 API 还提供增强的控制和精度。
+
+=== 结构化输出的两种模式
+
+Ollama 通过 `format` 参数支持结构化输出的两种不同模式：
+
+1. **简单的“JSON”格式**：指示 Ollama 返回任何有效的 JSON 结构（不可预测的架构）
+2. **JSON Schema Format**：指示Ollama返回符合特定schema（可预测结构）的JSON
+
+==== 简单的“JSON”格式
+
+当您想要 JSON 输出但不需要特定结构时使用此选项：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "List 3 countries in Europe",
+        OllamaChatOptions.builder()
+            .model("llama3.2")
+            .format("json")  // Any valid JSON
+            .build()
+    ));
+----
+
+该模型可以返回它选择的任何 JSON 结构：
+
+[source,json]
+----
+["France", "Germany", "Italy"]
+// or
+{"countries": ["France", "Germany", "Italy"]}
+// or
+{"data": {"european_countries": ["France", "Germany", "Italy"]}}
+----
+
+==== JSON 架构格式（推荐用于生产）
+
+当您需要有保证的、可预测的结构时，请使用它：
+
+[source,java]
+----
+String jsonSchema = """
+{
+    "type": "object",
+    "properties": {
+        "countries": {
+            "type": "array",
+            "items": { "type": "string" }
+        }
+    },
+    "required": ["countries"]
+}
+""";
+
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "List 3 countries in Europe",
+        OllamaChatOptions.builder()
+            .model("llama3.2")
+            .outputSchema(jsonSchema)  // Enforced schema
+            .build()
+    ));
+----
+
+模型**必须**返回这个精确的结构：
+
+[source,json]
+----
+{"countries": ["France", "Germany", "Italy"]}
+----
+
+=== 配置
+
+Spring AI 允许您使用 `OllamaChatOptions` 构建器以编程方式配置响应格式。
+
+==== 将聊天选项生成器与 JSON 架构结合使用
+
+您可以使用 `OllamaChatOptions` 构建器以编程方式设置响应格式：
+
+[source,java]
+----
+String jsonSchema = """
+        {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "explanation": { "type": "string" },
+                            "output": { "type": "string" }
+                        },
+                        "required": ["explanation", "output"],
+                        "additionalProperties": false
+                    }
+                },
+                "final_answer": { "type": "string" }
+            },
+            "required": ["steps", "final_answer"],
+            "additionalProperties": false
+        }
+        """;
+
+Prompt prompt = new Prompt("how can I solve 8x + 7 = -23",
+        OllamaChatOptions.builder()
+            .model(OllamaModel.LLAMA3_2.getName())
+            .outputSchema(jsonSchema)  // Pass JSON Schema as string
+            .build());
+
+ChatResponse response = this.ollamaChatModel.call(this.prompt);
+----
+
+==== 与 BeanOutputConverter 实用程序集成
+
+您可以利用现有的 xref:structured-output/converters.adoc#_bean_output_converter[BeanOutputConverter] 实用程序从域对象自动生成 JSON 架构，然后将结构化响应转换为特定于域的实例：
+
+[source,java]
+----
+record MathReasoning(
+    @JsonProperty(required = true, value = "steps") Steps steps,
+    @JsonProperty(required = true, value = "final_answer") String finalAnswer) {
+
+    record Steps(
+        @JsonProperty(required = true, value = "items") Items[] items) {
+
+        record Items(
+            @JsonProperty(required = true, value = "explanation") String explanation,
+            @JsonProperty(required = true, value = "output") String output) {
+        }
+    }
+}
+
+var outputConverter = new BeanOutputConverter<>(MathReasoning.class);
+
+Prompt prompt = new Prompt("how can I solve 8x + 7 = -23",
+        OllamaChatOptions.builder()
+            .model(OllamaModel.LLAMA3_2.getName())
+            .outputSchema(outputConverter.getJsonSchema())  // Get JSON Schema as string
+            .build());
+
+ChatResponse response = this.ollamaChatModel.call(this.prompt);
+String content = this.response.getResult().getOutput().getText();
+
+MathReasoning mathReasoning = this.outputConverter.convert(this.content);
+----
+
+NOTE: 确保使用 `@JsonProperty(required = true,...)` 注释来生成将字段准确标记为 `required` 的架构。
+尽管这对于 JSON 模式是可选的，但建议结构化响应正确运行。
+
+=== API 方法：`.format()` 与 `.outputSchema()`
+
+Spring AI 提供两种配置结构化输出的方法：
+
+[cols="2,3,3", options="header"]
+|====
+| 方法|使用案例|例子
+
+| `.format("json")`
+| 简单JSON模式-任意结构
+| `.format("json")`
+
+| `.outputSchema(jsonSchemaString)`
+| JSON Schema 模式 - 强制结构
+| `.outputSchema("{\"type\":\"object\",...}")`
+
+| `.format(mapObject)`
+| JSON 架构模式 - 替代 API
+| `.format(new JsonMapper().readValue(schema, Map.class))`
+|====
+
+TIP: 对于大多数用例，使用 `.outputSchema(jsonSchemaString)` 进行 JSON 架构验证，或使用 `.format("json")` 进行简单的 JSON 输出。
+还支持 `.format(Map)` 方法，但需要手动 JSON 解析。
+
+== OpenAI API 兼容性
+
+Ollama 与 OpenAI API 兼容，您可以使用 xref:integrations/models/openai/chat.adoc[Spring AI OpenAI] 客户端与 Ollama 对话并使用工具。
+为此，您需要将 OpenAI 基本 URL 配置为 Ollama 实例：`spring.ai.openai.chat.base-url=http://localhost:11434/v1` 并选择提供的 Ollama 模型之一：`spring.ai.openai.chat.model=mistral`。
+
+TIP: 将 OpenAI 客户端与 Ollama 一起使用时，您可以使用 xref:integrations/models/openai-compatible/index.adoc[`extraBody` 选项 ] 传递 Ollama 特定参数（如 `top_k`、`repeat_penalty`、`num_predict`）。
+这使您可以在使用 OpenAI 客户端时充分利用 Ollama 的全部功能。
+
+image::spring-ai-ollama-over-openai.jpg[Ollama OpenAI API compatibility, 800, 600, align="center"]
+
+=== 通过 OpenAI 兼容性推理内容
+
+Ollama 的 OpenAI 兼容端点支持具有思考能力的模型的 `reasoning_content` 字段（例如 `qwen3:*-thinking`、`deepseek-r1`、`deepseek-v3.1`）。
+当 Spring AI OpenAI 客户端与 Ollama 一起使用时，模型的推理过程会自动捕获为辅助消息 `getOutput().getReasoning()` 的 `ReasoningPart`。
+
+NOTE: 这是使用 Ollama 的原生思维模式 API（在上面的 <<Thinking Mode (Reasoning)>> 中记录）的替代方案。
+两种方法都适用于 Ollama 的思维模型，但 OpenAI 兼容端点使用 `reasoning_content` 字段名称而不是 `thinking`。
+
+以下是通过 OpenAI 客户端从 Ollama 访问推理内容的示例：
+
+[source,java]
+----
+// Configure Spring AI OpenAI client to point to Ollama
+@Configuration
+class OllamaConfig {
+    @Bean
+    OpenAiChatModel ollamaChatModel() {
+        return OpenAiChatModel.builder()
+            .options(OpenAiChatOptions.builder()
+                .baseUrl("http://localhost:11434/v1")
+                .apiKey("ollama")
+                .model("deepseek-r1")  // or qwen3, deepseek-v3.1, etc.
+                .build())
+            .build();
+    }
+}
+
+// Use the model with thinking-capable models
+ChatResponse response = chatModel.call(
+    new Prompt("How many letter 'r' are in the word 'strawberry'?"));
+
+// Access the reasoning process
+String reasoning = response.getResult().getOutput().getReasoning().stream()
+    .map(ReasoningPart::text)
+    .filter(Objects::nonNull)
+    .collect(Collectors.joining());
+if (!reasoning.isEmpty()) {
+    System.out.println("Model's reasoning process:");
+    System.out.println(reasoning);
+}
+
+// Get the final answer
+String answer = response.getResult().getOutput().getText();
+System.out.println("Answer: " + answer);
+----
+
+TIP: 当通过 OpenAI 兼容端点访问时，Ollama (0.12+) 中的思考模型会自动启用思考模式。
+推理内容自动捕获，无需额外配置。
+
+检查 link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/proxy/OllamaWithOpenAiChatModelIT.java[OllamaWithOpenAiChatModelIT.java] 测试，了解使用 Ollama 而不是 Spring AI OpenAI 的示例。
+
+== 拥抱脸部模型
+
+Ollama 可以开箱即用地访问所有 https://huggingface.co/models?library=gguf&sort=trending[GGUF 拥抱面 ] 聊天模型。
+您可以按名称拉取其中任何模型：`ollama pull hf.co/<username>/<model-repository>` 或配置自动拉取策略：xref:auto-pulling-models[自动拉取模型]：
+
+[source]
+----
+spring.ai.ollama.chat.model=hf.co/bartowski/gemma-2-2b-it-GGUF
+spring.ai.ollama.init.pull-model-strategy=always
+----
+
+- `spring.ai.ollama.chat.model`：指定要使用的 https://huggingface.co/models?library=gguf&sort=trending[Hugging 面 GGUF 模型 ]。 
+- `spring.ai.ollama.init.pull-model-strategy=always`：（可选）在启动时启用自动模型拉动。 
+对于生产，您应该预先下载模型以避免延迟：`ollama pull hf.co/bartowski/gemma-2-2b-it-GGUF`。
+
+== 样品控制器
+
+https://start.spring.io/[Create] 一个新的 Spring Boot 项目并将 `spring-ai-starter-model-ollama` 添加到您的 pom（或 Gradle）依赖项中。
+
+在 `src/main/resources` 目录下添加 `application.yaml` 文件，以启用和配置 Ollama 聊天模型：
+
+[source,yaml]
+----
+spring:
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: mistral
+        temperature: 0.7
+----
+
+TIP: 将 `base-url` 替换为您的 Ollama 服务器 URL。
+
+这将创建一个 `OllamaChatModel` 实现，您可以将其注入到您的类中。
+下面是一个简单的 `@RestController` 类的示例，该类使用聊天模型进行文本生成。
+
+[source,java]
+----
+@RestController
+public class ChatController {
+
+    private final OllamaChatModel chatModel;
+
+    @Autowired
+    public ChatController(OllamaChatModel chatModel) {
+        this.chatModel = chatModel;
+    }
+
+    @GetMapping("/ai/generate")
+    public Map<String,String> generate(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        return Map.of("generation", this.chatModel.call(message));
+    }
+
+    @GetMapping("/ai/generateStream")
+	public Flux<ChatResponse> generateStream(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        Prompt prompt = new Prompt(new UserMessage(message));
+        return this.chatModel.stream(prompt);
+    }
+
+}
+----
+
+== 手动配置
+
+如果您不想使用 Spring Boot 自动配置，您可以在应用程序中手动配置 `OllamaChatModel`。
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/OllamaChatModel.java[OllamaChatModel] 实现 `ChatModel` 和 `StreamingChatModel` 并使用 <<low-level-api>> 连接到 Ollama 服务。
+
+要使用它，请将 `spring-ai-ollama` 依赖项添加到项目的 Maven `pom.xml` 或 Gradle `build.gradle` 构建文件中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-ollama</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-ollama'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+TIP: `spring-ai-ollama` 依赖项还提供对 `OllamaEmbeddingModel` 的访问。
+有关 `OllamaEmbeddingModel` 的更多信息，请参阅 xref:integrations/models/ollama/embeddings.adoc[Ollama 嵌入 Model] 部分。
+
+接下来，创建一个 `OllamaChatModel` 实例并使用它发送文本生成请求：
+
+[source,java]
+----
+var ollamaApi = OllamaApi.builder().build();
+
+var chatModel = OllamaChatModel.builder()
+                    .ollamaApi(ollamaApi)
+                    .options(
+                        OllamaChatOptions.builder()
+                            .model(OllamaModel.MISTRAL)
+                            .temperature(0.9)
+                            .build())
+                    .build();
+
+ChatResponse response = this.chatModel.call(
+    new Prompt("Generate the names of 5 famous pirates."));
+
+// Or with streaming responses
+Flux<ChatResponse> response = this.chatModel.stream(
+    new Prompt("Generate the names of 5 famous pirates."));
+----
+
+`OllamaChatOptions` 提供所有聊天请求的配置信息。
+
+== 低级 OllamaApi 客户端 [[低级-API]]
+
+link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-ollama/src/main/java/org/springframework/ai/ollama/api/OllamaApi.java[OllamaApi] 为 Ollama 聊天完成 API link:https://github.com/ollama/ollama/blob/main/docs/api.md#generate-a-chat-completion[Ollama 聊天完成 API] 提供轻量级 Java 客户端。
+
+以下类图说明了 `OllamaApi` 聊天界面和构建块：
+
+image::ollama-chat-completion-api.jpg[OllamaApi Chat Completion API Diagram, 800, 600]
+
+NOTE: `OllamaApi`是低级API，不建议直接使用。
+Use the `OllamaChatModel` instead.
+
+下面是一个简单的代码片段，展示了如何以编程方式使用 API：
+
+[source,java]
+----
+OllamaApi ollamaApi = OllamaApi.builder()
+    .baseUrl("YOUR_HOST:YOUR_PORT")
+    .build();
+
+// Sync request
+var request = ChatRequest.builder("orca-mini")
+    .stream(false) // not streaming
+    .messages(List.of(
+            Message.builder(Role.SYSTEM)
+                .content("You are a geography teacher. You are talking to a student.")
+                .build(),
+            Message.builder(Role.USER)
+                .content("What is the capital of Bulgaria and what is the size? "
+                        + "What is the national anthem?")
+                .build()))
+    .options(OllamaChatOptions.builder().temperature(0.9).build())
+    .build();
+
+ChatResponse response = this.ollamaApi.chat(this.request);
+
+// Streaming request
+var request2 = ChatRequest.builder("orca-mini")
+    .stream(true) // streaming
+    .messages(List.of(Message.builder(Role.USER)
+        .content("What is the capital of Bulgaria and what is the size? " + "What is the national anthem?")
+        .build()))
+    .options(OllamaChatOptions.builder().temperature(0.9).build().toMap())
+    .build();
+
+Flux<ChatResponse> streamingResponse = this.ollamaApi.streamingChat(this.request2);
+----

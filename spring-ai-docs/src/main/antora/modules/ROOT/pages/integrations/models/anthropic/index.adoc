@@ -1,0 +1,20 @@
+[[anthropic]]
+= Anthropic
+:page-aliases: api/chat/minimax-chat.adoc
+
+`spring-ai-anthropic` 模块集成了 Anthropic Claude 模型。
+将 `spring-ai-starter-model-anthropic` 启动器添加到自动配置中。
+
+* xref:integrations/models/anthropic/chat.adoc[Chat] 涵盖设置、身份验证、聊天选项、工具调用、流式输出、扩展思维、多模式输入和结构化输出。
+* xref:integrations/models/anthropic/prompt-caching.adoc[Prompt Caching] 涵盖了缓存策略和缓存 Token 使用情况。
+* xref:integrations/models/anthropic/citations.adoc[Citations] 涵盖引文文档和阅读回复中的引文。
+* xref:integrations/models/anthropic/skills-and-web-search.adoc[技能和网页搜索]涵盖了Anthropic技能和网页搜索工具。
+
+如果您要从此模块的早期实现迁移，请参阅 xref:upgrading/anthropic-sdk.adoc[ 将 Anthropic 模块迁移到官方 Java SDK]。
+
+== Anthropic-兼容端点
+
+=== 最小最大
+
+从 Spring AI 2.0 和 https://platform.minimax.io/docs/api-reference/text-anthropic-api[开始，如 MiniMax 文档] 中建议的那样，MiniMax 模型应通过 Anthropic 支持访问。
+设置 `spring.ai.anthropic.base-url=https://api.minimax.io/anthropic` 并选择 MiniMax 模型之一，例如 `spring.ai.anthropic.chat.model=MiniMax-M3`。

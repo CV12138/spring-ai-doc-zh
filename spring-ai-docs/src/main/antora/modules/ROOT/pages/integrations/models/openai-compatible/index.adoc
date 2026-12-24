@@ -1,0 +1,334 @@
+= OpenAI-兼容端点
+
+OpenAI 兼容的推理服务器（例如 vLLM、Ollama 等）通常支持除 OpenAI 标准 API 中定义的参数之外的其他参数。
+例如，这些服务器可能接受 `top_k`、`repetition_penalty` 等参数，或官方 OpenAI API 无法识别的其他采样控件。
+
+`extraBody` 选项允许您将任意参数传递给这些服务器。
+`extraBody` 中提供的任何键值对都包含在 JSON 请求的顶层，使您能够在使用 Spring AI 的 OpenAI 客户端时利用服务器特定的功能。
+
+[IMPORTANT]
+====
+`extraBody` 参数旨在与 OpenAI 兼容服务器一起使用，而不是与官方 OpenAI API 一起使用。
+官方的 OpenAI API 采用严格的验证，如果遇到无法识别的字段，将返回 HTTP 400 错误（`"Unknown parameter: 'extra_body'"`）。
+
+如果您正在与官方 OpenAI API 通信，则绝对不应该填充 `extraBody` 参数。
+
+另请注意，在序列化期间，`extraBody` 映射有意被展平到 JSON 请求的顶层。
+因此，设置 `extraBody(Map.of("custom_flag", true))` 会导致 `{"custom_flag": true}` 位于 JSON 负载的根部，这与官方 SDK 的行为相匹配。
+====
+
+== 属性配置
+
+您可以使用 Spring Boot 属性配置额外参数。
+`spring.ai.openai.chat.extra-body` 下的每个属性都成为请求中的顶级参数：
+
+[source,properties]
+----
+spring.ai.openai.base-url=http://localhost:8000/v1
+spring.ai.openai.chat.model=meta-llama/Llama-3-8B-Instruct
+spring.ai.openai.chat.temperature=0.7
+spring.ai.openai.chat.extra-body.top_k=50
+spring.ai.openai.chat.extra-body.repetition_penalty=1.1
+----
+
+此配置将产生一个 JSON 请求，例如：
+
+[source,json]
+----
+{
+  "model": "meta-llama/Llama-3-8B-Instruct",
+  "temperature": 0.7,
+  "top_k": 50,
+  "repetition_penalty": 1.1,
+  "messages": [...]
+}
+----
+
+== 使用构建器进行运行时配置
+
+您还可以使用选项构建器在运行时指定额外参数：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Tell me a creative story",
+        OpenAiChatOptions.builder()
+            .model("meta-llama/Llama-3-8B-Instruct")
+            .temperature(0.7)
+            .extraBody(Map.of(
+                "top_k", 50,
+                "repetition_penalty", 1.1,
+                "frequency_penalty", 0.5
+            ))
+            .build()
+    ));
+----
+
+== 示例：vLLM 服务器
+
+当使用 Llama 模型运行 vLLM 时，您可能需要使用特定于 vLLM 的采样参数：
+
+[source,properties]
+----
+spring.ai.openai.base-url=http://localhost:8000/v1
+spring.ai.openai.chat.model=meta-llama/Llama-3-70B-Instruct
+spring.ai.openai.chat.extra-body.top_k=40
+spring.ai.openai.chat.extra-body.top_p=0.95
+spring.ai.openai.chat.extra-body.repetition_penalty=1.05
+spring.ai.openai.chat.extra-body.min_p=0.05
+----
+
+有关支持的采样参数的完整列表，请参阅 link:https://docs.vllm.ai/en/latest/[vLLM 文档]。
+
+== 示例：Ollama 服务器
+
+通过 OpenAI 兼容端点使用 Ollama 时，您可以传递 Ollama 特定的参数：
+
+[source,java]
+----
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+    .model("llama3.2")
+    .extraBody(Map.of(
+        "num_predict", 100,
+        "top_k", 40,
+        "repeat_penalty", 1.1
+    ))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt("Generate text", options));
+----
+
+有关可用参数，请参阅 link:https://github.com/ollama/ollama/blob/main/docs/api.md[Ollama API 文档 ]。
+
+[NOTE]
+====
+`extraBody` 参数接受任何 `Map<String, Object>`，允许您传递目标服务器支持的任何参数。
+Spring AI 不验证这些参数——它们直接传递到服务器。
+该设计为使用多种 OpenAI 兼容实现提供了最大的灵活性。
+====
+
+== 来自推理模型的推理内容
+
+一些支持推理模型的 OpenAI 兼容服务器（例如 DeepSeek R1、带有推理解析器的 vLLM）通过其 API 响应中的 `reasoning_content` 字段公开模型的内部思想链。
+该字段包含模型用于得出最终答案的逐步推理过程。
+
+Spring AI 将此字段映射到 `AssistantMessage` 的 `ReasoningPart`，可通过 `getReasoning()` 获得。
+相同的文本也写入 `AssistantMessage` 元数据的 `reasoningContent` 键。
+该元数据密钥已弃用，并将在未来版本中删除；新代码应该读取这些部分。
+
+[IMPORTANT]
+====
+**关于 `reasoning_content` 可用性的重要区别：**
+
+* **OpenAI 兼容服务器**（DeepSeek、vLLM）：在聊天完成 API 响应中公开 `reasoning_content` ✅
+* **官方 OpenAI 模型**（GPT-5 和 GPT-6 模型）：不要**在聊天完成 API 响应中暴露推理文本❌
+
+使用聊天完成 API 时，官方 OpenAI 推理模型隐藏了思想链内容。
+它们仅在使用统计中公开 `reasoning_tokens` 计数。
+要从官方 OpenAI 模型获取推理摘要，请使用 OpenAI 的响应 API 到 xref:integrations/models/openai/responses.adoc[`OpenAiResponsesChatModel`]。
+该端点也是 GPT-5.4 及更高版本上唯一支持与工具调用一起推理的端点。
+
+**回退行为：** 当服务器未提供 `reasoning_content` 时（例如，官方 OpenAI 聊天完成），`getReasoning()` 为空，并且已弃用的 `reasoningContent` 元数据字段为空字符串。
+====
+
+=== 访问推理内容
+
+使用兼容服务器时，您可以从消息部分访问推理内容。
+
+**直接使用ChatModel：**
+
+[source,java]
+----
+// Configure to use DeepSeek R1 or vLLM with a reasoning model
+ChatResponse response = chatModel.call(
+    new Prompt("Which number is larger: 9.11 or 9.8?")
+);
+
+// Get the assistant message
+AssistantMessage message = response.getResult().getOutput();
+
+// Access the reasoning content from the parts
+for (ReasoningPart reasoning : message.getReasoning()) {
+    System.out.println("Model's reasoning process:");
+    System.out.println(reasoning.text());
+}
+
+// The final answer is in the regular text
+System.out.println("\nFinal answer:");
+System.out.println(message.getText());
+----
+
+**使用 ChatClient：**
+
+[source,java]
+----
+ChatClient chatClient = ChatClient.create(chatModel);
+
+String result = chatClient.prompt()
+    .user("Which number is larger: 9.11 or 9.8?")
+    .call()
+    .chatResponse()
+    .getResult()
+    .getOutput()
+    .getText();
+
+// To access reasoning content with ChatClient, retrieve the full response
+ChatResponse response = chatClient.prompt()
+    .user("Which number is larger: 9.11 or 9.8?")
+    .call()
+    .chatResponse();
+
+AssistantMessage message = response.getResult().getOutput();
+List<ReasoningPart> reasoning = message.getReasoning();
+----
+
+当辅助消息是后续请求的历史记录的一部分时，其推理部分以 `reasoning_content` 的形式发回，这是 DeepSeek 在思考模式下辅助工具调用消息所需要的。
+
+=== 流式输出推理内容
+
+当流式输出时，每个块都将其推理增量作为部分 `ReasoningPart` 并将其文本增量作为部分 `TextPart`，因此您可以在它们到达时将其附加：
+
+[source,java]
+----
+Flux<ChatResponse> responseFlux = chatModel.stream(
+    new Prompt("Solve this logic puzzle...")
+);
+
+StringBuilder reasoning = new StringBuilder();
+StringBuilder answer = new StringBuilder();
+
+responseFlux.subscribe(chunk -> {
+    AssistantMessage message = chunk.getResult().getOutput();
+
+    // Accumulate the reasoning deltas
+    for (ReasoningPart part : message.getReasoning()) {
+        reasoning.append(part.text());
+    }
+
+    // Accumulate the final answer
+    answer.append(message.getText());
+});
+----
+
+`ChatClient` 或 `MessageAggregator` 生成的聚合响应包含完整的 `ReasoningPart`，后跟完整的 `TextPart`。
+
+[NOTE]
+====
+流式块的已弃用的 `reasoningContent` 元数据键保存到目前为止积累的推理，而不是增量，因此不得附加它。
+它保留一个版本，以便最后获胜的元数据聚合仍然会产生全文。
+====
+
+=== 示例：DeepSeek R1
+
+DeepSeek R1是一个推理模型，暴露了其内部推理过程：
+
+[source,properties]
+----
+spring.ai.openai.api-key=${DEEPSEEK_API_KEY}
+spring.ai.openai.base-url=https://api.deepseek.com
+spring.ai.openai.chat.model=deepseek-reasoner
+----
+
+当您向DeepSeek R1提出请求时，响应将包括推理内容（模型的思维过程）和最终答案。
+
+有关推理模型的更多详细信息，请参阅 link:https://api-docs.deepseek.com/guides/reasoning_model[DeepSeek API 文档 ]。
+
+=== 示例：带有推理解析器的 vLLM
+
+当配置推理解析器时，vLLM 支持推理模型：
+
+[source,bash]
+----
+vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
+    --enable-reasoning \
+    --reasoning-parser deepseek_r1
+----
+
+[source,properties]
+----
+spring.ai.openai.base-url=http://localhost:8000/v1
+spring.ai.openai.chat.model=deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+----
+
+请参阅 link:https://docs.vllm.ai/en/latest/features/reasoning_outputs.html[vLLM 推理输出文档 ] 以了解支持的推理模型和解析器。
+
+[NOTE]
+====
+`reasoning_content` 的可用性完全取决于您使用的推理服务器。
+并非所有 OpenAI 兼容服务器都会公开推理内容，即使使用支持推理的模型也是如此。
+请始终参阅服务器的 API 文档以了解响应中可用的字段。
+====
+
+=== 在多轮对话中重播推理内容 [[replay-reasoning-content]]
+
+当后续请求中包含携带推理的辅助消息时，Spring AI 会将该推理重播为下一个请求的 `reasoning_content` 属性（请参阅重播推理部分的 xref:integrations/models/openai/chat.adoc#message-parts[Message Parts]）。
+一些 OpenAI 兼容的推理端点（例如 DeepSeek 的思维模式）需要此属性，如果该属性不存在，则返回 HTTP 400。
+其他端点（例如 Groq）会直接拒绝该属性。
+
+您可以使用 `spring.ai.openai.chat.replay-reasoning-content`（或 `OpenAiChatOptions.replayReasoningContent`）控制此行为。
+取消设置（默认）时，只要内容存在，就会重播该内容。
+设置为 `false` 以抑制重放：
+
+[source,properties]
+----
+# Disable reasoning content replay (e.g. for Groq)
+spring.ai.openai.chat.replay-reasoning-content=false
+----
+
+或者通过选项按请求：
+
+[source,java]
+----
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+    .replayReasoningContent(false)
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(messages, options));
+----
+
+== OpenAI 兼容提供程序的工具调用附加属性 [[tool-call-additional-properties]]
+
+一些 OpenAI 兼容提供程序将额外的字段附加到其响应中的工具调用对象。
+一个常见的示例是 Google Gemini 的 OpenAI 兼容端点，它返回多轮工具调用所需的 `thought_signature` 字段：
+
+[source,json]
+----
+{
+  "tool_calls": [
+    {
+      "id": "call_1",
+      "type": "function",
+      "function": { "name": "get_weather", "arguments": "{\"location\":\"Seoul\"}" },
+      "extra_content": { "google": { "thought_signature": "..." } }
+    }
+  ]
+}
+----
+
+如果后续请求中没有这些特定于提供者的字段，某些模型会拒绝工具调用历史记录。
+
+Spring AI 自动捕获提供程序响应中工具调用对象上存在的任何额外字段，并在后续请求中包含辅助消息时逐字重播它们。
+无需配置 - 该行为对于阻塞流和流式输出流都是透明的。
+
+额外的字段作为 JSON 对象字符串存储在相应 `ToolCallPart` 的 `OpaquePayload` 中，提供者为 `OpenAiChatModel.CHAT_COMPLETIONS_PROVIDER`，种类为 `OpenAiChatModel.PAYLOAD_TOOL_CALL_ADDITIONAL_PROPERTIES`，因此它们与消息部分一起存在：
+
+[source,java]
+----
+AssistantMessage message = response.getResult().getOutput();
+for (MessagePart part : message.getParts()) {
+    if (part instanceof ToolCallPart toolCallPart && toolCallPart.payload() != null
+            && OpenAiChatModel.CHAT_COMPLETIONS_PROVIDER.equals(toolCallPart.payload().provider())) {
+        String extraFields = toolCallPart.payload().data(); // {"extra_content":{"google":{...}}}
+    }
+}
+----
+
+对于一个版本，它们还被写入 `openai.tool_calls.additional_properties` 消息元数据键，这是从工具调用 id 到相同 JSON 字符串的映射。
+该密钥已被弃用：在重播时，首先使用部分有效负载，并且仅读取没有该有效负载的工具调用部分的元数据映射，例如从早期版本编写的聊天记忆恢复的部分。
+
+[NOTE]
+====
+这仅适用于工具调用对象本身的额外字段。
+嵌套 `function` 对象内的额外字段不会保留。
+====

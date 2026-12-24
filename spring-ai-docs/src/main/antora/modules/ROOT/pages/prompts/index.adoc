@@ -1,0 +1,480 @@
+[[prompts]]
+= 提示词
+:page-aliases: api/prompt.adoc
+
+提示词是指导 AI 模型生成特定输出的输入。
+这些提示词的设计和措辞显着影响模型的响应。
+
+在Spring AI中与AI模型交互的最低级别，在Spring AI中处理提示词有点类似于管理Spring MVC中的“视图”。
+这涉及到为动态内容创建带有占位符的大量文本。
+然后根据用户请求或应用程序中的其他代码替换这些占位符。
+另一个类比是包含某些表达式的占位符的 SQL 语句。
+
+随着 Spring AI 的发展，它将引入更高级别的抽象来与 AI 模型交互。
+本节中描述的基础类在其角色和功能方面可以与 JDBC 类比。
+例如，`ChatModel` 类类似于 JDK 中的核心 JDBC 库。
+`ChatClient` 类可以比作 `JdbcClient`，构建在 `ChatModel` 之上，并通过 `Advisor` 提供更高级的构造
+考虑过去与模型的交互，用额外的上下文文档增强提示词，并引入代理行为。
+
+提示词的结构在 AI 领域内随着时间的推移而演变。
+最初，提示词是简单的字符串。
+随着时间的推移，它们逐渐包含了特定输入的占位符，例如 AI 模型可以识别的“USER:”。
+OpenAI 通过在 AI 模型处理多个消息字符串之前将其分类为不同的角色，为提示词引入了更多的结构。
+
+== API概述
+
+=== 提示词
+
+通常使用 `ChatModel` 的 `call()` 方法，该方法采用 `Prompt` 实例并返回 `ChatResponse`。
+
+`Prompt` 类充当一系列有组织的 `Message` 对象和请求 `ChatOptions` 的容器。
+每个 `Message` 都体现了提示词中的独特角色，其内容和意图有所不同。
+这些角色可以包含各种元素，从用户查询到 AI 生成的对相关背景信息的响应。
+这种安排可以与 AI 模型进行复杂而详细的交互，因为提示词是由多个消息构成的，每个消息都分配了一个在对话中扮演的特定角色。
+
+下面是提示词类的截断版本，为简洁起见，省略了构造函数和实用方法：
+
+[source,java]
+----
+public class Prompt implements ModelRequest<List<Message>> {
+
+    private final List<Message> messages;
+
+    private ChatOptions chatOptions;
+}
+----
+
+==== 便捷方法
+
+`Prompt` 类提供了几种按角色访问消息的便捷方法：
+
+**单消息访问：**
+
+* `getUserMessage()`：返回提示词中的最后一条用户消息，如果不存在则返回空 `UserMessage`
+* `getSystemMessage()`：返回提示词中的第一条系统消息，如果不存在则返回空的`SystemMessage`
+* `getLastUserOrToolResponseMessage()`：返回最后一个用户或工具响应消息，对于对话连续性很有用
+
+**多消息访问：**
+
+* `getUserMessages()`：返回提示词中所有用户消息的列表，保留其顺序
+* `getSystemMessages()`：返回提示词中所有系统消息的列表，保留它们的顺序
+
+当处理多轮对话或需要按角色处理消息时，这些方法特别有用。
+
+=== 信息
+
+`Message` 接口封装了 `Prompt` 文本内容、元数据属性的集合以及称为 `MessageType` 的分类。
+
+接口定义如下：
+
+[source,java]
+----
+public interface Content {
+
+	@Nullable String getText();
+
+	Map<String, Object> getMetadata();
+}
+
+public interface Message extends Content {
+
+	MessageType getMessageType();
+}
+----
+
+多模式消息类型还实现 `MediaContent` 接口，提供 `Media` 内容对象的列表。
+
+[source,java]
+----
+public interface MediaContent extends Content {
+
+	List<Media> getMedia();
+
+}
+----
+
+`AbstractMessage` 的所有子类都将其内容保存为 `MessagePart` 条目的有序列表，可通过 `getParts()` 获得。
+`getText()` 连接 `TextPart` 条目，而 `getMedia()`（在 `UserMessage` 中）按部件顺序选择 `MediaPart` 条目，因此两个访问器保持部件的有效视图。
+因此，文本和媒体可以在用户消息中交织：按照部件到达模型的顺序添加部件。
+
+[source,java]
+----
+UserMessage message = UserMessage.builder()
+    .part(TextPart.of("What is in this picture?"))
+    .part(MediaPart.of(image))
+    .part(TextPart.of("Answer in one sentence."))
+    .build();
+----
+
+`text(...)` 和 `media(...)` 构建器方法继续工作并替换相应的部分，因此通过 `mutate().text(...)` 重写问题的 Advisor 保留媒体。
+没有明确部分的构建器会生成遗留订单、文本，然后是媒体。
+`AssistantMessage` 构建器遵循相同的规则：`content(...)`、`toolCalls(...)` 和 `media(...)` 替换文本、工具调用和媒体部分，因此 `mutate().content(...)` 重写文本而不移动推理或工具调用，而 `mutate().toolCalls(List.of())` 删除工具调用。
+同样，`ToolResponseMessage` 构建器上的 `responses(...)` 替换其工具结果部分。
+这些 setter 在构建消息时生效，因此它们也会替换在调用 setter 后添加到构建器的部分类型。
+当构建器不保留 setter 类型的任何部分时，新部分将转到旧顺序包含它们的位置：工具调用和媒体部分之前的文本、工具在媒体部分之前调用、媒体在末尾。
+`getMedia()` 列表是不可修改的视图；通过构建器添加媒体。
+
+`Message` 接口的各种实现对应于 AI 模型可以处理的不同类别的消息。
+该模型根据会话角色区分消息类别。
+
+image::spring-ai-message-api.svg[The Message API,900,opts=inline]
+
+这些角色由 `MessageType` 有效映射，如下所述。
+
+==== 角色
+
+每条消息都被分配了特定的角色。
+这些角色对消息进行分类，阐明 AI 模型的提示词每个部分的上下文和目的。
+这种结构化方法增强了与 AI 通信的细微差别和有效性，因为提示词的每个部分在交互中都扮演着独特且明确的角色。
+
+主要角色是：
+
+* 系统角色：指导 AI 的行为和响应风格，设置 AI 如何解释和回复输入的参数或规则。
+这类似于在开始对话之前向 AI 提供指令。
+* 用户角色：代表用户的输入 – 他们对 AI 的问题、命令或陈述。
+这一角色至关重要，因为它构成了 AI 响应的基础。
+* 助理角色：AI 对用户输入的响应。 
+它不仅仅是一个答案或反应，对于维持对话的顺利进行也至关重要。 
+通过跟踪 AI 之前的响应（其“助理角色”消息），系统可确保连贯且上下文相关的交互。
+助理消息还可以包含功能工具调用请求信息。
+它就像 AI 中的一项特殊功能，在需要执行特定功能时使用，例如计算、获取数据或其他超出通话范围的任务。
+* 工具/功能角色：工具/功能角色侧重于返回附加信息以响应工具调用助手消息。
+
+角色表示为 Spring AI 中的枚举，如下所示
+
+[source,java]
+----
+public enum MessageType {
+
+	USER("user"),
+
+	ASSISTANT("assistant"),
+
+	SYSTEM("system"),
+
+	TOOL("tool");
+
+    ...
+}
+----
+
+=== 提示词模板
+
+Spring AI 中提示词模板的关键组件是 `PromptTemplate` 类，旨在促进结构化提示词的创建，然后将其发送到 AI 模型进行处理
+
+[source,java]
+----
+public class PromptTemplate implements PromptTemplateActions, PromptTemplateMessageActions {
+
+    // Other methods to be discussed later
+}
+----
+
+此类使用 `TemplateRenderer` API 来渲染模板。
+默认情况下，Spring AI 使用 `StTemplateRenderer` 实现，该实现基于 Terence Parr 开发的开源 https://www.stringtemplate.org/[StringTemplate] 引擎。
+模板变量由 `{}` 语法标识，但您也可以配置分隔符以使用其他语法。
+
+[source,java]
+----
+public interface TemplateRenderer extends BiFunction<String, Map<String, ? extends @Nullable Object>, String> {
+
+	@Override
+	String apply(String template, Map<String, ? extends @Nullable Object> variables);
+
+}
+----
+
+Spring AI 使用 `TemplateRenderer` 接口来处理变量到模板字符串的实际替换。
+默认实现使用 link:https://www.stringtemplate.org/[StringTemplate]。
+如果您需要自定义逻辑，您可以提供自己的 `TemplateRenderer` 实现。
+对于不需要模板渲染的场景（例如模板字符串已经完整），可以使用提供的`NoOpTemplateRenderer`。
+
+.使用带有“<”和“>”分隔符的自定义 StringTemplate 渲染器的示例
+[source,java]
+----
+PromptTemplate promptTemplate = PromptTemplate.builder()
+    .renderer(StTemplateRenderer.builder().startDelimiterToken('<').endDelimiterToken('>').build())
+    .template("""
+            Tell me the names of 5 movies whose soundtrack was composed by <composer>.
+            """)
+    .build();
+
+String prompt = promptTemplate.render(Map.of("composer", "John Williams"));
+----
+
+此类实现的接口支持提示词创建的不同方面：
+
+`PromptTemplateStringActions` 专注于创建和渲染提示词字符串，代表提示词生成的最基本形式。
+
+`PromptTemplateMessageActions` 是通过生成和操作 `Message` 对象来为提示词创建量身定制的。
+
+`PromptTemplateActions` 旨在返回 `Prompt` 对象，该对象可以传递给 `ChatModel` 以生成响应。
+
+虽然这些接口可能不会在许多项目中广泛使用，但它们展示了创建提示词的不同方法。
+
+实现的接口有
+
+[source,java]
+----
+public interface PromptTemplateStringActions {
+
+	String render();
+
+	String render(Map<String, Object> model);
+
+}
+----
+
+`String render()`方法：将提示词模板渲染为最终字符串格式，无需外部输入，适用于没有占位符或动态内容的模板。
+
+方法 `String render(Map<String, Object> model)`：增强渲染功能以包含动态内容。
+它使用 `Map<String, Object>`，其中映射键是提示词模板中的占位符名称，值是要插入的动态内容。
+
+[source,java]
+----
+public interface PromptTemplateMessageActions {
+
+	Message createMessage();
+
+    Message createMessage(List<Media> mediaList);
+
+	Message createMessage(Map<String, Object> model);
+
+}
+----
+
+方法`Message createMessage()`：创建一个没有附加数据的`Message`对象，用于静态或预定义的消息内容。
+
+方法 `Message createMessage(List<Media> mediaList)`：创建具有静态文本和媒体内容的 `Message` 对象。
+
+方法 `Message createMessage(Map<String, Object> model)`：扩展消息创建以集成动态内容，接受 `Map<String, Object>`，其中每个条目代表消息模板中的占位符及其相应的动态值。
+
+
+[source,java]
+----
+public interface PromptTemplateActions extends PromptTemplateStringActions {
+
+	Prompt create();
+
+	Prompt create(ChatOptions modelOptions);
+
+	Prompt create(Map<String, Object> model);
+
+	Prompt create(Map<String, Object> model, ChatOptions modelOptions);
+
+}
+----
+
+方法 `Prompt create()`：生成 `Prompt` 对象，无需外部数据输入，非常适合静态或预定义的提示词。
+
+方法 `Prompt create(ChatOptions modelOptions)`：生成 `Prompt` 对象，无需外部数据输入，并且具有聊天请求的特定选项。
+
+方法 `Prompt create(Map<String, Object> model)`：扩展提示词创建功能以包含动态内容，采用 `Map<String, Object>`，其中每个映射条目都是提示词模板中的占位符及其关联的动态值。
+
+方法 `Prompt create(Map<String, Object> model, ChatOptions modelOptions)`：扩展提示词创建功能以包含动态内容，采用 `Map<String, Object>`，其中每个地图条目都是提示词模板中的占位符及其关联的动态值，以及聊天请求的特定选项。
+
+== 用法示例
+
+下面显示了来自 PromptTemplates] 上的 https://github.com/Azure-Samples/spring-ai-azure-workshop/blob/main/2-README-prompt-templating.md[AI 研讨会的简单示例。
+
+[source,java]
+----
+PromptTemplate promptTemplate = new PromptTemplate("Tell me a {adjective} joke about {topic}");
+
+Prompt prompt = promptTemplate.create(Map.of("adjective", adjective, "topic", topic));
+
+return chatModel.call(prompt).getResult();
+----
+
+下面显示了来自 https://github.com/Azure-Samples/spring-ai-azure-workshop/blob/main/3-README-prompt-roles.md[AI Roles] 研讨会的另一个示例。
+
+[source,java]
+----
+String userText = """
+    Tell me about three famous pirates from the Golden Age of Piracy and why they did.
+    Write at least a sentence for each pirate.
+    """;
+
+Message userMessage = new UserMessage(userText);
+
+String systemText = """
+  You are a helpful AI assistant that helps people find information.
+  Your name is {name}
+  You should reply to the user's request with your name and also in the style of a {voice}.
+  """;
+
+SystemPromptTemplate systemPromptTemplate = new SystemPromptTemplate(systemText);
+Message systemMessage = systemPromptTemplate.createMessage(Map.of("name", name, "voice", voice));
+
+Prompt prompt = new Prompt(List.of(userMessage, systemMessage));
+
+List<Generation> response = chatModel.call(prompt).getResults();
+----
+
+这显示了如何通过使用 `SystemPromptTemplate` 创建 `Message` 并使用传递占位符值的系统角色来构建 `Prompt` 实例。
+然后，具有角色`user`的消息与角色`system`的消息组合以形成提示词。
+然后，提示词被传递到 ChatModel 以获得生成响应。
+
+=== 使用自定义模板渲染器
+
+您可以通过实现 `TemplateRenderer` 接口并将其传递给 `PromptTemplate` 构建器的 `renderer(...)` 方法来使用自定义模板渲染器。
+您还可以继续使用默认的 `StTemplateRenderer`，但使用自定义配置。
+
+默认情况下，模板变量由 `{}` 语法标识。
+如果您计划在提示词中包含 JSON，则可能需要使用不同的语法以避免与 JSON 语法发生冲突。
+例如，您可以使用 `<` 和 `>` 分隔符。
+
+[source,java]
+----
+PromptTemplate promptTemplate = PromptTemplate.builder()
+    .renderer(StTemplateRenderer.builder().startDelimiterToken('<').endDelimiterToken('>').build())
+    .template("""
+            Tell me the names of 5 movies whose soundtrack was composed by <composer>.
+            """)
+    .build();
+
+String prompt = promptTemplate.render(Map.of("composer", "John Williams"));
+----
+
+=== 缺少模板变量
+
+默认情况下，`StTemplateRenderer` 检查模板中的每个变量是否都有值，并在缺少值时抛出 `IllegalStateException`。
+其构建器的 `validationMode(...)` 方法采用 `ValidationMode` （在 `org.springframework.ai.template` 中）来更改此检查：
+
+* `THROW`（默认）：抛出异常。
+* `WARN`：记录警告并渲染模板。
+* `NONE`：跳过检查。
+
+[source,java]
+----
+PromptTemplate promptTemplate = PromptTemplate.builder()
+    .renderer(StTemplateRenderer.builder().validationMode(ValidationMode.WARN).build())
+    .template("Tell me a {adjective} joke about {topic}")
+    .build();
+----
+
+与 StringTemplate 函数名称匹配的标识符（例如 `first` 或 `length`）在检查中计为变量。
+在构建器上调用 `validateStFunctions()` 以排除它们。
+
+=== 使用资源而不是原始字符串
+
+Spring AI 支持 `org.springframework.core.io.Resource` 抽象，因此您可以将提示词数据放入可直接在 `PromptTemplate` 中使用的文件中。
+例如，您可以在 Spring 托管组件中定义一个字段来检索 `Resource`。
+
+[source,java]
+----
+@Value("classpath:/prompts/system-message.st")
+private Resource systemResource;
+----
+
+然后将该资源直接传递给 `SystemPromptTemplate`。
+
+[source,java]
+----
+SystemPromptTemplate systemPromptTemplate = new SystemPromptTemplate(systemResource);
+----
+
+== 提示词工程
+
+在生成式 AI 中，创建提示词是开发人员的一项关键任务。
+这些提示词的质量和结构显着影响 AI 输出的有效性。
+投入时间和精力来设计周到的提示词可以极大地改善 AI 的结果。
+
+分享和讨论提示词是 AI 社区的常见做法。
+这种协作方法不仅创造了一个共享的学习环境，而且还导致了高效提示词的识别和使用。
+
+该领域的研究通常涉及分析和比较不同的提示词，以评估它们在各种情况下的有效性。
+例如，一项重要研究表明，以“深呼吸，逐步解决这个问题”开始提示词可以显着提高解决问题的效率。
+这凸显了精心选择的语言对生成式 AI 系统性能的影响。
+
+掌握提示词的最有效使用，特别是随着 AI 技术的快速发展，是一个持续的挑战。
+您应该认识到提示词工程的重要性，并考虑利用社区和研究的见解来改进提示词创建策略。
+
+=== 创造有效的提示词
+
+开发提示词时，集成几个关键组件以确保清晰度和有效性非常重要：
+
+* *说明*：向 AI 提供清晰、直接的说明，类似于您与人沟通的方式。
+这种清晰度对于帮助 AI“理解”预期内容至关重要。
+
+* *外部背景*：必要时包括相关背景信息或 AI 响应的具体指导。
+这种“外部背景”构建了提示词并帮助 AI 掌握整体情况。
+
+* *用户输入*：这是最简单的部分 - 用户的直接请求或问题构成了提示词的核心。
+
+* *输出指示器*：这方面可能很棘手。
+它涉及指定 AI 响应所需的格式，例如 JSON。
+但是，请注意，AI 可能并不总是严格遵守此格式。
+例如，它可能会在实际的 JSON 数据之前添加诸如“这是您的 JSON”之类的短语，或者有时会生成不准确的类似 JSON 的结构。
+
+在制作提示词时，为 AI 提供预期问题和答案格式的示例非常有用。
+这种做法有助于 AI“理解”您的查询的结构和意图，从而获得更精确和相关的响应。
+虽然本文档没有深入研究这些技术，但它们为进一步探索 AI 提示词工程提供了一个起点。
+
+以下是供进一步调查的资源列表。
+
+==== 简单的技巧
+
+* *https://www.promptingguide.ai/introduction/examples.en#text-summarization[文本摘要]*：+
+将大量文本简化为简洁的摘要，捕捉要点和主要思想，同时省略不太重要的细节。
+
+* *https://www.promptingguide.ai/introduction/examples.en#question-answering[问题解答]*：+
+专注于根据用户提出的问题从提供的文本中得出具体答案。
+它是为了响应查询而精确定位和提取相关信息。
+
+* *https://www.promptingguide.ai/introduction/examples.en#text-classification[文本分类]*：+
+将文本系统地分类为预定义的类别或组，分析文本并根据其内容将其分配到最合适的类别。
+
+* *https://www.promptingguide.ai/introduction/examples.en#conversation[对话]*: +
+创建交互式对话，AI 可以与用户进行来回通信，模拟自然的对话流程。
+
+* *https://www.promptingguide.ai/introduction/examples.en#code-generation[代码生成]*：+
+根据特定的用户需求或描述生成功能代码片段，将自然语言指令转换为可执行代码。
+
+==== 先进技术
+
+* *https://www.promptingguide.ai/techniques/zeroshot[零样本]、https://www.promptingguide.ai/techniques/fewshot[小样本学习]*：+
+使模型能够通过最少甚至没有特定问题类型的先前示例做出准确的预测或响应，使用学习到的概括来理解新任务并采取行动。
+
+* *https://www.promptingguide.ai/techniques/cot[思想链]*：+
+链接多个 AI 响应以创建连贯且上下文相关的对话。
+它有助于 AI 保持讨论的主线，确保相关性和连续性。
+
+* *https://www.promptingguide.ai/techniques/react[ReAct（原因 + 行动）]*：+
+在此方法中，AI 首先分析输入（原因），然后确定最合适的操作或响应方案。
+它将理解与决策结合起来。
+
+==== 微软指南
+
+* *https://github.com/microsoft/guidance[ 提示词创建和优化框架]*：+
+Microsoft 提供了一种结构化方法来开发和完善提示词。
+该框架指导用户创建有效的提示词，从 AI 模型中引发所需的响应，优化交互以提高清晰度和效率。
+
+== Token
+
+Token 对于 AI 模型处理文本的方式至关重要，它充当将单词（按照我们的理解）转换为 AI 模型可以处理的格式的桥梁。
+此转换分两个阶段进行：输入时将字转换为 Token，然后在输出中将这些 Token 转换回字。
+
+标记化是将文本分解为 Token 的过程，是 AI 模型理解和处理语言的基础。
+AI 模型使用这种标记化格式来理解和响应提示词。
+
+为了更好地理解 Token，请将它们视为单词的一部分。
+通常，Token 代表大约四分之三的单词。
+例如，莎士比亚全集大约有90万字，翻译过来就是大约120万Token。
+
+使用 https://platform.openai.com/tokenizer[OpenAI Tokenizer UI] 进行实验，看看单词如何转换为 Token。
+
+Token 的实际影响超出了 AI 处理中的技术作用，特别是在计费和模型功能方面：
+
+* 计费：AI 模型服务通常根据 Token 使用情况计费。
+输入 (ZZT1​​ZZ) 和输出（响应）都会对 Token 总数做出贡献，从而使较短的提示词更具成本效益。
+
+* 模型限制：不同的 AI 模型具有不同的 Token 限制，定义了它们的“上下文窗口”——它们一次可以处理的最大信息量。
+例如，GPT-3的限制是4K Token，而Claude 2和Meta Llama 2等其他模型的限制是100K Token，一些研究模型可以处理多达100万个Token。
+
+* 上下文窗口：模型的 Token 限制决定了其上下文窗口。
+模型不会处理超过此限制的输入。
+仅发送最少的有效信息集进行处理至关重要。
+例如，当查询“哈姆雷特”时，无需包含莎士比亚所有其他作品中的 Token。
+
+* 响应元数据：AI 模型响应的元数据包括使用的 Token 数量，这是管理使用和成本的重要信息。

@@ -1,0 +1,41 @@
+[[perplexity]]
+= Perplexity聊天
+:page-aliases: api/chat/perplexity-chat.adoc
+
+https://perplexity.ai/[Perplexity] 将其语言模型与实时网络搜索相结合，并通过 OpenAI 兼容的 API 提供它们。
+Spring AI 通过 xref:integrations/models/openai/chat.adoc[OpenAI 聊天模型 ] 使用 Perplexity：您将 OpenAI 模块指向 Perplexity 的端点并选择 Perplexity 模型。
+
+== 配置
+
+添加 OpenAI 启动器：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-openai</artifactId>
+</dependency>
+----
+
+按照 https://docs.perplexity.ai/guides/getting-started[Perplexity 入门] 中所述创建 API 密钥，然后设置基本 URL、密钥和 https://docs.perplexity.ai/guides/model-cards[Perplexity 模型 ] 中的模型：
+
+[source,properties]
+----
+spring.ai.openai.base-url=https://api.perplexity.ai
+spring.ai.openai.api-key=${PERPLEXITY_API_KEY}
+spring.ai.openai.chat.model=sonar
+----
+
+与其他服务不同，Perplexity 的 API 没有版本路径，因此基本 URL 以主机名结尾。
+
+所有其他属性和选项均为 OpenAI 聊天模型的属性和选项，请参阅 xref:integrations/models/openai/chat.adoc[OpenAI Chat]。
+
+== 与 OpenAI 的差异
+
+* Perplexity 不支持工具调用。
+* Perplexity 不接受图像或其他媒体。
+* 答案基于网络搜索，Perplexity 针对每个请求运行该搜索。
+
+== 例子
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-openai/src/test/java/org/springframework/ai/openai/chat/proxy/PerplexityWithOpenAiChatModelIT.java[PerplexityWithOpenAiChatModelIT] 测试显示聊天和流式输出与 Perplexity。

@@ -1,0 +1,254 @@
+[[session-jdbc]]
+= JDBC 存储库
+:page-aliases: api/session/jdbc.adoc
+
+`spring-ai-session-jdbc` 将会话存储在关系数据库中。
+它开箱即用地支持 PostgreSQL、MySQL、MariaDB、Microsoft SQL Server、H2 和 HSQLDB。
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-session-jdbc</artifactId>
+</dependency>
+----
+
+== 表格
+
+----
+AI_SESSION          session metadata: id, created_at, expires_at, metadata JSON, event_version
+AI_SESSION_INDEX    the indexed metadata attributes: session_id, attr_name, attr_value (FK → AI_SESSION)
+AI_SESSION_EVENT    the event log, ordered by a database-assigned seq (FK → AI_SESSION, ON DELETE CASCADE)
+----
+
+日志是仅追加的：压缩追加 `COMPACTION` 行，该行通过事件 id 命名活动视图，并且从不更新或删除行。
+
+== 模式
+
+架构脚本位于类路径上。
+每个受支持的数据库都有一个从数据库元数据中检测到的方言和一个脚本：
+
+[cols="1,2,3"]
+|===
+| 数据库|方言 |脚本
+
+| PostgreSQL
+| `PostgresJdbcSessionRepositoryDialect`
+| `org/springframework/ai/session/jdbc/schema-postgresql.sql`
+
+| MySQL、玛丽亚数据库
+| `MysqlJdbcSessionRepositoryDialect`
+| `org/springframework/ai/session/jdbc/schema-mysql.sql`
+
+| Microsoft SQL 服务器（2016 及更高版本）
+| `SqlServerJdbcSessionRepositoryDialect`
+| `org/springframework/ai/session/jdbc/schema-sqlserver.sql`
+
+| H2
+| `H2JdbcSessionRepositoryDialect`
+| `org/springframework/ai/session/jdbc/schema-h2.sql`
+
+| HSQL数据库
+| `HsqldbJdbcSessionRepositoryDialect`
+| `org/springframework/ai/session/jdbc/schema-hsqldb.sql`
+|===
+
+另一个数据库在启动时被拒绝，并显示 `IllegalStateException`；要使用其中之一，请实现 `JdbcSessionRepositoryDialect` 并将其传递给构建器。
+对于自动配置，`JdbcSessionRepositoryBuilderCustomizer` bean 通过它；参见 <<session-jdbc-auto-configuration>>。
+
+对于自动配置，`initialize-schema` 在启动时应用脚本。
+否则，请使用 Spring Boot 的 SQL 初始化、`spring.sql.init.schema-locations=classpath:org/springframework/ai/session/jdbc/schema-postgresql.sql`，或将脚本复制到迁移工具中。
+这些脚本可以安全地重新运行。
+
+== 手动设置bean
+
+[source,java]
+----
+@Bean
+SessionRepository sessionRepository(DataSource dataSource) {
+    return JdbcSessionRepository.builder()
+        .dataSource(dataSource)                               // the dialect is detected
+        .build();
+}
+
+@Bean
+SessionService sessionService(SessionRepository sessionRepository) {
+    return DefaultSessionService.builder().sessionRepository(sessionRepository).build();
+}
+----
+
+构建器接受可选的覆盖：
+
+[source,java]
+----
+JdbcSessionRepository.builder()
+    .dataSource(dataSource)
+    .dialect(new PostgresJdbcSessionRepositoryDialect())      // an explicit dialect
+    .transactionManager(transactionManager)                   // a transaction manager of your own
+    .jsonMapper(jsonMapper)                                   // the JSON serialization of metadata and payloads
+    .indexedAttributes(Set.of("tenant"))                      // besides the principal name
+    .build();
+----
+
+== 设计笔记
+
+*事件序列化。*
+事件存储在四列中：`event_type`、`message_type`（携带消息的事件的 `MessageType`，否则为 `NULL`）、`message_content`（该消息的纯文本，它自己的列，以便商店可以搜索它）和 `payload`（JSON，从不 `NULL`）。
+会话和事件的 `metadata` 列是 JSON 而不是 `NULL`；从早期脚本创建的表（其中可为空）需要添加约束。
+对于带有消息的事件，有效负载保存消息的有序 Spring AI、`MessagePart` 及其元数据，并使用部件自己的多态 JSON 进行序列化，因此媒体、工具调用、工具结果和提供者签名的推理都可以在往返过程中幸存下来。
+对于任何其他事件类型，它保存 `SessionEvent.getPayload()`。
+`SessionEventCodec` 定义了这种形状，因此您自己的商店可以保留相同的东西。
+
+*幂等附加。*
+`appendEvent` 在插入之前在会话行锁下查找事件 ID。
+已为同一会话存储的 id 是重试追加和无操作；另一个会话使用的 ID 被拒绝。
+首先检查，而不是依赖于唯一约束违规，可以防止重播将调用者的周围事务标记为仅回滚，或者在 PostgreSQL 上以及使用 `XACT_ABORT ON` 在 SQL 服务器上中止重播。
+出于同样的原因，`saveIfAbsent` 避免了这两个数据库上的违规：PostgreSQL 上的 `INSERT ... ON CONFLICT DO NOTHING` 和 SQL 服务器上的仅插入 `MERGE` 通过更新计数报告现有 ID。
+
+*乐观并发。*
+`AI_SESSION` 的 `event_version` 专栏在每一次新活动的追加和每一次成功的 `appendEvents` 中不断前进。
+`appendEvents` 在插入之前声明与 `UPDATE … WHERE event_version = ?` 的版本，因此两个并发压缩不能同时到达边界。
+`appendEvent` 也会首先在同一行锁下更新版本，因此压缩永远不会错过正在附加的事件：事件的 `seq` 仅在压缩提交后才分配，并且从那时起它就以附加的方式进入视图。
+
+image::session/session-jdbc-append-sequence.svg[A compaction and a concurrent append, width=800, align="center"]
+
+*活动视图。*
+使用视图标志的读取会选择会话的最新 `COMPACTION` 行，在一个查询中获取它所命名的行以及边界上的每一行，按 `seq` 排序，并让 `EventFilter.apply` 将它们按视图顺序排列、过滤和窗口化。
+
+*Windows。*
+`lastN` 窗口在 SQL 服务器上是 `ORDER BY seq DESC LIMIT ?` 或 `OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY`。
+当窗口到达中途时，一个有界额外查询会获取最近的前一用户消息和窗口之间的行，由 `(session_id, seq)` 索引提供服务，因此窗口保持完整的轮次。
+在每次视图之前读取的会话的最新边界由 `(session_id, event_type, seq)` 索引提供。
+
+*按键区分大小写。*
+在 MySQL 和 MariaDB 上，id 和索引列使用 `utf8mb4_bin` 排序规则，在 SQL 服务器上使用 `Latin1_General_100_BIN2` 排序规则，因此 `findByMetadata` 和 id 查找区分大小写，与其他数据库一样。
+这三个数据库和 HSQLDB 在比较键时会忽略尾随空格，因此会话 id 或事件 id 不得仅通过尾随空格而与另一个不同：`abc` 和 `abc` 后跟空格是相同的 id，而 PostgreSQL 和 H2 上的 id 不同。
+`findByMetadata` 不受影响，因为它会在查询返回的会话上再次比较整个值。
+
+*索引属性。*
+每次保存时，存储库都会将其键配置为索引的元数据条目（始终包括 `SessionAttributes.PRINCIPAL_NAME`）复制到 `AI_SESSION_INDEX` 中，每个属性一行，位于值的前 512 个字符上；然后在查询返回的会话上比较整个值，因此该行是前缀索引，而不是匹配项。
+`findByMetadata(name, value)` 是对该表的一次查询，并且与其返回的内容完全匹配。
+
+*`synthetic` 列*单独存储，而不仅仅是存储在元数据 JSON 中，因此 `excludeSynthetic` 是 SQL 谓词而不是进程内扫描。
+
+*搜索。*
+`searchEvents` 是对会话消息行的一个查询：每个关键字一个 `LOWER(COALESCE(message_content, '')) LIKE LOWER(?) ESCAPE '!'` 谓词，与 `OR` 或 `AND` 连接，按 `seq` 排序。
+数据库将两边都小写，因此一组规则折叠关键字和文本。
+关键字绑定在两个`%`之间，`!`、`%`和`_`被转义，SQL服务器上也有`[`，所以它作为文本匹配。
+从第一个匹配开始读取页面：查询仅限于该页面及其之前的页面，并且存储库保留该页面。
+没有文本索引：搜索扫描 `(session_id, seq)` 索引范围内的一个会话的行。
+方言可以使用 `getKeywordPredicate()` 和 `toKeywordParameter(keyword)` 更改谓词和绑定值。
+
+[[session-jdbc-auto-configuration]]
+== 自动配置
+
+启动器 `spring-ai-starter-model-session-jdbc` 与 Spring Boot 的 JDBC 启动器一起提供了两种自动配置。
+当存在单个 `DataSource` bean 时，`JdbcSessionRepositoryAutoConfiguration` 创建一个 `JdbcSessionRepository`，而 `SessionServiceAutoConfiguration` 在单个 `SessionRepository` bean 之上创建一个 `DefaultSessionService`，无论其实现如何。
+两者都使用 `@ConditionalOnMissingBean`：声明您自己的任一类型的 bean，并且自动配置会退出。
+当该管理器位于同一个 `DataSource`、JDBC、JPA 或 Hibernate 或 JTA 上时，存储库在应用程序的单个 `PlatformTransactionManager` 中运行其写入操作；对于任何其他管理器（例如用于消息代理或文档存储的管理器），它使用自己的 `DataSourceTransactionManager`。
+同样，当该模板位于同一个 `DataSource` 上时，它使用应用程序的单个 `JdbcTemplate` 运行其语句，该 `JdbcTemplate` 带有 `spring.jdbc.template.*` 设置，否则使用它自己的 `JdbcTemplate` 。
+`SessionServiceDecorator` bean 包装自动配置的服务，用于横切关注点（例如授权），而无需对每个 `SessionService` bean 进行后处理。
+
+`JdbcSessionRepositoryBuilderCustomizer` bean 更改自动配置存储库的构建器，而不替换 bean：
+
+[source,java]
+----
+@Bean
+JdbcSessionRepositoryBuilderCustomizer sessionJsonMapper() {
+    JsonMapper sessionMapper = JsonMapper.builder().addModule(new MyMetadataModule()).build();
+    return builder -> builder.jsonMapper(sessionMapper);
+}
+----
+
+映射器的配置是元数据和有效负载的存储格式，因此请保持稳定。
+为存储库提供自己的映射器，而不是应用程序的 `JsonMapper` bean，其 `spring.jackson.*` 设置会因其他原因而更改。
+
+在自动配置设置数据源、索引属性、`JdbcTemplate` 和事务管理器之后，以及在构建存储库之前，将按顺序应用定制器。
+定制员可以设置 JSON 映射器和方言，并替换 `JdbcTemplate`、事务管理器和索引属性。
+它设置的索引属性取代了`spring.ai.session.repository.jdbc.indexed-attributes`的索引属性；它们不会被添加到其中。
+定制者必须将存储库保留在自动配置的 `DataSource` 上：它不能设置另一个数据源，它设置的 `JdbcTemplate` 必须直接或通过 `TransactionAwareDataSourceProxy` 位于该数据源上，并且它设置的事务管理器必须管理它，JDBC、其上的 JPA 或 Hibernate 管理器或 JTA 管理器。
+自动配置在定制器之后检查构建器，否则启动失败。
+对于另一个 `DataSource` 上的存储库，声明您自己的 `SessionRepository` bean。
+
+定制程序还可以命名没有数据库方言的数据库方言，否则自动配置在启动时会拒绝该方言。
+这样的数据库也需要自己的模式脚本：使用 `spring.ai.session.repository.jdbc.schema` 和 `spring.ai.session.repository.jdbc.initialize-schema=always` 设置它，或者使用迁移工具创建表。
+
+[cols="2,1,3"]
+|===
+| 物业 |默认|描述
+
+| `spring.ai.session.time-to-live`
+| `60d`
+| 服务在没有自己的会话的情况下创建的会话的生存时间；任何 `Duration`，例如 `2h` 或 `30d`。
+
+| `spring.ai.session.allow-system-messages`
+| `false`
+| 会话中是否可以存储`SystemMessage`；请参阅 xref:memory/session/system-messages.adoc[系统消息]。
+
+| `spring.ai.session.repository.jdbc.initialize-schema`
+| `embedded`
+| 当架构脚本运行时：`embedded`（嵌入式数据库，例如 H2）、`always` 或 `never`。
+
+| `spring.ai.session.repository.jdbc.schema`
+| `classpath:org/springframework/ai/session/jdbc/schema-@@platform@@.sql`
+| 架构脚本； `@@platform@@` 解析为检测到的数据库。
+
+| `spring.ai.session.repository.jdbc.platform`
+| 检测到
+| 覆盖用于解析 `@@platform@@` 的平台检测。
+
+| `spring.ai.session.repository.jdbc.continue-on-error`
+| `true`
+| 如果模式脚本失败，是否继续启动。
+
+| `spring.ai.session.repository.jdbc.indexed-attributes`
+| 空的
+| 元数据键除了主体名称之外还进行了索引，因此 `findByMetadata` 代表它们。
+|===
+
+[[session-jdbc-custom]]
+== 实施存储库
+
+商店在一条规则下实现 `SessionRepository`：后端拥有选择，核心拥有解释。
+过滤和窗口是后端的工作，因为它们的成本随着日志的增加而增加；压缩的含义是在核心中决定的，并以纯写形式交给后端。
+
+* *读取将过滤器向下推。*
+`findEvents(sessionId, filter)` 评估查询中的类型、合成标志和窗口。
+`EventFilter.apply(events)` 是作为列表保存的日志的参考实现；用于商店无法表达的内容。
+视图读取获取最新边界名称的行以及边界上的行，并让 `EventFilter.apply` 投影、过滤和窗口化它们。
+`lastN` 窗口保持轮流完整，如 xref:memory/session/event-filter.adoc#session-event-filter-turns[过滤器页面] 所描述的那样。
+* *搜索也可以向下推。*
+`searchEvents(sessionId, query)` 的默认值是读取日志并运行 `EventQuery.apply(events)`。
+当存储可以匹配其查询中的文本并同意引用时覆盖它：整个日志，仅消息事件，从不合成事件，最旧的在前。
+* *事件具有一种持久的形状。*
+`SessionEventCodec` 将事件编码为其类型、消息类型、文本和 JSON 有效负载，然后将其解码回来。
+* *压缩是一个附加。*
+`appendEvents(sessionId, events, expectedVersion)` 在一个版本检查写入中附加边界及其摘要事件，并在过时版本上返回 `false`。
+现有的事件永远不会移动、改变或消失； `CompactionBoundary.project(log)` 是参考投影。
+* *`findByMetadata` 是单范围查找*：每个商店都索引 `SessionAttributes.PRINCIPAL_NAME`。
+
+`spring-ai-test` 附带 `AbstractSessionRepositoryContractTests`，这是内存中、H2、HSQLDB、PostgreSQL、MySQL、MariaDB 和 SQL 服务器存储库运行的套件。
+扩展它并返回您的存储库：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-test</artifactId>
+    <scope>test</scope>
+</dependency>
+----
+
+[source,java]
+----
+class MySessionRepositoryContractTests extends AbstractSessionRepositoryContractTests {
+
+    @Override
+    protected SessionRepository createRepository() {
+        return new MySessionRepository(/* a fresh or emptied store */);
+    }
+
+}
+----
+
+它涵盖了幂等追加、版本规则、并发创建下的 `saveIfAbsent`、过期清理、每个过滤条件和窗口以及每个压缩规则：过时版本下的原子追加、拒绝的 ID 以及边界定义的跨链边界的视图。

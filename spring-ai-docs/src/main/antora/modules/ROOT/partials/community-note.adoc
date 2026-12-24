@@ -1,0 +1,12 @@
+// A page that describes a community-maintained project includes this partial right after its title.
+// Set these attributes in the page header first:
+//   :community-project: the project name
+//   :community-docs: the URL of the project's documentation
+//   :community-issues: the URL of the project's issue tracker
+.社区维护
+[NOTE]
+====
+{community-project} 由社区在 Spring AI 项目之外维护，并按自己的时间表发布。
+其 link:{community-docs}[文档] 是事实来源，疑问和问题将转到其 link:{community-issues}[问题跟踪器]。
+与所有社区项目一样，它不受 Spring AI 支持和安全策略的覆盖：请参阅 xref:integrations/community/index.adoc#community-support[Support 和 Security]。
+====

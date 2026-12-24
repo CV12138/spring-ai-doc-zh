@@ -1,0 +1,126 @@
+[[Tools]]
+= 工具调用
+:page-aliases: api/tools.adoc
+
+_工具调用_——AI 模型调用应用程序定义的函数并对其结果采取行动的能力——是代理 AI 系统的基本构建块。
+只能生成文本的模型是聊天机器人；能够发现信息、采取行动并循环直至达到目标的模型就是代理。
+
+image::tools/spring-ai-agent-loop.png[The agent loop, width=300, float="right", align="center"]
+
+工具有两个广泛的用途：
+
+* **信息检索** — 使用来自数据库、Web 服务、文件系统或搜索引擎的数据来增强模型的知识。
+示例：获取当前天气、查询客户记录、查找最新新闻。
+* **采取行动** — 在系统中执行操作。
+示例：发送电子邮件、预订航班、更新记录、触发工作流程。
+
+尽管我们将“工具调用”称为模型功能，但拥有工具调用逻辑的是应用程序。
+该模型可以请求工具调用并提供输入参数；应用程序负责执行该工具并返回结果。
+该模型永远不会直接访问您工具背后的 API——这是一个关键的安全考虑因素。
+
+== 架构概述
+
+Spring AI 2.0 使工具调用循环成为 `ChatClient` 的 Advisor 链的一流可组合组件。
+流程一览：
+
+1. 您定义工具 (ZZT1​​ZZDefining Tools]) 并将它们传递给 `ChatClient`。
+2. `ChatClient` 自动注册驱动循环的 `ToolCallingAdvisor` (xref:tools/loop.adoc#the-tool-calling-loop[工具调用 Loop])。
+3. 模型决定调用哪些工具； `ToolCallingManager` 执行它们；循环继续，直到模型在没有工具调用的情况下产生响应。
+4. 链中的其他 Advisor — 内存、可观察性、重试、自定义逻辑 — 通过单个拨盘组成循环：**Advisor 排序**（xref:tools/loop.adoc#memory-and-the-tool-loop[ 内存和工具循环]）。
+
+NOTE: 该架构取代了 Spring AI 1.x 的每 `ChatModel` 工具执行循环。
+低级用例仍然支持直接调用 `ChatModel` — 请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ]。
+
+TIP: 检查 xref:integrations/models/comparison.adoc[Chat 模型比较 ] 以了解哪些模型支持工具调用。
+
+[[quick-start]]
+== 快速入门
+
+通过使用 `@Tool` 注释方法来定义工具：
+
+[source,java]
+----
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.context.i18n.LocaleContextHolder;
+
+class DateTimeTools {
+
+    @Tool(description = "Get the current date and time in the user's timezone")
+    String getCurrentDateTime() {
+        return LocalDateTime.now().atZone(LocaleContextHolder.getTimeZone().toZoneId()).toString();
+    }
+
+    @Tool(description = "Set a user alarm for the given time, provided in ISO-8601 format")
+    void setAlarm(String time) {
+        LocalDateTime alarmTime = LocalDateTime.parse(time, DateTimeFormatter.ISO_DATE_TIME);
+        System.out.println("Alarm set for " + alarmTime);
+    }
+}
+----
+
+通过 `.tools()` 将工具传递给 `ChatClient` 并提出需要它们的问题：
+
+[source,java]
+----
+ChatModel chatModel = ...
+
+String response = ChatClient.create(chatModel)
+        .prompt("Can you set an alarm 10 minutes from now?")
+        .tools(new DateTimeTools())
+        .call()
+        .content();
+----
+
+模型决定调用 `getCurrentDateTime()`，然后使用计算出的时间调用 `setAlarm(...)`。
+Spring AI 自动处理整个往返行程。
+
+[[scaling-to-hundreds-of-tools]]
+== 扩展到数百种工具
+
+默认 `ToolCallingAdvisor` 在每次请求时将所有已注册的工具定义发送到模型。
+使用小型工具库就可以了。
+在 30 多个工具中 — 或者在多服务器 MCP 设置中，一个会话可能聚合数百个工具定义 — 它会造成上下文膨胀、准确性下降和不必要的 Token 成本。
+
+`ToolSearchToolCallingAdvisor` 是实现“渐进式工具披露”模式的直接替代品：它为每个会话索引一次完整的工具集，并仅注入模型用于通过自然语言查询检索相关工具的内置 `toolSearchTool`。
+只有发现的工具才会包含在后续请求中。
+
+使用单个属性启用它：
+
+[source,properties]
+----
+spring.ai.chat.client.tool-search-advisor.enabled=true
+----
+
+有关完整配置、索引策略、会话 ID 语义和调整选项，请参阅 xref:tools/tool-search.adoc[Tool 搜索工具 ]。
+
+[[chatmodel-tool-calling]]
+== ChatModel 工具调用
+
+对于想要直接驱动 `ChatModel` 的用户（无需 `ChatClient` 和 `ToolCallingAdvisor`），Spring AI 支持低级工具调用路径。
+当您需要完全控制请求/响应周期并且不需要 Advisor 链的组合功能时，这是正确的选择。
+
+请参阅 xref:tools/chatmodel.adoc[ChatModel 工具调用 ] 了解 API、默认工具和运行时工具之间的优先规则以及工作示例。
+
+NOTE: Spring AI 1.x 的每 `ChatModel` 内部工具执行循环已被删除。
+使用工具调用 `ChatModel` 会将工具定义发送到模型并返回模型的响应 - 该响应中的工具调用**不会**自动执行。
+您自己驱动循环，或使用 `ChatClient`（它会自动为您注册 `ToolCallingAdvisor`）。
+
+== 现成的工具
+
+.社区：Spring AI 代理实用程序
+[TIP]
+====
+xref:agents/agent-utils.adoc[Spring AI Agent Utils] 为代理提供现成的工具：文件系统、grep、glob、shell、Web fetch 和 Web 搜索工具、任务列表和代理技能。
+====
+
+== 在这个部分
+
+* xref:tools/defining.adoc[定义工具]
+* xref:tools/loop.adoc[工具调用 循环]
+* xref:tools/tool-calling-advisor.adoc[ToolCallingAdvisor]
+* xref:tools/confirmation.adoc[工具调用确认]
+* xref:tools/tool-search.adoc[工具搜索]
+* xref:tools/argument-augmentation.adoc[工具参数增强]
+* xref:tools/mcp.adoc[使用 MCP 工具]
+* xref:tools/chatmodel.adoc[ 使用 Chat 进行工具调用Model]
+* xref:tools/reference.adoc[工具规格参考]

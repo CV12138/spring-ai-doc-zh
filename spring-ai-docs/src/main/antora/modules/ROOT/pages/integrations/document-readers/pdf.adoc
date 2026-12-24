@@ -1,0 +1,136 @@
+= PDF文档阅读器
+
+== PDF页面
+`PagePdfDocumentReader` 使用 Apache PdfBox 库来解析 PDF 文档。
+
+=== 依赖关系
+使用 Maven 或 Gradle 将依赖项添加到您的项目中。
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-pdf-document-reader</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-pdf-document-reader'
+}
+----
+======
+
+=== 例子
+
+[source,java]
+----
+@Component
+public class MyPagePdfDocumentReader {
+
+	List<Document> getDocsFromPdf() {
+
+		PagePdfDocumentReader pdfReader = new PagePdfDocumentReader("classpath:/sample1.pdf",
+				PdfDocumentReaderConfig.builder()
+					.withPageTopMargin(0)
+					.withPageExtractedTextFormatter(ExtractedTextFormatter.builder()
+						.withNumberOfTopTextLinesToDelete(0)
+						.build())
+					.withPagesPerDocument(1)
+					.build());
+
+		return pdfReader.read();
+    }
+
+}
+
+----
+
+[[pdf-reader-config]]
+=== 配置
+
+`PdfDocumentReaderConfig.builder()` 提供以下选项：
+
+* `withPagesPerDocument(int)`：一个`Document`（默认`1`）中放入的页数。
+`0` (ZZT1​​ZZ) 将所有页面放入单个 `Document` 中。
+* `withPageTopMargin(int)` 和 `withPageBottomMargin(int)`：在每页顶部和底部省略的高度（以磅（1/72 英寸）为单位），例如删除页眉和页脚（默认 `0`）。
+* `addPageRange(int startPage, int endPage)`：仅读取从 1 开始的范围内的页面。
+多次调用即可读取多个范围；如果没有范围，则会读取整个文档。
+最后一页之外的结束页被固定到最后一页。
+`Document` 永远不会跨越范围之外的页面，因此对于不相交的范围，`pagesPerDocument` 是最大值。
+* `withPageExtractedTextFormatter(ExtractedTextFormatter)`：对每个页面的文本进行后处理。
+`ExtractedTextFormatter.builder()` 可以删除页面顶部和底部的文本行（`withNumberOfTopTextLinesToDelete`、`withNumberOfBottomTextLinesToDelete`、`withNumberOfTopPagesToSkipBeforeDelete`）、文本左对齐（`withLeftAlignment`）以及设置行分隔符（`overrideLineSeparator`）。
+* `withReversedParagraphPosition(boolean)`：保留在配置中，但读者都没有使用它。
+
+[source,java]
+----
+PagePdfDocumentReader pdfReader = new PagePdfDocumentReader("classpath:/sample1.pdf",
+        PdfDocumentReaderConfig.builder()
+            .addPageRange(3, 10)       // skip the cover and the table of contents
+            .addPageRange(15, 20)
+            .withPageBottomMargin(50)  // leave out the footer
+            .build());
+----
+
+== PDF段落
+`ParagraphPdfDocumentReader` 使用 PDF 目录（例如 TOC）信息将输入 PDF 拆分为文本段落，并为每个段落输出一个 `Document`。
+
+NOTE: 并非所有 PDF 文档都包含 PDF 目录。
+
+`ParagraphPdfDocumentReader` 仅使用 xref:integrations/document-readers/pdf.adoc#pdf-reader-config[configuration] 的文本格式化程序。
+它忽略边距和 `pagesPerDocument`，并且拒绝页面范围为 `IllegalArgumentException` 的配置。
+
+=== 依赖关系
+使用 Maven 或 Gradle 将依赖项添加到您的项目中。
+
+[tabs]
+======
+Maven::
++
+[source, xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-pdf-document-reader</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-pdf-document-reader'
+}
+----
+======
+
+=== 例子
+
+[source,java]
+----
+@Component
+public class MyPagePdfDocumentReader {
+
+	List<Document> getDocsFromPdfWithCatalog() {
+
+        ParagraphPdfDocumentReader pdfReader = new ParagraphPdfDocumentReader("classpath:/sample1.pdf",
+                PdfDocumentReaderConfig.builder()
+                    .withPageTopMargin(0)
+                    .withPageExtractedTextFormatter(ExtractedTextFormatter.builder()
+                        .withNumberOfTopTextLinesToDelete(0)
+                        .build())
+                    .withPagesPerDocument(1)
+                    .build());
+
+	    return pdfReader.read();
+    }
+}
+----

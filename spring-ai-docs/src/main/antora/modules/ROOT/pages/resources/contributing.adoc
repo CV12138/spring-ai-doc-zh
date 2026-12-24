@@ -1,0 +1,51 @@
+[[contribution-guidelines]]
+= 贡献指南
+:page-aliases: contribution-guidelines.adoc
+
+== 代码格式和 Javadoc
+
+在提交 PR 之前，请格式化源并检查 Javadoc：
+
+```
+./mvnw 进程源
+./mvnw Javadoc:Javadoc
+```
+
+本地构建还会自动格式化源代码。
+有关代码样式和其他构建命令，请参阅 https://github.com/spring-projects/spring-ai/blob/main/CONTRIBUTING.md[CONTRIBUTING.md]。
+
+== 贡献新的 AI 模型实现
+
+本节概述了贡献新的 AI 模型实现的步骤。
+AI 模型差异很大，具有不同的输入和输出——与聊天模型相比
+将文本输入转换为文本输出，将文本转换为生成图像的图像模型
+从文字描述。
+复杂的模型甚至可以处理多种类型的输入和输出，例如组合文本，
+图像和视频以产生混合媒体输出。
+
+要贡献新模型，请遵循以下步骤：
+
+. *创建低级客户端 API 类*：如果没有现有的 Java 客户端适合 AI 模型，
+您需要开发一个低级客户端 API 类。
+这通常涉及利用
+`RestClient` 级源自 Spring Framework，与 `MistralAiApi` 级类似。
+
+. *创建模型实现*
+确保您的客户端符合 xref:models/generic-model.adoc[ 通用模型 API]。
+如果支持模型的输入和输出，请使用现有的请求和响应类。
+如果没有，请为通用模型 API 创建新类并建立新的 Java 包。
+默认情况下，请勿记录提示词、完成内容或其他可能包含个人数据的内容。
+
+. *实施自动配置和 Spring Boot Starter*：此步骤涉及创建
+必要的自动配置和 Spring Boot Starter 可以轻松实例化新模型
+Spring Boot 应用程序。
+
+. *编写测试*：所有新课程都应附有综合测试。
+现有测试可以作为构建和实现测试的有用参考。
+
+. *记录您的贡献*：确保您的文档遵循现有格式，
+有关建议的结构和格式的示例，请参阅
+xref:integrations/models/openai/chat.adoc[打开 AI 聊天文档]。
+
+通过遵循这些准则，我们可以极大地扩展框架支持的模型范围
+同时遵循通用的实现和文档模式。

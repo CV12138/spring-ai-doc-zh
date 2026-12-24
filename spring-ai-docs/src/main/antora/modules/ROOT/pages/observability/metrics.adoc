@@ -1,0 +1,148 @@
+= 指标参考
+
+此页面列出了 Spring AI 的观察产生的指标以及它们在 Prometheus 中的名称。
+xref:observability/index.adoc[Observability] 描述观测值及其键。
+
+== 观察如何成为指标
+
+Spring Boot 为每次观察记录两个计时器：
+
+* 带有观察名称的计时器，用于已完成的操作。
+它有一个用于观察的每个低基数键的标签，以及一个带有异常类名称的 `error` 标签，或者当操作成功时为 `none` 。
+* 一个长任务计时器，其观察名称后跟 `.active`，用于仍在运行的操作。
+
+Prometheus 将名称中的点替换为下划线，并添加单位和后缀。
+对于 `gen_ai.client.operation` 观测，该系列是：
+
+[cols="2,3", options="header"]
+|===
+| 系列|意义
+
+| `gen_ai_client_operation_seconds_count`
+| 已完成操作数
+
+| `gen_ai_client_operation_seconds_sum`
+| 已完成操作的总时间
+
+| `gen_ai_client_operation_seconds_max`
+| 最近时间窗口内最长完成的操作
+
+| `gen_ai_client_operation_active_seconds_count`
+| 现在正在运行的操作数
+
+| `gen_ai_client_operation_active_seconds_sum`
+| 到目前为止运行操作所花费的时间
+
+| `gen_ai_client_operation_active_seconds_max`
+| 迄今为止最长的运行操作所花费的时间
+|===
+
+其他观察结果也遵循相同的模式。
+其他注册机构以自己的方式命名该系列。例如，对于 OTLP，计时器会保留观察的名称。
+
+== 定时器
+
+[cols="2,3,3", options="header"]
+|===
+| 系列前缀 |记录|标签（`error` 除外）
+
+| `spring_ai_chat_client`
+| `ChatClient` 呼叫、`call()` 和 `stream()`
+| `gen_ai_operation_name` (`framework`)、`gen_ai_system` (`spring_ai`)、`spring_ai_kind` (`chat_client`)、`spring_ai_chat_client_stream`
+
+| `spring_ai_advisor`
+| `ChatClient` 调用的每个 Advisor，包括它调用的 Advisor
+| `gen_ai_operation_name` (`framework`)、`gen_ai_system` (`spring_ai`)、`spring_ai_kind` (`advisor`)、`spring_ai_advisor_name`
+
+| `gen_ai_client_operation`
+| 聊天呼叫、嵌入、图像、文本转语音、转录和决策模型
+| `gen_ai_operation_name`（`chat`、`embedding`、`image`、`text_to_speech`、`transcription` 或 `decision`）、`gen_ai_system`（提供商，例如 `openai`）、`gen_ai_request_model` 和 `gen_ai_response_model`（用于聊天）、嵌入和决策模型
+
+| `spring_ai_tool`
+| 工具调用
+| `gen_ai_operation_name` (`execute_tool`)、`gen_ai_system` (`spring_ai`)、`spring_ai_kind` (`tool_call`)、`spring_ai_tool_definition_name`、`spring_ai_tool_type`
+
+| `db_vector_client_operation`
+| 向量存储操作
+| `db_operation_name`（`add`、`upsert`、`delete` 或 `query`）、`db_system`（商店，例如 `pg_vector`）、`spring_ai_kind`（`vector_store`）
+|===
+
+定时器就像 xref:observability/index.adoc#_the_trace_of_a_chatclient_call[trace] 的跨度一样嵌套。
+调用的 `spring_ai_chat_client` 定时器包括其 Advisor 的时间，每个 `spring_ai_advisor` 定时器包括其调用的 Advisor 的时间，因此也包括其内部模型调用和工具调用的时间。
+使用 `gen_ai_client_operation` 来测量模型中花费的时间。
+
+== Token 用法
+
+模型调用将 `gen_ai.client.token.usage` 计数器增加提供者报告的 Token 数量，导出为 `gen_ai_client_token_usage_total`。
+
+[cols="2,3", options="header"]
+|===
+| 标签 |意义
+
+| `gen_ai_token_type`
+| `input` 用于提示词 Token、`output` 用于完成 Token、`total` 用于两者
+
+| `gen_ai_operation_name`、`gen_ai_system`、`gen_ai_request_model`、`gen_ai_response_model`
+| 模型调用的低基数键，如 `gen_ai_client_operation` 计时器上的键
+|===
+
+报告没有 Token 呼叫使用情况的提供商不会向计数器添加任何内容。
+将 `input` 和 `output` 或 `total` 相加，而不是全部三个。
+
+== 查询示例
+
+Token 每分钟、每个模型和 Token 类型：
+
+[source,promql]
+----
+sum by (gen_ai_request_model, gen_ai_token_type) (
+  rate(gen_ai_client_token_usage_total{gen_ai_token_type!="total"}[5m])
+) * 60
+----
+
+每个提供商的聊天模型呼叫平均持续时间：
+
+[source,promql]
+----
+sum by (gen_ai_system) (rate(gen_ai_client_operation_seconds_sum{gen_ai_operation_name="chat"}[5m]))
+/
+sum by (gen_ai_system) (rate(gen_ai_client_operation_seconds_count{gen_ai_operation_name="chat"}[5m]))
+----
+
+每个工具失败的工具调用比例：
+
+[source,promql]
+----
+sum by (spring_ai_tool_definition_name) (rate(spring_ai_tool_seconds_count{error!="none"}[5m]))
+/
+sum by (spring_ai_tool_definition_name) (rate(spring_ai_tool_seconds_count[5m]))
+----
+
+正在进行模型调用：
+
+[source,promql]
+----
+sum by (gen_ai_system) (gen_ai_client_operation_active_seconds_count)
+----
+
+百分位数需要直方图桶，Spring Boot 默认不发布。
+打开它们以使用具有属性的计时器：
+
+[source,properties]
+----
+management.metrics.distribution.percentiles-histogram.gen_ai.client.operation=true
+----
+
+那么模型调用持续时间的第 95 个百分位数是：
+
+[source,promql]
+----
+histogram_quantile(0.95,
+  sum by (le, gen_ai_system) (rate(gen_ai_client_operation_seconds_bucket[5m])))
+----
+
+== 参考
+
+* https://docs.spring.io/spring-boot/reference/actuator/metrics.html[Spring Boot 指标]
+* https://docs.micrometer.io/micrometer/reference/concepts/naming.html[千分尺：命名仪表]
+* https://opentelemetry.io/docs/specs/semconv/gen-ai/[OpenTelemetry 生成式 AI] 的语义约定

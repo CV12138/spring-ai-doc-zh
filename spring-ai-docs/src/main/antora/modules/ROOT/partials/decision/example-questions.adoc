@@ -1,0 +1,14 @@
+.text(“我的新耳机昨天到了，但左侧不起作用。我可以退款吗？”)
+.问题（“缺陷”，YesNoQuestion.builder（）
+    .text("客户是否报告缺陷？")
+    .whenYes("该项目的一部分无法正常工作")
+    .whenNo("该项目有效，并且消息是关于其他内容的")
+    .build())
+.问题（“主题”，ChoiceQuestion.builder（）
+    .text("消息内容是什么？")
+    .option("送货", "订单在哪里，或者何时到达")
+    .option("产品", "客户收到的商品有问题")
+    .option("帐户", "登录名、地址或付款详细信息")
+    .option("其他", "以上都不是")
+    .build())
+.Question("satisfaction", ScoreQuestion.of("客户满意度如何？", "unhappy", "neutral", "happy"))

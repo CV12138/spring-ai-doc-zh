@@ -1,0 +1,295 @@
+= ElevenLabs文本转语音 (TTS)
+:page-aliases: api/audio/speech/elevenlabs-speech.adoc
+
+== 介绍
+
+ElevenLabs 使用深度学习提供听起来自然的语音合成软件。
+其 AI 音频模型可生成 32 种语言的逼真、多功能且具有上下文感知的语音、声音和音效。
+ElevenLabs 文本转语音 API 使用户能够通过超现实的 AI 旁白将任何书籍、文章、PDF、时事通讯或文本带入生活。
+
+== 先决条件
+
+. 创建 ElevenLabs 帐户并获取 API 密钥。
+您可以在 https://elevenlabs.io/sign-up[ElevenLabs 注册页面 ] 进行注册。
+登录后，您可以在您的个人资料页面上找到您的 API 密钥。
+. 将 `spring-ai-elevenlabs` 依赖项添加到项目的构建文件中。
+有关详细信息，请参阅 xref:get-started/project-setup.adoc#dependency-management[依赖项管理] 部分。
+
+== 自动配置
+
+Spring AI 为 ElevenLabs 文本转语音客户端提供 Spring Boot 自动配置。
+要启用它，请将以下依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-model-elevenlabs</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-elevenlabs'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+== 语音属性
+
+=== 连接属性
+
+前缀 `spring.ai.elevenlabs` 用作*所有*ElevenLabs 相关配置（连接和 TTS 特定设置）的属性前缀。
+This is defined in `ElevenLabsConnectionProperties`.
+
+[cols="3,5,1"]
+|====
+| 物业 |描述 |默认
+| spring.AI.elevenlabs.base-url | The base URL for the ElevenLabs API. | https://api.elevenlabs.io
+| spring.AI.elevenlabs.API-key | Your ElevenLabs API key.           | -
+|====
+
+=== 配置属性
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.audio.speech` 的顶级属性来配置启用和禁用音频语音自动配置。
+
+要启用， spring.AI.model.audio.speech=elevenlabs （默认启用）
+
+要禁用， spring.AI.model.audio.speech=none （或与 11labs 不匹配的任何值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.elevenlabs.tts` 用作属性前缀，具体用于配置 ElevenLabs 文本转语音客户端。
+这是在 `ElevenLabsSpeechProperties` 中定义的。
+
+[cols="3,5,2"]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.model.audio.speech | spring.AI.model.audio.speech |启用音频语音模型 |  ElevenLabs
+| spring.AI.elevenlabs.tts.model-id | spring.AI.elevenlabs.tts.model-id |要使用的模型的 ID。 | -
+| spring.AI.elevenlabs.tts.voice-id | spring.AI.elevenlabs.tts.voice-id |必填：要使用的语音的 ID。这是*语音 ID*，而不是语音名称。 | -
+| spring.AI.elevenlabs.tts.输出格式 |  生成的音频的输出格式。请参阅下面的 xref:#output-formats[输出格式]。 | -
+|====
+
+NOTE: 基本 URL 和 API 密钥由所有 ElevenLabs 模型共享，并通过 `spring.ai.elevenlabs.base-url` 和 `spring.ai.elevenlabs.api-key` 进行设置。
+但是，为了简单起见，通常建议使用全局 `spring.ai.elevenlabs` 前缀，除非您有特定原因对不同的 ElevenLabs 服务使用不同的凭据。
+更具体的 `tts` 属性将覆盖全局属性。
+
+TIP: 所有以 `spring.ai.elevenlabs.tts` 为前缀的属性都可以在运行时被覆盖。
+
+[[output-formats]]
+.可用的输出格式
+[cols="1,1"]
+|====
+| 枚举值 |描述
+| MP3_22050_32 | MP3_22050_32 MP3、22.05 kHz、32 kbps
+| MP3_44100_32 | MP3、44.1 kHz、32 kbps
+| MP3_44100_64 | MP3_44100_64 MP3、44.1 kHz、64 kbps
+| MP3_44100_96 | MP3_44100_96 MP3、44.1 kHz、96 kbps
+| MP3_44100_128 | MP3、44.1 kHz、128 kbps
+| MP3_44100_192 | MP3、44.1 kHz、192 kbps
+| PCM_8000 | PCM，8 kHz
+| PCM_16000 | PCM，16kHz
+| PCM_22050 | PCM，22.05 kHz
+| PCM_24000 | PCM，24 kHz
+| PCM_44100 | PCM，44.1 kHz
+| PCM_48000 | PCM，48 kHz
+| ULAW_8000 | µ 律，8 kHz
+| ALAW_8000 | A 律，8 kHz
+| OPUS_48000_32 |作品，48 kHz，32 kbps
+| OPUS_48000_64 |作品，48 kHz，64 kbps
+| OPUS_48000_96 |作品，48 kHz，96 kbps
+| OPUS_48000_128 |作品，48 kHz，128 kbps
+| OPUS_48000_192 |作品，48 kHz，192 kbps
+|====
+
+
+== 运行时选项 [[语音选项]]
+
+`ElevenLabsTextToSpeechOptions` 类提供发出文本转语音请求时使用的选项。
+启动时，使用 `spring.ai.elevenlabs.tts` 指定的选项，但您可以在运行时覆盖这些选项。
+可以使用以下选项：
+
+* `modelId`：要使用的模型的 ID。
+* `voiceId`：要使用的语音的 ID。
+* `outputFormat`：生成的音频的输出格式。
+* `voiceSettings`：包含 `stability`、`similarityBoost`、`style`、`useSpeakerBoost` 和 `speed` 等语音设置的对象。
+* `enableLogging`：用于启用或禁用日志记录的布尔值。
+* `languageCode`：输入文本的语言代码（例如，“en”表示英语）。
+* `pronunciationDictionaryLocators`：发音词典定位器列表。
+* `seed`：用于生成随机数的种子，用于再现性。
+* `previousText`：正文之前的文本，用于多轮对话中的上下文。
+* `nextText`：正文之后的文本，用于多轮对话中的上下文。
+* `previousRequestIds`：请求对话中前几轮的 ID。
+* `nextRequestIds`：对话中后续回合的请求 ID。
+* `applyTextNormalization`：应用文本规范化（“自动”、“打开”或“关闭”）。
+* `applyLanguageTextNormalization`：应用语言文本规范化。
+
+例如：
+
+[source,java]
+----
+ElevenLabsTextToSpeechOptions speechOptions = ElevenLabsTextToSpeechOptions.builder()
+    .model("eleven_multilingual_v2")
+    .voiceId("your_voice_id")
+    .outputFormat(ElevenLabsApi.OutputFormat.MP3_44100_128.getValue())
+    .build();
+
+TextToSpeechPrompt speechPrompt = new TextToSpeechPrompt("Hello, this is a text-to-speech example.", speechOptions);
+TextToSpeechResponse response = elevenLabsTextToSpeechModel.call(speechPrompt);
+----
+
+=== 使用语音设置
+
+您可以通过在选项中提供 `VoiceSettings` 来自定义语音输出。
+这允许您控制稳定性和相似性等属性。
+
+[source,java]
+----
+// stability, similarity boost, style, speaker boost, speed
+var voiceSettings = new ElevenLabsApi.SpeechRequest.VoiceSettings(0.75, 0.75, 0.0, true, 1.0);
+
+ElevenLabsTextToSpeechOptions speechOptions = ElevenLabsTextToSpeechOptions.builder()
+    .model("eleven_multilingual_v2")
+    .voiceId("your_voice_id")
+    .voiceSettings(voiceSettings)
+    .build();
+
+TextToSpeechPrompt speechPrompt = new TextToSpeechPrompt("This is a test with custom voice settings!", speechOptions);
+TextToSpeechResponse response = elevenLabsTextToSpeechModel.call(speechPrompt);
+----
+
+== 手动配置
+
+将 `spring-ai-elevenlabs` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-elevenlabs</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件：
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-elevenlabs'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+接下来，创建一个 `ElevenLabsTextToSpeechModel`：
+
+[source,java]
+----
+ElevenLabsApi elevenLabsApi = ElevenLabsApi.builder()
+		.apiKey(System.getenv("ELEVEN_LABS_API_KEY"))
+		.build();
+
+ElevenLabsTextToSpeechModel elevenLabsTextToSpeechModel = ElevenLabsTextToSpeechModel.builder()
+	.elevenLabsApi(elevenLabsApi)
+	.options(ElevenLabsTextToSpeechOptions.builder()
+		.model("eleven_turbo_v2_5")
+		.voiceId("your_voice_id") // e.g. "9BWtsMINqrJLrRacOk9x"
+		.outputFormat("mp3_44100_128")
+		.build())
+	.build();
+
+// The call will use the default options configured above.
+TextToSpeechPrompt speechPrompt = new TextToSpeechPrompt("Hello, this is a text-to-speech example.");
+TextToSpeechResponse response = elevenLabsTextToSpeechModel.call(speechPrompt);
+
+byte[] responseAsBytes = response.getResult().getOutput();
+----
+
+== 流式输出实时音频
+
+ElevenLabs Speech API 使用块传输编码支持实时音频流式输出。
+这允许在生成整个音频文件之前开始音频播放。
+
+[source,java]
+----
+ElevenLabsApi elevenLabsApi = ElevenLabsApi.builder()
+		.apiKey(System.getenv("ELEVEN_LABS_API_KEY"))
+		.build();
+
+ElevenLabsTextToSpeechModel elevenLabsTextToSpeechModel = ElevenLabsTextToSpeechModel.builder()
+	.elevenLabsApi(elevenLabsApi)
+	.build();
+
+ElevenLabsTextToSpeechOptions streamingOptions = ElevenLabsTextToSpeechOptions.builder()
+    .model("eleven_turbo_v2_5")
+    .voiceId("your_voice_id")
+    .outputFormat("mp3_44100_128")
+    .build();
+
+TextToSpeechPrompt speechPrompt = new TextToSpeechPrompt("Today is a wonderful day to build something people love!", streamingOptions);
+
+Flux<TextToSpeechResponse> responseStream = elevenLabsTextToSpeechModel.stream(speechPrompt);
+
+// Process the stream, e.g., play the audio chunks
+responseStream.subscribe(speechResponse -> {
+    byte[] audioChunk = speechResponse.getResult().getOutput();
+    // Play the audioChunk
+});
+
+----
+
+== 声音 API
+
+ElevenLabs Voices API 允许您检索有关可用语音、其设置和默认语音设置的信息。
+您可以使用此 API 来发现要在语音请求中使用的 `voiceId`。
+
+要使用语音 API，您需要创建 `ElevenLabsVoicesApi` 的实例：
+
+[source,java]
+----
+ElevenLabsVoicesApi voicesApi = ElevenLabsVoicesApi.builder()
+        .apiKey(System.getenv("ELEVEN_LABS_API_KEY"))
+        .build();
+----
+
+然后您可以使用以下方法：
+
+*   `getVoices()`：检索所有可用语音的列表。
+*   `getDefaultVoiceSettings()`：获取语音的默认设置。
+*   `getVoiceSettings(String voiceId)`：返回特定语音的设置。
+*   `getVoice(String voiceId)`：返回有关特定语音的元数据。
+
+例子：
+
+[source,java]
+----
+// Get all voices
+ResponseEntity<ElevenLabsVoicesApi.Voices> voicesResponse = voicesApi.getVoices();
+List<ElevenLabsVoicesApi.Voice> voices = voicesResponse.getBody().voices();
+
+// Get default voice settings
+ResponseEntity<ElevenLabsVoicesApi.VoiceSettings> defaultSettingsResponse = voicesApi.getDefaultVoiceSettings();
+ElevenLabsVoicesApi.VoiceSettings defaultSettings = defaultSettingsResponse.getBody();
+
+// Get settings for a specific voice
+ResponseEntity<ElevenLabsVoicesApi.VoiceSettings> voiceSettingsResponse = voicesApi.getVoiceSettings(voiceId);
+ElevenLabsVoicesApi.VoiceSettings voiceSettings = voiceSettingsResponse.getBody();
+
+// Get details for a specific voice
+ResponseEntity<ElevenLabsVoicesApi.Voice> voiceDetailsResponse = voicesApi.getVoice(voiceId);
+ElevenLabsVoicesApi.Voice voiceDetails = voiceDetailsResponse.getBody();
+----
+
+== 示例代码
+
+* link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-elevenlabs/src/test/java/org/springframework/ai/elevenlabs/ElevenLabsTextToSpeechModelIT.java[ElevenLabsTextToSpeechModelIT.java] 测试提供了一些如何使用该库的常规示例。
+* link:https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-elevenlabs/src/test/java/org/springframework/ai/elevenlabs/api/ElevenLabsApiIT.java[ElevenLabsApiIT.java] 测试提供了使用低级 `ElevenLabsApi` 的示例。

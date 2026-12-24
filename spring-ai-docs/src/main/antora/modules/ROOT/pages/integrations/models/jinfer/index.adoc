@@ -1,0 +1,33 @@
+[[jinfer]]
+= 堂吉诃德 AI Jinfer
+:community-project: The jinfer Spring AI integration
+:community-docs: https://github.com/qxoticai/qxotic/tree/main/jinfer/jinfer-spring-ai
+:community-issues: https://github.com/qxoticai/qxotic/issues
+
+include::partial$community-note.adoc[]
+
+https://github.com/qxoticai/qxotic/tree/main/jinfer[jinfer]（“JVM 推理”）是来自 https://qxotic.ai[Quixotic AI] 项目的纯 JVM 推理引擎。
+它在应用程序的 JVM 内运行 GGUF 模型，无需单独的推理服务器。
+
+该集成由 Quixotic AI 项目维护，其工件发布到 `com.qxotic` 组下的 Maven Central。
+
+[cols="1,3", stripes=even]
+|====
+| 模型类型|它涵盖什么
+
+| xref:integrations/models/jinfer/chat.adoc[聊天]
+| 使用图像、音频和视频输入、语音回复、工具调用、语法约束的结构化输出、推理、提示词缓存和推测解码进行聊天。
+从这里开始：此页面还涵盖其他页面共享的先决条件、模型参考和设置。
+
+| xref:integrations/models/jinfer/embeddings.adoc[嵌入]
+| 文本和媒体嵌入，为您应用了查询和文档提示词，并对 RAG 管道进行重新排名。
+
+| xref:integrations/models/jinfer/speech.adoc[文字转语音]
+| 使用 Inflect 和 Kokoro 进行语音合成，作为 WAV 文件或流式 PCM。
+
+| xref:integrations/models/jinfer/transcription.adoc[转录]
+| 使用 NVIDIA Parakeet 进行语音识别，具有单词计时和置信度。
+
+| xref:integrations/models/jinfer/decision.adoc[决定]
+| 使用 Liquid AI d1 和 vLLM 语义路由器 d3 做出决策：是或否，选择答案并对答案进行概率评分，无需生成文本。
+|====

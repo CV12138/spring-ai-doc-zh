@@ -1,0 +1,170 @@
+= 堂吉诃德 AI 文本转语音 (TTS)
+:page-aliases: api/audio/speech/jinfer-speech.adoc
+
+https://github.com/qxoticai/qxotic/tree/main/jinfer[jinfer] 是来自 https://qxotic.ai[Quixotic AI] 项目的纯 JVM 推理引擎。
+`JinferSpeechModel` 实现了 Spring AI 的 `TextToSpeechModel` 和 `StreamingTextToSpeechModel` 接口。
+它从应用程序 JVM 内的 GGUF 模型本地合成语音，无需 API 密钥或外部服务。
+
+NOTE: jinfer Spring AI 集成是由 Quixotic AI 项目维护的外部模块，而不是 Spring AI 存储库的一部分。
+其工件发布到 `com.qxotic` 组下的 Maven Central。
+
+== 先决条件
+
+* 与 xref:integrations/models/jinfer/chat.adoc#_prerequisites[Quixotic AI Chat] 相同的 Java 25、JVM 标志和 Spring Boot 要求。
+* 类路径上的语音模型系列：
++
+[cols="3,2,3", stripes=even]
+|====
+| 模型|神器|同伴
+| https://huggingface.co/remixerdec/Inflect-Nano-v2-GGUF[Inflect]（纳米、微米）| `jinfer-inflect2` | `lexicon`（推荐）：存储库的 `lexicon.bin` 发音词典。如果没有它，jinfer 将在 GGUF 文件旁边或类路径上使用 `lexicon.bin`，或者在 `PATH` 上使用 `espeak-ng`。
+| https://huggingface.co/simonfxr/kokoro.cpp-GGUF[心] | `jinfer-kokoro` | `voice`，语音文件。 `PATH` 上还需要 `espeak-ng`。
+|====
+
+== 自动配置
+
+添加 jinfer Spring Boot 启动器和语音模型系列。
+导入两个 BOM，如 xref:integrations/models/jinfer/chat.adoc#_auto_configuration[Quixotic AI Chat] 中所示。
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-spring-ai-spring-boot-starter</artifactId>
+</dependency>
+<dependency>
+    <groupId>com.qxotic</groupId>
+    <artifactId>jinfer-inflect2</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'com.qxotic:jinfer-spring-ai-spring-boot-starter'
+    implementation 'com.qxotic:jinfer-inflect2'
+}
+----
+======
+
+=== 语音属性
+
+`JinferSpeechModel` bean 在设置 `spring.ai.jinfer.speech.model` 时创建。
+当 `spring.ai.model.audio.speech` 选择另一个提供商或 `none` 时，不会创建它。
+Spring AI 的其他语音提供程序也默认启用，因此将 `spring.ai.model.audio.speech=jinfer` 设置为仅使用 jinfer。
+
+[cols="3,5,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| spring.AI.jinfer.speech.model | spring.AI.jinfer.speech.model |语音模型的本地 GGUF 路径或 xref:integrations/models/jinfer/chat.adoc#_model_references[模型参考]。设置它会创建 bean。 | -
+| spring.AI.jinfer.speech.companions.<capability> |模型的辅助文件，以路径或模型参考形式给出：`lexicon` 表示 Inflect，`voice` 表示 Kokoro。 | -
+| spring.AI.jinfer.speech.speed | spring.AI.jinfer.speech.speed |未设置任何请求的语速，从 `0.5` 到 `2.0`，其中 `1.0` 是模型的自然语速。未设置时，将使用模型自己的步速。 | -
+| spring.AI.jinfer.speech.max-input-chars | spring.AI.jinfer.speech.max-input-chars |在合成开始之前，使用 `IllegalArgumentException` 拒绝输入长度超过这么多 UTF-16 代码单元 (ZZT1​​ZZ) 的文本。合成成本随着输入长度的增加而增加，因此无限的限制会让一个请求占用 CPU。 `0` 应用 OpenAI 的 4096 个字符限制。 | `0`
+|====
+
+[source,yaml]
+----
+spring:
+  ai:
+    jinfer:
+      speech:
+        model: remixerdec/Inflect-Nano-v2-GGUF/inflect_nano_v2_q8_0.gguf
+        companions:
+          lexicon: remixerdec/Inflect-Nano-v2-GGUF/lexicon.bin
+----
+
+== 运行时选项 [[语音选项]]
+
+请求使用便携式 `TextToSpeechOptions`。
+在这些选项中，`JinferSpeechModel` 仅支持 `speed`，从 `0.5` 到 `2.0`。
+超出该范围的值会导致请求失败并返回 `IllegalArgumentException`，而不是被限制。
+
+`voice`、`model` 和 `format` 选项会被 `UnsupportedOperationException` 拒绝，而不是被默默地忽略：
+
+* 声音由加载的模型固定。
+要使用其他语音，请加载不同的模型或语音伴侣。
+* 每个实例都绑定到它加载的 GGUF 文件。
+* 输出格式是固定的：`call` 返回 WAV，`stream` 返回原始 PCM16。
+
+[source,java]
+----
+TextToSpeechResponse response = textToSpeechModel.call(new TextToSpeechPrompt(
+    "Hello from local Java inference.",
+    TextToSpeechOptions.builder().speed(1.1).build()));
+----
+
+== 输出格式
+
+* `call` 返回完整的 WAV 文件。
+* `stream` 发出连续的无标头、小端 PCM16 音频块。
+块按顺序发出，可以包含静音，并且不一定与句子对齐。
+取消订阅会停止合成。
+
+每个响应都在 `JinferSpeechModel.SAMPLE_RATE` (Hz) 和 `JinferSpeechModel.CHANNELS` 键下以整数元数据形式携带播放参数。
+
+[source,java]
+----
+byte[] wav = textToSpeechModel.call("Hello from local Java inference.");
+Files.write(Path.of("hello.wav"), wav);
+
+textToSpeechModel.stream(new TextToSpeechPrompt("Hello again."))
+    .doOnNext(response -> System.out.printf("%d PCM bytes at %s Hz%n",
+        response.getResult().getOutput().length,
+        response.getMetadata().get(JinferSpeechModel.SAMPLE_RATE)))
+    .blockLast();
+----
+
+在 WebFlux 应用程序中，从处理程序返回 `Flux`。
+仅在命令性边界处阻塞，例如上面的独立示例，而绝不会在事件循环线程上阻塞。
+
+== 可观察性
+
+`JinferSpeechModel` 使用 `jinfer` 提供者名称记录 Spring AI 的标准文本转语音模型观测值。
+自动配置使用应用程序的 `ObservationRegistry` 和可选的 `TextToSpeechModelObservationConvention` bean。
+请参阅 xref:observability/index.adoc#_text_to_speech_model[文本转语音模型可观测性]。
+
+== 并发和资源
+
+`JinferSpeechModel` 是线程安全的。
+并发请求使用独立的综合状态并且可以并行运行。
+
+`close()` 会一直阻塞，直到飞行中的合成完成，然后释放模型权重。
+
+== 手动配置
+
+依赖`com.qxotic:jinfer-spring-ai`和语音模型族，然后构建模型：
+
+[source,java]
+----
+try (var speech = JinferSpeechModel.builder()
+        .model("remixerdec/Inflect-Nano-v2-GGUF/inflect_nano_v2_q8_0.gguf")
+        .companion("lexicon", "remixerdec/Inflect-Nano-v2-GGUF/lexicon.bin")
+        .build()) {
+
+    Files.write(Path.of("hello.wav"), speech.call("Hello from local Java inference."));
+}
+----
+
+心也以同样的方式将它的声音作为同伴：
+
+[source,java]
+----
+try (var speech = JinferSpeechModel.builder()
+        .model("simonfxr/kokoro.cpp-GGUF:Q8_0")
+        .companion("voice", "simonfxr/kokoro.cpp-GGUF/voices/kokoro-voice-af_heart.gguf")
+        .build()) {
+
+    Files.write(Path.of("kokoro.wav"), speech.call("Hello from Kokoro."));
+}
+----
+
+== 相关页面
+
+* xref:integrations/models/jinfer/chat.adoc[Quixotic AI 聊天]
+* xref:integrations/models/jinfer/transcription.adoc[Quixotic AI 转录]
+* xref:models/audio/speech.adoc[文本转语音 (TTS) API]

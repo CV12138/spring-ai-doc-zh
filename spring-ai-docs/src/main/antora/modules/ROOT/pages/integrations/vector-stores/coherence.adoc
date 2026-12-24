@@ -1,0 +1,99 @@
+[[coherence]]
+= 甲骨文一致性
+:page-aliases: api/vectordbs/coherence.adoc
+
+本页介绍如何将 Oracle Coherence 24.09 或更高版本用作 `VectorStore`。
+
+`CoherenceVectorStore` 支持：
+
+* 具有未指定或固定尺寸的向量。
+* 用于相似性搜索的可配置距离类型。
+* 矢量索引，HNSW 或二进制量化。
+* 精确和近似相似性搜索。
+* xref:rag/vector-store/filters.adoc[元数据过滤器] 表达式。
+
+== 依赖性
+
+将 Coherence 向量存储模块添加到您的项目中：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-coherence-store</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-coherence-store'
+}
+----
+======
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 将 Spring AI BOM 添加到构建文件中。
+
+Spring AI 本店不提供 Spring Boot 启动器或自动配置。
+您自己创建 `CoherenceVectorStore` bean。
+
+== 手动配置
+
+该商店需要一台 Coherence `Session` 和一台 `EmbeddingModel`：
+
+[source,java]
+----
+@Bean
+public VectorStore vectorStore(Session session, EmbeddingModel embeddingModel) {
+    return CoherenceVectorStore.builder(session, embeddingModel)
+        .mapName("spring-ai-documents")
+        .distanceType(CoherenceVectorStore.DistanceType.COSINE)
+        .indexType(CoherenceVectorStore.IndexType.HNSW)
+        .build();
+}
+----
+
+[cols="2,4,2", options="header"]
+|===
+| 建造者方法 |描述 |默认
+
+| `mapName`
+| 保存文档的 Coherence 贴图的名称。
+| `spring-ai-documents`
+
+| `distanceType`
+| 用于相似性搜索的距离：`COSINE`、`IP`（内积）或`L2`（平方欧氏距离）。
+| `COSINE`
+
+| `indexType`
+| 向量索引：`NONE`（精确、强力搜索）、`BINARY`（二进制量化）或 `HNSW`。
+| `NONE`
+
+| `forcedNormalization`
+| 向量在摄取时是否进行归一化。
+当摄取的向量被归一化时，相似性阈值只能与 `COSINE` 和 `IP` 距离类型一起使用。
+| `false`
+|===
+
+== 访问本机客户端
+
+Coherence 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Coherence 客户端 (`Session`) 的访问：
+
+[source,java]
+----
+CoherenceVectorStore vectorStore = context.getBean(CoherenceVectorStore.class);
+Optional<Session> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    Session session = nativeClient.get();
+    // Use the native client for Coherence-specific operations
+}
+----
+
+本机客户端使您可以访问可能无法通过 `VectorStore` 界面公开的 Coherence 特定功能和操作。

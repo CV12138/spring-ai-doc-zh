@@ -1,0 +1,31 @@
+== 自定义 HTTP 客户端
+
+Spring AI 在底层使用官方的 `openai-java` SDK 并使用 `SpringAiOpenAiHttpClient.Builder` 构建的自定义 OkHttp 客户端配置其 HTTP 传输。
+您可以在创建底层 `OkHttpClient` 之前通过公开一个或多个 `OpenAiHttpClientBuilderCustomizer` bean 拦截该构建器。
+每个定制器都会收到每个 OpenAI 模型使用的相同构建器（聊天、嵌入、图像、音频、审核），因此定制统一应用。
+
+[source,java]
+----
+@FunctionalInterface
+public interface OpenAiHttpClientBuilderCustomizer {
+    void customize(SpringAiOpenAiHttpClient.Builder builder);
+}
+----
+
+典型用例包括：
+
+* 注册 OkHttp `Interceptor` 实例（身份验证、传播标头、自定义日志记录）；
+* 交换调度程序 `ExecutorService`（例如，通过虚拟线程路由异步 I/O）；
+* 配置代理、SSL、主机名验证或构建器公开的连接池大小。
+
+当存在多个定制器时，它们会在 Spring AI 自己的默认值之后按 `@Order` / `Ordered` 顺序应用，因此用户代码获胜。
+
+通过 `OpenAi*Model.Builder` 手动连接模型时，可以使用相同的挂钩：
+
+[source,java]
+----
+var chatModel = OpenAiChatModel.builder()
+    .options(OpenAiChatOptions.builder().model("gpt-4o").build())
+    .httpClientBuilderCustomizer(myCustomizer)
+    .build();
+----

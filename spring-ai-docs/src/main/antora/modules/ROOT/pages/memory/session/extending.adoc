@@ -1,0 +1,171 @@
+[[session-extending]]
+= 扩展点
+:page-aliases: api/session/extending.adoc
+
+会话是一个日志和一些关于它的规则。
+此页面列出了您可以在不更改 Spring AI 的情况下基于这些规则构建的内容：您自己的事件类型、从日志派生的状态、围绕会话 Advisor 的 Advisor、装饰服务和您自己的存储。
+
+.社区：Spring AI 会话扩展
+[TIP]
+====
+link:{session-extensions-docs}/[Spring AI 会话扩展] 是一个社区维护的项目，仅基于这些扩展点构建。
+其 link:{session-extensions-docs}/turn/turn-status/[turn status] 使用自己的事件类型、状态作为最新事件和版本检查附加，其 link:{session-extensions-docs}/turn/chat-client/[turn Advisors] 围绕会话 Advisor。
+====
+
+[[session-extending-event-types]]
+== 您自己的事件类型
+
+事件类型是一个名称。
+`EventType.of(name)` 给你一个，每个商店都有。
+
+[source,java]
+----
+static final EventType AUDIT = EventType.of("ACME.AUDIT");
+
+sessionService.appendEvent(SessionEvent.builder()
+    .sessionId(sessionId)
+    .type(AUDIT)
+    .payload("action", "exported")
+    .build());
+
+// Every event of the type, oldest first
+List<SessionEvent> audits = sessionService.getEvents(sessionId,
+    EventFilter.builder().eventTypes(Set.of(AUDIT)).build());
+----
+
+* 名称由大写字母、数字、`_`、`.`组成，以字母开头，长度最多为64个字符。
+* 以您自己的前缀开头，如上面的 `ACME.`。
+Spring AI 可能会在以后的版本中添加事件类型，并且前缀使您的事件类型与它们区分开来。
+* 数据进入有效负载，即存储为 JSON 的映射。
+* 您自己类型的事件不属于对话的一部分。
+`EventFilter.active()`、会话 Advisor 和压缩的读取仅选择消息事件，因此此类事件永远不会发送到模型，并且压缩既不读取也不覆盖它。
+* 从整个日志中读取您的事件，如上所述。
+活动视图不是查找它们的地方：带有 `activeView(true)` 的过滤器仅返回最新压缩后附加的内容。
+* 与每个事件一样，当会话存在时，它永远不会更改或删除。
+
+[[session-extending-state]]
+== 状态为最新事件
+
+该日志是仅追加的，因此请声明更改不是更新的字段。
+它是某种类型的最新事件：谁持有会话、等待什么、已使用多少。
+阅读它是一种按类型阅读：
+
+[source,java]
+----
+List<SessionEvent> newest = sessionService.getEvents(sessionId,
+    EventFilter.builder().eventTypes(Set.of(CLAIM)).lastN(1).build());
+----
+
+写入它必须能够安全地防止第二个写入器同时读取相同的状态。
+具有版本的 `appendEvents` 可以做到这一点：仅当日志自版本被读取以来没有更改时才会追加，如 xref:memory/session/concepts.adoc#optimistic-concurrency[乐观并发] 所描述的那样。
+
+[source,java]
+----
+for (int attempt = 0; attempt < 3; attempt++) {
+    long version = sessionService.getEventVersion(sessionId);       // <1>
+    Optional<SessionEvent> current = newestClaim(sessionId);        // <2>
+    if (current.isPresent() && !isFree(current.get())) {
+        throw new IllegalStateException("The session is taken");
+    }
+    SessionEvent claim = SessionEvent.builder().sessionId(sessionId).type(CLAIM).payload("owner", me).build();
+    if (sessionService.appendEvents(sessionId, List.of(claim), version)) {   // <3>
+        return;
+    }
+}
+throw new IllegalStateException("The session kept changing");       // <4>
+----
+<1>版本第一。
+<2>那么决定取决于什么。
+<3> `false` 表示在其间附加另一个写入器：再次阅读并再次决定。
+<4> 限制尝试：不断移动的日志不能永远保留调用者。
+
+三个规则保证了这一点的安全：
+
+* *仅使用经过版本检查的 `appendEvents` 写入状态事件。*
+在附加相同版本的多个作者中，只有一个被附加。
+每个商店都会保证这一点，并且存储库合同测试会对其进行检查。
+普通的 `appendEvent` 没有检查并且总是落地，因此一位将其用于状态事件的写入器打破了所有这些的规则。
+* *在周围事务之外运行它。*
+当应用程序的事务管理器位于同一个 `DataSource` 上时，自动配置的 `JdbcSessionRepository` 在该管理器中运行，因此调用者的事务包括在其中进行的会话调用。
+在具有可重复读取或更高隔离（MySQL 和 MariaDB 上的默认设置）的事务内，读取的版本看不到其他写入者同时提交的内容。
+每次尝试都会读取相同的旧版本并失败，并且在某些数据库上，丢失的写入会引发异常，并返回 `false`。
+* *期望任何追加都会移动版本*，而不仅仅是另一个状态事件：内存 Advisor 存储的消息或压缩。
+这就是循环再次读取状态并且不放弃第一个 `false` 的原因。
+
+[[session-extending-advisors]]
+== Advisor 会议 Advisor 左右
+
+您自己的 Advisor 会取代其他人的订单。
+较低的顺序运行得更远。
+
+[cols="2,1,3", options="header"]
+|===
+| Advisor |订单|跑步
+
+| `SessionTurnAdvisor.DEFAULT_ORDER`
+| `HIGHEST_PRECEDENCE + 200`
+| 每个 `ChatClient` 调用一次，围绕工具调用循环。
+
+| `ToolCallingAdvisor.DEFAULT_ORDER`
+| `HIGHEST_PRECEDENCE + 300`
+| 循环本身。
+
+| `SessionMemoryAdvisor.DEFAULT_ORDER`
+| `HIGHEST_PRECEDENCE + 1000`
+| 每轮循环一次。
+|===
+
+因此，顺序低于 `SessionTurnAdvisor.DEFAULT_ORDER` 的 Advisor 会看到整个回合，包括会话 Advisor，而顺序高于每轮循环运行的 Advisor 会看到整个回合。
+该表给出了默认值。
+您向另一个订单注册的工具调用循环会移动该行，而没有循环的 `ChatClient` 则没有回合。
+
+`SessionContexts` 从 Advisor 上下文中读取会话 Advisor 读取的内容，以便您的 Advisor 完全按照它们的方式命名和创建会话：
+
+[source,java]
+----
+public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+    String sessionId = SessionContexts.sessionId(request.context());                          // <1>
+    sessionService.findOrCreate(SessionContexts.createRequest(sessionId, request.context())); // <2>
+    // ... before the turn
+    ChatClientResponse response = chain.nextCall(request);
+    // ... after the turn
+    return response;
+}
+----
+<1> 呼叫的会话id；当呼叫没有呼叫时为 `IllegalStateException`。
+<2> 在 `SessionTurnAdvisor` 创建会话本身之前运行的 Advisor，具有相同的元数据。
+
+这是阻塞路径。
+在`adviseStream`中，转弯之后的工作属于返回的磁通，例如在`doOnComplete`中：当磁通组装时，在转弯之前，放置在`chain.nextStream(request)`之后的代码运行。
+
+上下文键是 `SessionMemoryAdvisor` 的常量：会话 id、会话元数据以及内存 Advisor 为请求和回复存储的事件的 id，如 xref:memory/session/chat-client.adoc#session-chat-client-keys[上下文键] 列出它们。
+
+[[session-extending-service]]
+== 装修服务
+
+`SessionService`是一个接口，会话Advisor占一个。
+装饰器为每次读取和写入添加横切关注点（例如授权）。
+使用 Spring Boot，声明一个 `SessionServiceDecorator` bean：
+
+[source,java]
+----
+@Bean
+SessionServiceDecorator authorizingSessionService() {
+    return sessionService -> new AuthorizingSessionService(sessionService);
+}
+----
+
+* *装饰器仅适用于自动配置的服务。*
+当上下文恰好包含一个由 JDBC 启动器贡献的 `SessionRepository` bean 时，Spring AI 就会创建它。
+您自己的 `SessionService` bean 会替换它，您在 `InMemorySessionRepository` 上手动构建的服务也会替换它：装饰器不会应用于任何一个，因此请您自己包装这样的服务。
+* *最后一个装饰器是最外面的。*
+装饰器按 bean 顺序应用：第一个装饰器包装服务本身，接下来的每个装饰器包装结果。
+因此，调用首先传递最后一个装饰器。
+给一个必须在其他装饰器之前进行检查的装饰器以最低的优先级。
+
+[[session-extending-repository]]
+== 自己的店铺
+
+xref:integrations/stores/session-jdbc.adoc#session-jdbc-custom[实现存储库]描述了`SessionRepository`的合约。
+`spring-ai-test` 中的 `AbstractSessionRepositoryContractTests` 检查它：将其子类化并返回您的存储库。
+它的测试包括商店必须遵守的此页面的规则：您自己的事件类型通过商店，并且名称也是最长的长度；按类型读取返回该类型的事件；并且在附加相同版本的多个作者中，仅附加一个。

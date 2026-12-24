@@ -1,0 +1,17 @@
+= 文件阅读器
+
+[WARNING]
+====
+大多数 `DocumentReader` 和 `DocumentWriter` 实现如下所述
+使用 `Resource` 或资源模式构建，并在内部使用
+`DefaultResourceLoader` 或其变体用于访问存储。
+应注意不要使用用户直接提供的 URL 来构造此类实例，因为这会带来安全隐患。
+====
+
+== 在这个部分
+
+* xref:integrations/document-readers/pdf.adoc[PDF]
+* xref:integrations/document-readers/tika.adoc[Tika（DOCX、PPTX 等）]
+* xref:integrations/document-readers/html.adoc[HTML (jsoup)]
+* xref:integrations/document-readers/markdown.adoc[Markdown]
+* xref:integrations/document-readers/json-text.adoc[JSON 和纯文本]

@@ -1,0 +1,295 @@
+[[ChatModel]]
+= 聊天模型 API
+:page-aliases: api/chatmodel.adoc
+
+聊天模型 API 使开发人员能够将 AI 支持的聊天完成功能集成到他们的应用程序中。
+它利用预先训练的语言模型，例如 GPT（生成式预训练变压器），以自然语言对用户输入生成类似人类的响应。
+
+API 通常通过将提示词或部分对话发送到 AI 模型来工作，然后 AI 模型根据其训练数据和对自然语言模式的理解生成对话的完成或延续。
+然后，完成的响应将返回到应用程序，应用程序可以将其呈现给用户或将其用于进一步处理。
+
+`Spring AI Chat Model API` 被设计为一个简单且可移植的界面，用于与各种 xref:concepts.adoc#_models[AI 模型 ] 交互，允许开发人员以最少的代码更改在不同模型之间切换。
+这种设计符合 Spring 的模块化和可互换性理念。
+
+此外，借助用于输入封装的 `Prompt` 和用于输出处理的 `ChatResponse` 等配套类，聊天模型 API 统一了与 AI 模型的通信。
+它管理请求准备和响应解析的复杂性，提供直接且简化的 API 交互。
+
+您可以在 xref:models/chat.adoc#_available_implementations[Available Implements] 部分中找到有关可用实现的更多信息，并在 xref:integrations/models/comparison.adoc[Chat Models Comparison] 部分中找到详细比较。
+
+== API概述
+
+本节提供 Spring AI 聊天模型 API 接口和关联类的指南。
+
+=== ChatModel
+
+这是 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/model/ChatModel.java[ChatModel] 接口定义：
+
+[source,java]
+----
+public interface ChatModel extends Model<Prompt, ChatResponse>, StreamingChatModel {
+
+	default String call(String message) {...}
+
+    @Override
+	ChatResponse call(Prompt prompt);
+}
+
+----
+
+带有 `String` 参数的 `call()` 方法简化了初始使用，避免了更复杂的 `Prompt` 和 `ChatResponse` 类的复杂性。
+在实际应用程序中，更常见的是使用 `call()` 方法，该方法接受 `Prompt` 实例并返回 `ChatResponse`。
+
+=== StreamingChatModel
+
+以下是 link:https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/model/StreamingChatModel.java[StreamingChatModel] 接口定义：
+
+[source,java]
+----
+public interface StreamingChatModel extends StreamingModel<Prompt, ChatResponse> {
+
+    default Flux<String> stream(String message) {...}
+
+    @Override
+	Flux<ChatResponse> stream(Prompt prompt);
+}
+----
+
+`stream()` 方法采用与 `ChatModel` 类似的 `String` 或 `Prompt` 参数，但它使用无功通量 API 流式传输响应。
+
+=== 提示词
+
+https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/prompt/Prompt.java[Prompt] 是一个 `ModelRequest`，它封装了 https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/messages/Message.java[Message] 对象和可选模型请求选项的列表。
+以下清单显示了 `Prompt` 类的截断版本，不包括构造函数和其他实用方法：
+
+[source,java]
+----
+public class Prompt implements ModelRequest<List<Message>> {
+
+    private final List<Message> messages;
+
+    private ChatOptions modelOptions;
+
+	@Override
+	public ChatOptions getOptions() {...}
+
+	@Override
+	public List<Message> getInstructions() {...}
+
+    // constructors and utility methods omitted
+}
+----
+
+==== 信息
+
+`Message` 接口封装了 `Prompt` 文本内容、元数据属性的集合以及称为 `MessageType` 的分类。
+
+接口定义如下：
+
+[source,java]
+----
+public interface Content {
+
+	String getText();
+
+	Map<String, Object> getMetadata();
+}
+
+public interface Message extends Content {
+
+	MessageType getMessageType();
+}
+----
+
+多模式消息类型还实现 `MediaContent` 接口，提供 `Media` 内容对象的列表。
+
+[source,java]
+----
+public interface MediaContent extends Content {
+
+	List<Media> getMedia();
+
+}
+----
+
+`Message` 接口具有与 AI 模型可以处理的消息类别相对应的各种实现：
+
+image::spring-ai-message-api.svg[The Message API,900,opts=inline]
+
+聊天完成端点，根据会话角色区分消息类别，由 `MessageType` 有效映射。
+
+例如，OpenAI 识别角色 `system`（或 `developer`）、`user`、`assistant` 和 `tool`。
+
+虽然术语 `MessageType` 可能暗示特定的消息格式，但在这种情况下，它有效地指定了消息在对话中扮演的角色。
+
+对于不使用特定角色的 AI 模型，`UserMessage` 实现充当标准类别，通常表示用户生成的查询或指令。
+要了解 `Prompt` 和 `Message` 之间的实际应用以及关系，特别是在这些角色或消息类别的上下文中，请参阅 xref:prompts/index.adoc[Prompts] 部分中的详细说明。
+
+==== 聊天选项
+
+表示可以传递给 AI 模型的选项。
+`ChatOptions` 接口扩展了 `ModelOptions` 并定义了所有聊天模型共享的几个选项。
+它的定义如下：
+
+[source,java]
+----
+public interface ChatOptions extends ModelOptions {
+
+	String getModel();
+	Double getFrequencyPenalty();
+	Integer getMaxTokens();
+	Double getPresencePenalty();
+	List<String> getStopSequences();
+	Double getTemperature();
+	Integer getTopK();
+	Double getTopP();
+	ChatOptions.Builder<?> mutate();
+
+}
+----
+
+此外，每个模型特定的 ChatModel/StreamingChatModel 实现都可以有自己的选项，可以传递给 AI 模型。
+例如，OpenAI 聊天完成模型有自己的选项，如 `logitBias`、`seed` 和 `user`。
+
+Spring AI 提供了用于配置和使用聊天模型的复杂系统。 
+它允许在启动时设置默认配置，同时还提供根据每个请求覆盖这些设置的灵活性。
+这种方法使开发人员能够轻松使用不同的 AI 模型并根据需要调整参数，所有这些都在 Spring AI 框架提供的一致接口内进行。
+
+直接调用`ChatModel.call()`或`ChatModel.stream()`时，传递模型的选项类型，例如`OpenAiChatOptions`。
+大多数模型按原样使用提示词的选项：它们替换模型的默认选项，并且不与它们合并。
+要更改一个选项并保留其他默认值，请从模型的选项开始，例如 `chatModel.getOptions().mutate().model("gpt-5.4").build()`，它也提供正确的选项类型。
+带有 `null` 选项的提示词使用模型的默认值。
+
+xref:chatclient/index.adoc[ChatClient] 会合并：在客户端或请求上设置的选项将合并到模型的默认选项上，因此只有您设置的值会覆盖它们。
+请参见xref:chatclient/defaults.adoc#_other_defaults[其他默认值]。
+
+以下流程图说明了 Spring AI 如何处理聊天模型的配置和执行：
+
+image::chat-model-conversions.png[align="center", width="800px"]
+
+1. 启动配置 - ChatModel/StreamingChatModel 使用“启动”聊天选项进行初始化。
+这些选项是在 ChatModel 初始化期间设置的，旨在提供默认配置。
+2. 运行时配置 - 对于每个请求，提示词可以包含运行时聊天选项。
+在直接 `ChatModel` 调用中，大多数模型使用它们而不是启动选项； `ChatClient` 首先将它们结合到启动选项中。
+3. 输入处理 - “转换为大语言模型请求”步骤将输入指令转换为本机、特定于模型的格式。
+4. 输出处理 - “转换为 ChatResponse”步骤将模型的响应转换为标准化的 `ChatResponse` 格式。
+
+[[ChatResponse]]
+=== 聊天回复
+
+`ChatResponse`类的结构如下：
+
+[source,java]
+----
+public class ChatResponse implements ModelResponse<Generation> {
+
+    private final ChatResponseMetadata chatResponseMetadata;
+	private final List<Generation> generations;
+
+	@Override
+	public ChatResponseMetadata getMetadata() {...}
+
+    @Override
+	public List<Generation> getResults() {...}
+
+    // other methods omitted
+}
+----
+
+https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/model/ChatResponse.java[ChatResponse] 类保存 AI 模型的输出，每个 `Generation` 实例包含由单个提示词产生的潜在多个输出之一。
+
+`ChatResponse` 类还带有关于 AI 模型响应的 `ChatResponseMetadata` 元数据。
+
+[[Generation]]
+=== 一代
+
+最后，https://github.com/spring-projects/spring-ai/blob/main/spring-ai-model/src/main/java/org/springframework/ai/chat/model/Generation.java[Generation] 类从 `ModelResult` 扩展而来，表示模型输出（辅助消息）和相关的元数据：
+
+[source,java]
+----
+public class Generation implements ModelResult<AssistantMessage> {
+
+	private final AssistantMessage assistantMessage;
+	private ChatGenerationMetadata chatGenerationMetadata;
+
+	@Override
+	public AssistantMessage getOutput() {...}
+
+	@Override
+	public ChatGenerationMetadata getMetadata() {...}
+
+    // other methods omitted
+}
+----
+
+[[message-parts]]
+=== 消息部分
+
+`AssistantMessage`、`UserMessage`、`ToolResponseMessage` 的内容是 `MessagePart` 条目的有序列表，可通过 `getParts()` 获得。
+部件是以下类型之一，全部位于 `org.springframework.ai.chat.messages.part` 封装中：
+
+[cols="2,5"]
+|===
+| 部分|内容
+
+| `TextPart` |一连串的文字。
+| `ReasoningPart` |该模型的推理：文本、可选摘要、`redacted` 标志以及提供者有效负载（例如必须原封不动地发回的签名）。
+| `ToolCallPart` |工具调用，包装`AssistantMessage.ToolCall`；特定于提供者的额外字段位于其属性中。
+| `ToolResultPart` |带有内容部分列表的工具结果，当工具结果携带的内容不只是文本时使用。
+| `MediaPart` |图像、音频、视频或文档 `Media`。
+| `UnknownPart` | Spring AI 未建模的提供者块，保留为原始 JSON，以便可以重播到同一提供者。
+|===
+
+熟悉的访问器是部件视图，按部件顺序：`getText()` 连接 `TextPart` 条目，`getMedia()` 选择 `MediaPart` 条目，`AssistantMessage` `getToolCalls()` 选择完整的 `ToolCallPart` 条目，`getReasoning()` 选择 `ReasoningPart` 条目。
+包含部分但没有文本部分的消息具有空文本。
+
+通过构造函数或 `content(...)`、`text(...)`、`toolCalls(...)` 和 `media(...)` 构建器方法构建的消息按旧顺序获取其各部分：首先是文本，然后是工具调用，然后是媒体，因此现有代码保持不变。
+要控制顺序，请直接添加零件：
+
+[source,java]
+----
+UserMessage question = UserMessage.builder()
+    .part(TextPart.of("What changed between these two charts?"))
+    .part(MediaPart.of(firstChart))
+    .part(MediaPart.of(secondChart))
+    .build();
+
+ChatResponse response = chatModel.call(new Prompt(question));
+AssistantMessage answer = response.getResult().getOutput();
+for (ReasoningPart reasoning : answer.getReasoning()) {
+    System.out.println("Reasoning: " + reasoning.text());
+}
+System.out.println(answer.getText());
+----
+
+部件可以带有 `OpaquePayload`、`provider`、`kind` 和不透明的 `data`，例如 Anthropic 思维签名或 Gemini 思维签名。
+生成有效负载的聊天模型在下一个请求中不加修改地重播它，而其他聊天模型会跳过它，因此对话历史记录可以在提供者之间移动。
+提供程序页面记录了每个聊天模型生成的有效负载和属性。
+
+当流式输出时，每个块都携带其部分，这些部分标记有它们所属内容块的索引和 `partial` 标志，请参阅 `StreamingParts`。
+`ChatClient` 和 Advisor 使用的 `MessageAggregator` 从块中重建完整部分并剥离流式输出属性，因此聚合消息等于阻塞调用返回的消息。
+部分 `ToolCallPart` 是工具调用参数增量，流式传输仅用于显示：它不是工具调用，聚合器会跳过它，完整的调用位于同一索引处，请参阅 xref:tools/loop.adoc#streaming-tool-call-arguments[ 流式传输工具调用参数]。
+
+== 可用的实现
+
+每个聊天模型都实现 `ChatModel` 和 `StreamingChatModel`，因此针对这些接口编写的代码适用于任何提供者。
+xref:integrations/models/index.adoc[Model Providers] 页面列出了实现聊天模型的提供商，xref:integrations/models/comparison.adoc[Chat Model Comparison] 比较了它们的功能，例如工具调用、多模态和结构化输出。
+
+== 聊天模型 API
+
+Spring AI 聊天模型 API 构建在 Spring AI `Generic Model API` 之上，提供聊天特定的抽象和实现。
+这允许在不同的 AI 服务之间轻松集成和切换，同时为客户端应用程序保持一致的 API。
+下面的类图说明了 Spring AI 聊天模型 API 的主要类和接口。
+
+image::spring-ai-chat-api.svg[The Chat Model API and the generic Model API,900,opts=inline]
+
+// == Best Practices
+//
+// TBD
+//
+// == Troubleshooting
+//
+// TBD
+
+// == Related Resources
+//
+// TBD

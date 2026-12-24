@@ -1,0 +1,197 @@
+= 删除文档
+
+向量存储接口提供了多种删除文档的方法，允许您通过特定文档 ID 或使用过滤表达式来删除数据。
+
+== 按文档 ID 删除
+
+删除文档的最简单方法是提供文档 ID 列表：
+
+[source,java]
+----
+void delete(List<String> idList);
+----
+
+此方法会删除 ID 与所提供列表中的 ID 匹配的所有文档。
+如果列表中的任何 ID 在商店中不存在，则会被忽略。
+
+.用法示例
+[source,java]
+----
+// Create and add document
+Document document = new Document("The World is Big",
+    Map.of("country", "Netherlands"));
+vectorStore.add(List.of(document));
+
+// Delete document by ID
+vectorStore.delete(List.of(document.getId()));
+----
+
+== 按过滤表达式删除
+
+对于更复杂的删除条件，您可以使用过滤表达式：
+
+[source,java]
+----
+void delete(Filter.Expression filterExpression);
+----
+
+此方法接受 `Filter.Expression` 对象，该对象定义应删除文档的条件。
+当您需要根据元数据属性删除文档时，它特别有用。
+
+.用法示例
+[source,java]
+----
+// Create test documents with different metadata
+Document bgDocument = new Document("The World is Big",
+    Map.of("country", "Bulgaria"));
+Document nlDocument = new Document("The World is Big",
+    Map.of("country", "Netherlands"));
+
+// Add documents to the store
+vectorStore.add(List.of(bgDocument, nlDocument));
+
+// Delete documents from Bulgaria using filter expression
+Filter.Expression filterExpression = new Filter.Expression(
+    Filter.ExpressionType.EQ,
+    new Filter.Key("country"),
+    new Filter.Value("Bulgaria")
+);
+vectorStore.delete(filterExpression);
+
+// Verify deletion with search
+SearchRequest request = SearchRequest.builder()
+    .query("World")
+    .filterExpression("country == 'Bulgaria'")
+    .build();
+List<Document> results = vectorStore.similaritySearch(request);
+// results will be empty as Bulgarian document was deleted
+----
+
+== 按字符串过滤表达式删除
+
+为了方便起见，您还可以使用基于字符串的过滤表达式删除文档：
+
+[source,java]
+----
+void delete(String filterExpression);
+----
+
+此方法在内部将提供的字符串过滤器转换为 `Filter.Expression` 对象。
+当您有字符串格式的过滤条件时，它非常有用。
+
+.用法示例
+[source,java]
+----
+// Create and add documents
+Document bgDocument = new Document("The World is Big",
+    Map.of("country", "Bulgaria"));
+Document nlDocument = new Document("The World is Big",
+    Map.of("country", "Netherlands"));
+vectorStore.add(List.of(bgDocument, nlDocument));
+
+// Delete Bulgarian documents using string filter
+vectorStore.delete("country == 'Bulgaria'");
+
+// Verify remaining documents
+SearchRequest request = SearchRequest.builder()
+    .query("World")
+    .topK(5)
+    .build();
+List<Document> results = vectorStore.similaritySearch(request);
+// results will only contain the Netherlands document
+----
+
+== 调用删除 API 时的错误处理
+
+所有删除方法在出现错误时都可能抛出异常：
+
+最佳实践是将删除操作包装在 try-catch 块中：
+
+.用法示例
+[source,java]
+----
+try {
+    vectorStore.delete("country == 'Bulgaria'");
+}
+catch (Exception  e) {
+    logger.error("Invalid filter expression", e);
+}
+----
+
+== 文档版本控制用例
+
+一种常见的情况是管理文档版本，您需要上传文档的新版本，同时删除旧版本。
+以下是使用过滤表达式处理此问题的方法：
+
+.用法示例
+[source,java]
+----
+// Create initial document (v1) with version metadata
+Document documentV1 = new Document(
+    "AI and Machine Learning Best Practices",
+    Map.of(
+        "docId", "AIML-001",
+        "version", "1.0",
+        "lastUpdated", "2024-01-01"
+    )
+);
+
+// Add v1 to the vector store
+vectorStore.add(List.of(documentV1));
+
+// Create updated version (v2) of the same document
+Document documentV2 = new Document(
+    "AI and Machine Learning Best Practices - Updated",
+    Map.of(
+        "docId", "AIML-001",
+        "version", "2.0",
+        "lastUpdated", "2024-02-01"
+    )
+);
+
+// First, delete the old version using filter expression
+Filter.Expression deleteOldVersion = new Filter.Expression(
+    Filter.ExpressionType.AND,
+    new Filter.Expression(
+        Filter.ExpressionType.EQ,
+        new Filter.Key("docId"),
+        new Filter.Value("AIML-001")
+    ),
+    new Filter.Expression(
+        Filter.ExpressionType.EQ,
+        new Filter.Key("version"),
+        new Filter.Value("1.0")
+    )
+);
+vectorStore.delete(deleteOldVersion);
+
+// Add the new version
+vectorStore.add(List.of(documentV2));
+
+// Verify only v2 exists
+SearchRequest request = SearchRequest.builder()
+    .query("AI and Machine Learning")
+    .filterExpression("docId == 'AIML-001'")
+    .build();
+List<Document> results = vectorStore.similaritySearch(request);
+// results will contain only v2 of the document
+----
+
+您还可以使用字符串过滤表达式完成相同的操作：
+
+.用法示例
+[source,java]
+----
+// Delete old version using string filter
+vectorStore.delete("docId == 'AIML-001' AND version == '1.0'");
+
+// Add new version
+vectorStore.add(List.of(documentV2));
+----
+
+== 删除文档时的性能注意事项
+
+* 当您确切知道要删除哪些文档时，按 ID 列表删除通常会更快。
+* 基于过滤器的删除可能需要扫描索引来查找匹配的文档；然而，这是向量存储特定于实现的。
+* 大型删除操作应分批进行，以避免系统不堪重负。
+* 根据文档属性进行删除时，请考虑使用过滤表达式，而不是首先收集 ID。

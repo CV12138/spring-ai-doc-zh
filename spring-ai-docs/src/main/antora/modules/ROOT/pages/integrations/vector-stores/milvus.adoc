@@ -1,0 +1,300 @@
+= Milvus
+:page-aliases: api/vectordbs/milvus.adoc
+
+link:https://milvus.io/[Milvus] 是一个开源矢量数据库，在数据科学和机器学习领域引起了极大的关注。
+其突出的功能之一在于对向量索引和查询的强大支持。
+Milvus 采用最先进的尖端算法来加速搜索过程，使其在检索相似向量方面异常高效，即使在处理大量数据集时也是如此。
+
+== 先决条件
+
+* 正在运行的 Milvus 实例。
+可以使用以下选项：
+** link:https://milvus.io/docs/install_standalone-docker.md[Milvus 独立版 ]：Docker、操作员、头盔、DEB/RPM、Docker 组合。
+** link:https://milvus.io/docs/install_cluster-milvusoperator.md[Milvus Cluster]：操作员，头盔。
+* 如果需要，xref:models/embeddings.adoc#available-implementations[EmbeddingModel] 的 API 密钥可生成由 `MilvusVectorStore` 存储的嵌入。
+
+== 依赖关系
+
+然后将 Milvus VectorStore 启动启动器依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-starter-vector-store-milvus</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,groovy]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-vector-store-milvus'
+}
+----
+
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将 Maven 中央和/或快照存储库添加到您的构建文件中。
+
+
+向量存储实现可以为您初始化必要的架构，但您必须通过在适当的构造函数中指定 `initializeSchema` 布尔值或在 `application.properties` 文件中设置 `...initialize-schema=true` 来选择加入。
+
+NOTE: 架构初始化是可选的。
+`initialize-schema` 属性和 `initializeSchema` 构建器选项都默认为 `false`。
+
+
+
+向量存储还需要 `EmbeddingModel` 实例来计算文档的嵌入。
+您可以选择可用的 xref:models/embeddings.adoc#available-implementations[EmbeddingModel 实现 ] 之一。
+
+
+要连接并配置 `MilvusVectorStore`，您需要提供实例的访问详细信息。
+可以通过 Spring Boot 的 `application.yml` 提供简单的配置
+
+[yml]
+----
+spring:
+	ai:
+		vectorstore:
+			milvus:
+				client:
+					host: "localhost"
+					port: 19530
+					username: "root"
+					password: "milvus"
+				databaseName: "default"
+				collectionName: "vector_store"
+				embeddingDimension: 1536
+				indexType: IVF_FLAT
+				metricType: COSINE
+----
+
+TIP: 检查 xref:#milvus-properties[配置参数] 列表以了解默认值和配置选项。
+
+现在您可以在应用程序中自动连接 Milvus 向量存储并使用它
+
+[source,java]
+----
+@Autowired VectorStore vectorStore;
+
+// ...
+
+List <Document> documents = List.of(
+    new Document("Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!! Spring AI rocks!!", Map.of("meta1", "meta1")),
+    new Document("The World is Big and Salvation Lurks Around the Corner"),
+    new Document("You walk forward facing the past and you turn back toward the future.", Map.of("meta2", "meta2")));
+
+// Add the documents to Milvus Vector Store
+vectorStore.add(documents);
+
+// Retrieve documents similar to a query
+List<Document> results = this.vectorStore.similaritySearch(SearchRequest.builder().query("Spring").topK(5).build());
+----
+
+=== 手动配置
+
+您可以手动配置 `MilvusVectorStore`，而不是使用 Spring Boot 自动配置。
+要将以下依赖项添加到您的项目中：
+
+[source,xml]
+----
+<dependency>
+	<groupId>org.springframework.ai</groupId>
+	<artifactId>spring-ai-milvus-store</artifactId>
+</dependency>
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+要在您的应用程序中配置 MilvusVectorStore，您可以使用以下设置：
+
+[source,java]
+----
+	@Bean
+	public VectorStore vectorStore(MilvusServiceClient milvusClient, EmbeddingModel embeddingModel) {
+		return MilvusVectorStore.builder(milvusClient, embeddingModel)
+				.collectionName("test_vector_store")
+				.databaseName("default")
+				.indexType(IndexType.IVF_FLAT)
+				.metricType(MetricType.COSINE)
+				.batchingStrategy(new TokenCountBatchingStrategy())
+				.initializeSchema(true)
+				.build();
+	}
+
+	@Bean
+	public MilvusServiceClient milvusClient() {
+		return new MilvusServiceClient(ConnectParam.newBuilder()
+			.withAuthorization("minioadmin", "minioadmin")
+			.withUri(milvusContainer.getEndpoint())
+			.build());
+	}
+----
+
+== 元数据过滤
+
+您可以将通用、可移植的 xref:rag/vector-store/filters.adoc[元数据过滤器] 与 Milvus 存储结合使用。
+
+例如，您可以使用文本表达语言：
+
+[source,java]
+----
+vectorStore.similaritySearch(
+    SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression("author in ['john', 'jill'] && article_type == 'blog'").build());
+----
+
+或以编程方式使用 `Filter.Expression` DSL：
+
+[source,java]
+----
+FilterExpressionBuilder b = new FilterExpressionBuilder();
+
+vectorStore.similaritySearch(SearchRequest.builder()
+    .query("The World")
+    .topK(TOP_K)
+    .similarityThreshold(SIMILARITY_THRESHOLD)
+    .filterExpression(b.and(
+        b.in("author","john", "jill"),
+        b.eq("article_type", "blog")).build()).build());
+----
+
+NOTE: 这些过滤器表达式被转换为等效的 Milvus 过滤器。
+
+NOTE: 当从搜索结果中读回元数据时，数值为
+使用Gson反序列化。
+整数值返回为 `Long`，小数值返回为 `Double`。
+将整数元数据字段直接转换为 `Double` 的代码应该是
+更新为使用 `Long` 或 `Number` 超类型。
+
+== 使用 MilvusSearchRequest
+
+MilvusSearchRequest 扩展了 SearchRequest，允许您使用 Milvus 特定的搜索参数，例如本机表达式和搜索参数 JSON。
+
+[source,java]
+----
+MilvusSearchRequest request = MilvusSearchRequest.milvusBuilder()
+    .query("sample query")
+    .topK(5)
+    .similarityThreshold(0.7)
+    .nativeExpression("metadata[\"age\"] > 30") // Overrides filterExpression if both are set
+    .filterExpression("age <= 30") // Ignored if nativeExpression is set
+    .searchParamsJson("{\"nprobe\":128}")
+    .build();
+List results = vectorStore.similaritySearch(request);
+----
+这在使用 Milvus 特定搜索功能时提供了更大的灵活性。
+
+== `MilvusSearchRequest`中`nativeExpression`和`searchParamsJson`的重要性
+
+这两个参数增强了 Milvus 搜索精度并确保最佳查询性能：
+
+*nativeExpression*：使用 Milvus 的本机过滤表达式启用附加过滤功能。
+https://milvus.io/docs/boolean.md[Milvus 过滤]
+
+例子：
+[source,java]
+----
+MilvusSearchRequest request = MilvusSearchRequest.milvusBuilder()
+    .query("sample query")
+    .topK(5)
+    .nativeExpression("metadata['category'] == 'science'")
+    .build();
+----
+
+*searchParamsJson*：对于使用 IVF_FLAT、Milvus 的默认索引时调整搜索行为至关重要。
+https://milvus.io/docs/index.md?tab=floating[Milvus 矢量索引]
+
+默认情况下，`IVF_FLAT` 需要设置 `nprobe` 才能获得准确的结果。
+如果未指定，`nprobe` 默认为 `1`，这可能会导致召回率较差甚至搜索结果为零。
+
+例子：
+[source,java]
+----
+MilvusSearchRequest request = MilvusSearchRequest.milvusBuilder()
+    .query("sample query")
+    .topK(5)
+    .searchParamsJson("{\"nprobe\":128}")
+    .build();
+----
+
+使用 `nativeExpression` 可确保高级过滤，而 `searchParamsJson` 可防止因默认 `nprobe` 值较低而导致的无效搜索。
+
+[[milvus-properties]]
+== Milvus 向量存储属性
+
+您可以在 Spring Boot 配置中使用以下属性来自定义 Milvus 向量存储。
+
+[cols="4,5,1",stripes=even]
+|===
+|物业|描述 |默认值
+
+|spring.AI.vectorstore.Milvus.数据库名称|  要使用的 Milvus 数据库的名称。  |默认
+|spring.AI.vectorstore.Milvus.集合名称 | spring.AI.vectorstore.Milvus.collection-name Milvus 存储向量的集合名称 |向量存储
+|spring.AI.vectorstore.Milvus.分区名称 | spring.AI.vectorstore.Milvus.partition-name用于确定插入、删除和搜索操作范围的现有 Milvus 分区名称。如果未设置或为空，则使用 Milvus 默认行为。 | -
+|spring.AI.vectorstore.Milvus.初始化架构 |是否初始化Milvus'后端|假的
+|spring.AI.vectorstore.Milvus.嵌入-维度 |要存储在 Milvus 集合中的向量的维度。  | 1536
+|spring.AI.vectorstore.Milvus.index-type | spring.AI.vectorstore.Milvus.index-type |要为 Milvus 集合创建的索引的类型。  |体外受精_扁平
+|spring.AI.vectorstore.Milvus.公制类型 | spring.AI.vectorstore.Milvus.metric-type用于 Milvus 集合的指标类型。  |余弦
+|spring.AI.vectorstore.Milvus.index-参数|用于 Milvus 集合的索引参数。  | {“nlist”：1024}
+|spring.AI.vectorstore.Milvus.id-字段名称 | spring.AI.vectorstore.Milvus.id-字段名称集合的 ID 字段名称 |文档 ID
+|spring.AI.vectorstore.Milvus.auto-id | spring.AI.vectorstore.Milvus.auto-id |布尔标志，指示自动 ID 是否用于 ID 字段 |假的
+|spring.AI.vectorstore.Milvus.内容字段名称 | spring.AI.vectorstore.Milvus.content-field-name |集合的内容字段名称 |内容
+|spring.AI.vectorstore.Milvus.元数据-字段名称 | spring.AI.vectorstore.Milvus.元数据-字段名称集合的元数据字段名称 | 元数据
+|spring.AI.vectorstore.Milvus.嵌入-字段名称 | spring.AI.vectorstore.Milvus.嵌入-字段名称集合的嵌入字段名称 | 嵌入
+|spring.AI.vectorstore.Milvus.client.host |  主机的名称或地址。 |本地主机
+|spring.AI.vectorstore.Milvus.client.port |  连接端口。 | 19530
+|spring.AI.vectorstore.Milvus.client.uri |  Milvus 实例的 uri | -
+|spring.AI.vectorstore.Milvus.client.Token | Token 用作识别和认证目的的密钥。  | -
+|spring.AI.vectorstore.Milvus.client.connect-timeout-ms | spring.AI.vectorstore.Milvus.client.connect-timeout-ms |客户端通道的连接超时值。超时值必须大于零。 | 10000
+|spring.AI.vectorstore.Milvus.client.keep-alive-time-ms | spring.AI.vectorstore.Milvus.client.keep-alive-time-ms |客户端通道的保活时间值。保持活动值必须大于零。  | 55000
+|spring.AI.vectorstore.Milvus.client.keep-alive-timeout-ms | spring.AI.vectorstore.Milvus.client.keep-alive-timeout-ms |客户端通道保活超时值。超时值必须大于零。 | 20000
+|spring.AI.vectorstore.Milvus.client.rpc-deadline-ms | spring.AI.vectorstore.Milvus.client.rpc-deadline-ms |您愿意等待服务器回复的截止时间。通过设置deadline，当遇到网络波动导致的快速RPC失败时，客户端会等待。截止时间值必须大于或等于零。 | 0
+|spring.AI.vectorstore.Milvus.client.client-key-path | spring.AI.vectorstore.Milvus.client.client-key-path |  tls双向认证的client.key路径，仅在“secure”为true时生效 | -
+|spring.AI.vectorstore.Milvus.client.client-pem-path | spring.AI.vectorstore.Milvus.client.client-pem-path |  tls双向认证的client.pem路径，仅在“secure”为true时生效 | -
+|spring.AI.vectorstore.Milvus.client.ca-pem-路径 | tls双向认证的ca.pem路径，仅在“secure”为true时生效 | -
+|spring.AI.vectorstore.Milvus.client.server-pem-path | spring.AI.vectorstore.Milvus.client.server-pem-path | tls 单向身份验证的 server.pem 路径，仅在“secure”为 true 时生效。  | -
+|spring.AI.vectorstore.Milvus.client.服务器名称 | spring.AI.vectorstore.Milvus.client.server-name  设置 SSL 主机名检查的目标名称覆盖，仅在“secure”为 True 时生效。注意：该值被传递给 grpc.ssl_target_name_override | -
+|spring.AI.vectorstore.Milvus.client.secure |确保此连接的授权安全，设置为 True 以启用 TLS。  |假的
+|spring.AI.vectorstore.Milvus.client.idle-timeout-ms | spring.AI.vectorstore.Milvus.client.idle-timeout-ms |客户端通道空闲超时值。超时值必须大于零。  | 24小时
+|spring.AI.vectorstore.Milvus.client.用户名 |此连接的用户名和密码。  |根
+|spring.AI.vectorstore.Milvus.client.password |此连接的密码。  | Milvus
+|===
+
+
+
+== 开始 Milvus 商店
+
+要在本地运行 Milvus，请遵循 Milvus 文档中的 link:https://milvus.io/docs/install_standalone-docker-compose.md[Run Milvus 和 Docker Compose] 指南。
+然后，Milvus 侦听端口 `19530`，这是 `spring.ai.vectorstore.milvus.client.port` 的默认端口。
+
+== 故障排除
+
+如果 Docker 抱怨资源问题，则执行：
+
+[source,bash]
+----
+docker system prune --all --force --volumes
+----
+
+== 访问本机客户端
+
+Milvus 向量存储实现通过 `getNativeClient()` 方法提供对底层本机 Milvus 客户端 (`MilvusServiceClient`) 的访问：
+
+[source,java]
+----
+MilvusVectorStore vectorStore = context.getBean(MilvusVectorStore.class);
+Optional<MilvusServiceClient> nativeClient = vectorStore.getNativeClient();
+
+if (nativeClient.isPresent()) {
+    MilvusServiceClient client = nativeClient.get();
+    // Use the native client for Milvus-specific operations
+}
+----
+
+本机客户端使您可以访问 Milvus 特定的功能和操作，这些功能和操作可能不会通过 `VectorStore` 接口公开。

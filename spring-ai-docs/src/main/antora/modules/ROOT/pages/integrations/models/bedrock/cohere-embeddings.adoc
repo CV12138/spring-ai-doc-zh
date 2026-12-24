@@ -1,0 +1,249 @@
+= 凝聚嵌入
+:page-aliases: api/embeddings/bedrock-cohere-embedding.adoc
+
+提供 Bedrock Cohere 嵌入模型。
+将生成式 AI 功能集成到重要的应用程序和工作流程中，以改善业务成果。
+
+https://aws.amazon.com/bedrock/cohere-command-embed/[AWS Bedrock Cohere 模型页面] 和 https://docs.aws.amazon.com/bedrock/latest/userguide/what-is-bedrock.html[Amazon Bedrock 用户指南] 包含有关如何使用 AWS 托管模型的详细信息。
+
+== 先决条件
+
+有关设置 API 访问的信息，请参阅 Amazon Bedrock] 上的 xref:integrations/models/bedrock/index.adoc[Spring AI 文档。
+
+=== 添加存储库和 BOM
+
+Spring AI 工件发布在 Maven Central 和 Spring Snapshot 存储库中。
+请参阅 xref:get-started/project-setup.adoc#artifact-repositories[Artifact Repositories] 部分，将这些存储库添加到您的构建系统中。
+
+为了帮助进行依赖性管理，Spring AI 提供了 BOM（物料清单），以确保在整个项目中使用一致版本的 Spring AI。
+请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建系统。
+
+== 自动配置
+
+将 `spring-ai-starter-model-bedrock` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+  <groupId>org.springframework.ai</groupId>
+  <artifactId>spring-ai-starter-model-bedrock</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,gradle]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-starter-model-bedrock'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+=== 启用 Cohere 嵌入支持
+
+Cohere 嵌入模型与同一启动器的 Titan 嵌入模型一起默认启用。
+要仅使用 Cohere 模型，请在应用程序配置中将 `spring.ai.model.embedding` 属性设置为 `bedrock-cohere`：
+
+[source,properties]
+----
+spring.ai.model.embedding=bedrock-cohere
+----
+
+或者，您可以使用 Spring 表达式语言 (SpEL) 来引用环境变量：
+
+[source,yaml]
+----
+# In application.yml
+spring:
+  ai:
+    model:
+      embedding: ${AI_MODEL_EMBEDDING}
+----
+
+[source,bash]
+----
+# In your environment or .env file
+export AI_MODEL_EMBEDDING=bedrock-cohere
+----
+
+您还可以在启动应用程序时使用 Java 系统属性设置此属性：
+
+[source,shell]
+----
+java -Dspring.ai.model.embedding=bedrock-cohere -jar your-application.jar
+----
+
+=== 嵌入属性
+
+前缀 `spring.ai.bedrock.aws` 是用于配置与 AWS Bedrock 的连接的属性前缀。
+
+[cols="3,4,1", stripes=even]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.Bedrock.aws.region | spring.AI.Bedrock.aws.region |要使用的 AWS 区域。 |美国东部1
+| spring.AI.Bedrock.aws.access-key | spring.AI.Bedrock.aws.access-key | AWS 访问密钥。  | -
+| spring.AI.Bedrock.aws.秘密密钥 | spring.AI.Bedrock.aws.secret-key AWS 密钥。  | -
+| spring.AI.Bedrock.aws.profile.name | spring.AI.Bedrock.aws.profile.name | AWS 配置文件名称。  | -
+| spring.AI.Bedrock.aws.profile.credentials-path | spring.AI.Bedrock.aws.profile.credentials-path | AWS 凭证文件路径。  | -
+| spring.AI.Bedrock.aws.profile.配置路径 | spring.AI.Bedrock.aws.profile.configuration-path AWS 配置文件路径。  | -
+|====
+
+[NOTE]
+====
+现在可以通过带有前缀 `spring.ai.model.embedding` 的顶级属性来配置启用和禁用嵌入自动配置。
+
+要启用， spring.AI.model.嵌入=Bedrock-cohere （默认启用）
+
+要禁用， spring.AI.model.嵌入=none （或与 Bedrock-cohere 不匹配的任何值）
+
+进行此更改是为了允许配置多个模型。
+====
+
+前缀 `spring.ai.bedrock.cohere.embedding`（在 `BedrockCohereEmbeddingProperties` 中定义）是配置 Cohere 的嵌入模型实现的属性前缀。
+
+[cols="3,4,1", stripes=even]
+|====
+| 物业 |描述 |默认
+| 弹簧.AI.模型.嵌入 |启用或禁用对 Cohere 的支持 | Bedrock-一致
+| 弹簧.AI.Bedrock.cohere.嵌入.模型|要使用的模型 ID。有关支持的模型，请参阅 https://github.com/spring-projects/spring-ai/blob/056b95a00efa5b014a1f488329fbd07a46c02378/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/api/CohereEmbeddingBedrockApi.java#L150[CohereEmbeddingModel]。  | cohere.embed-multilingual-v3
+| spring.AI.Bedrock.cohere.嵌入.输入类型 |前置特殊的 Token 以区分每种类型。不应将不同类型混合在一起，除非混合类型用于搜索和检索。在这种情况下，请使用 search_document 类型嵌入语料库，并使用 search_query 类型嵌入查询。  |搜索_文档
+| spring.AI.Bedrock.cohere.嵌入.truncate |指定 API 如何处理长于最大 Token 长度的输入。 `NONE`（输入太长是错误）、`START`（丢弃输入的开头）或 `END`（丢弃输入的结尾）之一。  |没有任何
+|====
+
+NOTE: 通过Amazon Bedrock访问Cohere时，截断功能不可用。
+这是 Amazon Bedrock 的问题。
+Spring AI 类 `BedrockCohereEmbeddingModel` 将截断为 2048 个字符长度，这是该模型支持的最大长度。
+
+查看 https://github.com/spring-projects/spring-ai/blob/056b95a00efa5b014a1f488329fbd07a46c02378/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/api/CohereEmbeddingBedrockApi.java#L150[CohereEmbeddingModel] 了解其他模型 ID。
+支持的值为：`cohere.embed-multilingual-v3` 和 `cohere.embed-english-v3`。
+模型 ID 值也可以在基本模型 ID] 的 https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids-arns.html[AWS Bedrock 文档中找到。
+
+TIP: 通过将请求特定的 <<embedding-options>> 添加到 `EmbeddingRequest` 调用，可以在运行时覆盖所有以 `spring.ai.bedrock.cohere.embedding` 为前缀的属性。
+
+== 运行时选项 [[嵌入-选项]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/BedrockCohereEmbeddingOptions.java[BedrockCohereEmbeddingOptions.java] 提供模型配置，例如 `input-type` 或 `truncate`。
+
+启动时，可以使用 `BedrockCohereEmbeddingModel(api, options)` 构造函数或 `spring.ai.bedrock.cohere.embedding.*` 属性配置默认选项。
+
+在运行时，您可以通过向 `EmbeddingRequest` 调用添加新的、特定于请求的选项来覆盖默认选项。
+例如，要覆盖特定请求的默认输入类型：
+
+[source,java]
+----
+EmbeddingResponse embeddingResponse = embeddingModel.call(
+    new EmbeddingRequest(List.of("Hello World", "World is big and salvation is near"),
+        BedrockCohereEmbeddingOptions.builder()
+        .inputType(InputType.SEARCH_DOCUMENT)
+        .build()));
+----
+
+== 样品控制器
+
+https://start.spring.io/[Create] 一个新的 Spring Boot 项目并将 `spring-ai-starter-model-bedrock` 添加到您的 pom（或 Gradle）依赖项中。
+
+在 `src/main/resources` 目录下添加 `application.properties` 文件，以启用和配置 Cohere 嵌入模型：
+
+[source]
+----
+spring.ai.bedrock.aws.region=eu-central-1
+spring.ai.bedrock.aws.access-key=${AWS_ACCESS_KEY_ID}
+spring.ai.bedrock.aws.secret-key=${AWS_SECRET_ACCESS_KEY}
+
+spring.ai.model.embedding=bedrock-cohere
+spring.ai.bedrock.cohere.embedding.input-type=search-document
+----
+
+TIP: 将 `regions`、`access-key` 和 `secret-key` 替换为您的 AWS 凭证。
+
+这将创建一个 `BedrockCohereEmbeddingModel` 实现，您可以将其注入到您的类中。
+下面是一个简单的 `@Controller` 类的示例，该类使用聊天模型进行文本生成。
+
+[source,java]
+----
+@RestController
+public class EmbeddingController {
+
+    private final EmbeddingModel embeddingModel;
+
+    @Autowired
+    public EmbeddingController(EmbeddingModel embeddingModel) {
+        this.embeddingModel = embeddingModel;
+    }
+
+    @GetMapping("/ai/embedding")
+    public Map embed(@RequestParam(value = "message", defaultValue = "Tell me a joke") String message) {
+        EmbeddingResponse embeddingResponse = this.embeddingModel.embedForResponse(List.of(message));
+        return Map.of("embedding", embeddingResponse);
+    }
+}
+----
+
+== 手动配置
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/BedrockCohereEmbeddingModel.java[BedrockCohereEmbeddingModel] 实现 `EmbeddingModel` 并使用 <<low-level-api>> 连接到 Bedrock Cohere 服务。
+
+将 `spring-ai-bedrock` 依赖项添加到项目的 Maven `pom.xml` 文件中：
+
+[source,xml]
+----
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-bedrock</artifactId>
+</dependency>
+----
+
+或您的 Gradle `build.gradle` 构建文件。
+
+[source,gradle]
+----
+dependencies {
+    implementation 'org.springframework.ai:spring-ai-bedrock'
+}
+----
+
+TIP: 请参阅 xref:get-started/project-setup.adoc#dependency-management[Dependency Management] 部分，将 Spring AI BOM 添加到您的构建文件中。
+
+接下来，创建一个 https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/BedrockCohereEmbeddingModel.java[BedrockCohereEmbeddingModel] 并将其用于文本嵌入：
+
+[source,java]
+----
+var cohereEmbeddingApi = new CohereEmbeddingBedrockApi(
+		CohereEmbeddingModel.COHERE_EMBED_MULTILINGUAL_V3.id(),
+		EnvironmentVariableCredentialsProvider.create(), Region.US_EAST_1.id(), new JsonMapper());
+
+var embeddingModel = new BedrockCohereEmbeddingModel(cohereEmbeddingApi);
+
+EmbeddingResponse embeddingResponse = embeddingModel
+	.embedForResponse(List.of("Hello World", "World is big and salvation is near"));
+----
+
+== 低级 CohereEmbeddingBedrockApi 客户端 [[低级-API]]
+
+https://github.com/spring-projects/spring-ai/blob/main/models/spring-ai-bedrock/src/main/java/org/springframework/ai/bedrock/cohere/api/CohereEmbeddingBedrockApi.java[CohereEmbeddingBedrockApi] 在 AWS Bedrock https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-cohere-command.html[Cohere 命令模型 ] 之上提供轻量级 Java 客户端。
+
+以下类图说明了 CohereEmbeddingBedrockApi 接口和构建块：
+
+image::bedrock/bedrock-cohere-embedding-low-level-api.jpg[align="center", width="800px"]
+
+CohereEmbeddingBedrockApi 支持 `cohere.embed-english-v3` 和 `cohere.embed-multilingual-v3` 模型进行单个和批量嵌入计算。
+
+以下是如何以编程方式使用 API 的简单代码片段：
+
+[source,java]
+----
+CohereEmbeddingBedrockApi api = new CohereEmbeddingBedrockApi(
+		CohereEmbeddingModel.COHERE_EMBED_MULTILINGUAL_V3.id(),
+		EnvironmentVariableCredentialsProvider.create(),
+		Region.US_EAST_1.id(), new JsonMapper());
+
+CohereEmbeddingRequest request = new CohereEmbeddingRequest(
+		List.of("I like to eat apples", "I like to eat oranges"),
+		CohereEmbeddingRequest.InputType.SEARCH_DOCUMENT,
+		CohereEmbeddingRequest.Truncate.NONE);
+
+CohereEmbeddingResponse response = api.embedding(request);
+----

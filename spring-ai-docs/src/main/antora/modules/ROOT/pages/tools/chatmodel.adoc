@@ -1,0 +1,203 @@
+[[chatmodel-tool-calling]]
+= 工具调用与 ChatModel
+:page-aliases: api/tools/chatmodel-tool-calling.adoc
+
+`ChatModel` 是聊天提供商的低级接口。
+它将工具定义发送到模型并返回模型的响应，但它不执行该响应中的工具调用：这是调用者的工作。
+
+对于大多数应用程序，xref:tools/index.adoc[`ChatClient`] 是更好的切入点。
+它的 xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`] 运行工具调用循环，它与内存、检索和其他 xref:advisors/index.adoc[advisors] 一起工作。
+此页面适用于故意使用较低级别 API 的代码。
+
+[[when-to-use]]
+== 何时直接使用 `ChatModel`
+
+在以下情况下直接使用 `ChatModel`：
+
+* 您将工具调用集成到您自己的编排器中，例如运行自己的循环的工作流引擎或另一个代理框架；
+* 您可以在 Spring AI 之上构建基础设施，例如具有自己的更高级别 API 的库。
+
+对于聊天应用程序、检索、代理和助理，请使用 `ChatClient`。
+
+[[no-internal-tool-execution]]
+== 无内部工具执行
+
+`ChatModel.call(prompt)` 和 `ChatModel.stream(prompt)` 返回模型的响应，包括任何工具调用请求，但不执行它们。
+要执行工具并再次调用模型，请参阅 <<driving-the-loop-manually>>。
+
+NOTE: 在 Spring AI 1.x 中，每个 `ChatModel` 运行自己的工具执行循环。
+请参阅 xref:upgrading/spring-ai-2-0.adoc#tool-calling-1x-to-2x[ 将工具调用从 1.x 升级到 2.0] 了解更改内容。
+
+[[passing-tools]]
+== 将工具传递给 `ChatModel`
+
+工具是在提供商的聊天选项中传递的，这些选项都实现了`ToolCallingChatOptions`。
+使用提供商的选项类，例如 `OpenAiChatOptions`、`AnthropicChatOptions` 或 `OllamaChatOptions`：
+聊天模型期望有自己的选项类型，有些拒绝或忽略其他类型。
+
+`ToolCallbacks.from(...)` 将具有 `@Tool` 方法的对象转换为回调。
+
+[[per-request-tools]]
+=== 按请求工具
+
+[source,java]
+----
+ToolCallback[] tools = ToolCallbacks.from(new DateTimeTools());
+
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+	.model("gpt-5.4-mini")
+	.toolCallbacks(tools)
+	.build();
+
+ChatResponse response = chatModel.call(new Prompt("What day is tomorrow?", options));
+----
+
+如果模型决定调用工具，则响应包含调用请求，您可以自行执行。
+
+[[default-tools]]
+=== 默认工具
+
+聊天模型选项中设置的工具会随每个没有自己选项的请求一起发送：
+
+[source,java]
+----
+ChatModel chatModel = OpenAiChatModel.builder()
+	.options(OpenAiChatOptions.builder()
+		.model("gpt-5.4-mini")
+		.toolCallbacks(ToolCallbacks.from(new DateTimeTools()))
+		.build())
+	.build();
+----
+
+WARNING: 根据每个请求，都会向模型提供默认工具。
+根据请求添加更改数据或具有其他风险的工具。
+
+[[override-semantics]]
+=== 请求选项替换默认选项
+
+当 `Prompt` 带有选项时，聊天模型将使用它们而不是作为一个整体的默认选项。
+没有任何内容被合并：模型名称、温度、工具和工具上下文都来自请求选项。
+默认选项仅适用于没有选项的 `Prompt`。
+
+要使用默认工具以及其他工具，请从默认值构建请求选项：
+
+[source,java]
+----
+OpenAiChatOptions defaults = (OpenAiChatOptions) chatModel.getOptions();
+
+List<ToolCallback> tools = new ArrayList<>();
+if (defaults.getToolCallbacks() != null) {
+	tools.addAll(defaults.getToolCallbacks());
+}
+tools.add(otherTool);
+
+OpenAiChatOptions options = defaults.mutate()
+	.toolCallbacks(tools)
+	.build();
+----
+
+NOTE: OpenAI 响应 API 模型是一个例外：当请求选项不是 `OpenAiResponsesChatOptions` 时，它将它们与其默认选项结合起来。
+`ChatClient` 也不同：它的每次调用 `.tools(...)` 添加到它的 `.defaultTools(...)`，请参阅 xref:tools/defining.adoc[Defining Tools]。
+
+[[driving-the-loop-manually]]
+== 手动驱动循环
+
+当响应包含工具调用时，执行它们并使用结果再次调用模型，直到模型在没有工具调用的情况下应答。
+这是 `ToolCallingAdvisor` 为 `ChatClient` 运行的循环。
+
+[[blocking-loop]]
+=== 阻塞
+
+[source,java]
+----
+ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
+
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+	.model("gpt-5.4-mini")
+	.toolCallbacks(ToolCallbacks.from(new WeatherTools()))
+	.build();
+
+Prompt prompt = new Prompt("What is the weather in Amsterdam and Paris?", options);
+ChatResponse response = chatModel.call(prompt);
+
+while (response.hasToolCalls()) {
+	ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response);
+	if (result.returnDirect()) {
+		break; // the tool results are the answer, see Return Direct
+	}
+	prompt = new Prompt(result.conversationHistory(), options);
+	response = chatModel.call(prompt);
+}
+----
+
+* `ToolCallingManager` 执行工具调用。
+Spring Boot 自动配置至 `DefaultToolCallingManager`；如果没有 Spring Boot，请使用 `ToolCallingManager.builder().build()` 构建一个。
+* `executeToolCalls(prompt, response)` 执行模型要求的工具并返回 `ToolExecutionResult`。
+* `result.conversationHistory()` 保存提示词的消息、模型的工具调用请求和工具结果。
+将其用作下一个提示词的消息。
+* 当所有调用的工具直接返回结果时，`result.returnDirect()` 是 `true`，请参见 <<return-direct>>。
+
+[[streaming-loop]]
+=== 流式输出
+
+使用 `stream()`，在检查工具调用之前使用 `MessageAggregator` 聚合每轮的块。
+您可以在聚合块时将它们传递到例如服务器发送的事件端点：
+
+[source,java]
+----
+Prompt prompt = new Prompt("What is the weather in Amsterdam and Paris?", options);
+
+while (true) {
+	AtomicReference<ChatResponse> aggregated = new AtomicReference<>();
+	new MessageAggregator()
+		.aggregate(chatModel.stream(prompt).doOnNext(chunk -> forwardToClient(chunk)), aggregated::set)
+		.blockLast();
+
+	ChatResponse response = aggregated.get();
+	if (!response.hasToolCalls()) {
+		break;
+	}
+	ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response);
+	if (result.returnDirect()) {
+		break;
+	}
+	prompt = new Prompt(result.conversationHistory(), options);
+}
+----
+
+对于 `ChatClient` 及其 Advisor 的相同模式，请参阅 xref:tools/tool-calling-advisor.adoc#user-controlled-streaming[ToolCallingAdvisor：用户控制的 Streaming]。
+
+[[tool-context]]
+== 工具上下文
+
+工具上下文将不适合模型的数据（例如租户 ID）传递给工具。
+在选项中设置：
+
+[source,java]
+----
+OpenAiChatOptions options = OpenAiChatOptions.builder()
+	.model("gpt-5.4-mini")
+	.toolCallbacks(ToolCallbacks.from(new CustomerTools()))
+	.toolContext(Map.of("tenantId", "acme"))
+	.build();
+
+chatModel.call(new Prompt("Tell me about customer 42", options));
+----
+
+与工具一样，请求选项的工具上下文会替换默认的工具上下文。
+请参阅 xref:tools/reference.adoc#tool-context[Tool Context] 了解工具如何读取它。
+
+[[return-direct]]
+== 直接返回
+
+`executeToolCalls(...)` 尊重工具的 `returnDirect` 标志。
+仅当该轮调用的每个工具都有 `returnDirect = true` 时，`ToolExecutionResult.returnDirect()` 才是 `true`。
+工具结果就是答案，您可以跳过下一个模型调用。
+有关如何在工具上设置标志的信息，请参阅 xref:tools/reference.adoc#return-direct[Return Direct]。
+
+[[see-also]]
+== 参见
+
+* xref:tools/index.adoc[工具调用]，`ChatClient`路径
+* xref:tools/tool-calling-advisor.adoc[`ToolCallingAdvisor`]，运行 `ChatClient` 的循环
+* xref:upgrading/spring-ai-2-0.adoc#tool-calling-1x-to-2x[将工具调用从 1.x 升级到 2.0]

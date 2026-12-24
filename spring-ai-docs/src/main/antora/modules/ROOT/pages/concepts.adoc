@@ -1,0 +1,237 @@
+[[concepts]]
+= AI 概念
+
+本页解释了 Spring AI 的构建思想。
+每个部分一般性地描述一个概念，然后命名 Spring AI 中实现该概念的部分。
+您不需要机器学习背景就可以理解它。
+
+[[_models]]
+== 模型
+
+AI 模型是一种从大量数据中学习模式的程序，并使用它们为新输入生成输出。
+Spring AI 使用的模型是预先训练的：提供商已经训练了它们，您可以通过 API 使用它们，而无需自己训练任何内容。
+
+模型的不同之处在于它们接收的内容和返回的内容：
+
+image::spring-ai-model-types.svg["The model types of Spring AI, with their input and output",860,opts=inline]
+
+聊天模型，也称为大语言模型（大语言模型），是最通用的，大多数 Spring AI 都是围绕它们构建的。
+其他类型各完成一项工作，并且通常更快、更便宜。
+
+*在 Spring AI 中：*每种模型类型都有一个便携式 API，例如 `ChatModel` 或 `EmbeddingModel`，为许多提供商实施。
+请参阅 xref:models/index.adoc[Model API] 和 xref:integrations/models/index.adoc[Model Providers]。
+
+== 消息和角色
+
+聊天模型不接收单个字符串。
+它接收一个消息列表，每条消息都有一个角色：
+
+* *系统*消息告诉模型如何表现，例如使用哪种语气或遵循哪些规则。
+* *用户*消息保存用户询问的内容。
+* *助理*消息保存模型先前的答案，以便它可以继续对话。
+* *工具*消息保存模型请求的工具调用的结果。
+
+一条消息可以容纳的不仅仅是文本。
+用户消息可以包含 xref:multimodality.adoc[multimodal] 模型的图像、音频或文档。
+助理消息可以包含一些模型在回答之前产生的推理，以及调用工具的请求。
+Spring AI 将它们保留为每条消息中的部件的有序列表。
+
+*在 Spring AI 中：* `SystemMessage`、`UserMessage`、`AssistantMessage` 和 `ToolResponseMessage` 及其 xref:models/chat.adoc#message-parts[消息部分]。
+
+== 提示词和提示词模板
+
+提示词是在一次请求中发送到模型的所有内容：消息和选项，例如模型名称或温度。
+
+提示词的措辞对答案有很大影响。
+编写运行良好的提示词称为提示词工程，并且技术随着模型的改进而变化。
+一个众所周知的例子是，在问题中添加“让我们一步一步思考”可以使模型更好地完成推理任务（https://arxiv.org/abs/2205.11916[Kojima 等人，2022]）。
+
+大多数提示词都有一个固定部分和一个随每个请求而变化的部分。
+提示词模板包含固定部分，其余部分带有占位符：
+
+----
+Tell me a {adjective} joke about {topic}.
+----
+
+模板就像 Spring MVC 中的视图：值的映射填充占位符，结果是发送到模型的文本。
+
+*在Spring AI中：* `PromptTemplate`，由`TemplateRenderer`渲染，默认基于https://www.stringtemplate.org/[StringTemplate]。
+请参阅 xref:prompts/index.adoc[ 提示词和模板] 和 xref:prompts/patterns.adoc[ 提示工程模式]。
+
+== Token 和上下文窗口
+
+模型不读取单词，而是Token：单词片段。
+在英语中，一个 Token 平均约为一个单词的四分之三，因此 100 个单词大约为 130 个 Token。
+
+image::spring-ai-tokens.svg[A sentence split into tokens,860,opts=inline]
+
+Token 之所以重要有两个原因：
+
+* *成本。* 托管模型按输入和输出的 Token 数量收费。
+* *上下文窗口。* 模型在一次请求中只能获取有限数量的 Token。
+该限制取决于模型，范围从几千到一百万 Token 或更多。
+
+长对话、大文档或许多工具可以填满上下文窗口。
+然后，应用程序必须选择要发送的内容：文档的相关部分、对话的最近部分或任务所需的工具。
+
+*在 Spring AI 中：* 每个调用的 Token 用法位于 xref:chatclient/response-metadata.adoc[响应元数据] 和 xref:observability/index.adoc[metrics] 中。
+xref:memory/session/compaction.adoc[Compaction] 在上下文窗口中保持对话，xref:rag/index.adoc[retrieval] 选择文档的相关部分，xref:tools/tool-search.adoc[tool search] 选择相关工具。
+
+== 流式输出
+
+聊天模型通过 Token 产生其答案 Token，而长答案可能需要很多秒。
+应用程序可以流式传输它，而不是等待整个答案：它在生成答案时接收小部分的答案，并可以立即将它们显示给用户。
+
+*在 Spring AI 中：* `ChatClient` 在 `call()` 旁边有一个 `stream()` 方法，该方法返回反应式 `Flux`。
+聊天、文本转语音和转录模型可以进行流式传输。
+请参阅 xref:chatclient/responses.adoc[Responses 和 Streaming]。
+
+== 嵌入
+
+嵌入是一个数字列表，一个向量，表示一段文本或图像的含义。
+嵌入模型计算它。
+
+具有相似含义的文本获得彼此接近的向量。
+通过测量两个向量之间的距离，应用程序可以找出两个文本的相似程度，即使它们使用不同的单词。
+这是语义搜索、推荐和检索增强生成（RAG） 的基础。
+
+image::spring-ai-embeddings.svg["Texts, their embeddings, and their distance in the vector space",860,opts=inline]
+
+您无需知道如何计算数字即可使用嵌入。
+知道向量的接近意味着含义的相似性就足够了。
+
+*在 Spring AI 中：* xref:models/embeddings.adoc[`EmbeddingModel`] 计算嵌入，xref:rag/vector-store/index.adoc[`VectorStore`] 存储它们并查找最接近查询的那些。
+
+== 结构化输出
+
+聊天模型用文字回答。
+应用程序通常需要数据：Java 对象、列表或地图。
+
+从模型中获取数据有两种方法：
+
+* *格式说明。* 应用程序将预期格式的描述（例如 JSON 架构）添加到提示词，并转换答案的文本。
+这适用于任何模型，但模型仍然可以以另一种格式回答。
+* *本机结构化输出。* 许多提供商可以自行将答案限制为 JSON 模式。
+
+在这两种情况下，应用程序都可以根据模式验证答案，并要求模型纠正无效答案。
+
+image::spring-ai-structured-output.svg[Structured output with format instructions,860,opts=inline]
+
+*在 Spring AI 中：* `ChatClient` 返回带有 `.entity(...)` 的 Java 类型。
+请参阅 xref:structured-output/index.adoc[Structured Output]、xref:structured-output/native.adoc[Provider-Native Structured Output] 和 xref:structured-output/validation.adoc[Schema Validation and Self Correction]。
+
+[[_bringing_your_data_apis_to_the_ai_model]]
+== 将您的数据和 API 引入模型
+
+模型只知道其训练数据中的内容。
+它的知识是有截止日期的，它从来没有见过不公开的数据，比如你们公司的文档和数据库。
+它也无法自行行动：它无法查找某些内容或更改任何内容。
+
+有三种方法可以改变这种情况：
+
+* *微调*根据您的数据进一步训练模型。
+它需要机器学习专业知识和大量的计算能力，而许多模型并不提供这些。
+* *将上下文添加到提示词* 为模型提供请求所需的信息以及请求。
+这是最常见的方法，检索增强生成（RAG） 是其主要技术。
+* *工具调用* 让模型要求您的应用程序运行代码、获取信息或采取操作。
+
+[[concept-rag]]
+=== 检索增强生成（RAG）
+
+检索增强生成（RAG） 将文档中与问题相关的部分添加到提示词。
+它有两个阶段：
+
+. *摄入*，提前完成。
+读取文档，将它们分成块，计算每个块的嵌入，并将块存储在向量存储中。
+块应该将相关内容放在一起，例如整个段落或整个表格，并且与上下文窗口相比要小。
+. *检索*，针对每个问题完成。
+找到嵌入最接近问题的块，将它们添加到提示词中，然后让模型根据它们来回答。
+
+image::spring-ai-rag.svg[Retrieval augmented generation: ingestion and retrieval,860,opts=inline]
+
+*在 Spring AI 中：* xref:rag/etl/index.adoc[ETL 管道 ] 进行摄取，`QuestionAnswerAdvisor` 和 `RetrievalAugmentationAdvisor` 进行检索。
+请参阅 xref:rag/index.adoc[Retrieval Augmented Generation] 和 xref:tutorials/rag.adoc[Chat with Your Documents] 教程。
+
+[[concept-fc]]
+=== 工具调用
+
+工具调用让模型使用您的代码。
+应用程序向模型描述其工具：每个工具的名称、描述和参数模式。
+当模型需要工具时，它不会回答，而是要求使用它选择的参数调用该工具。
+应用程序运行该工具并将结果发回，模型继续运行，直到给出最终答案。
+
+image::spring-ai-tool-calling.svg[The tool calling loop,800,opts=inline]
+
+该模型本身从不运行代码。
+它只是询问，然后由您的应用程序决定运行什么。
+
+*在Spring AI中：*工具是用`@Tool`注释的方法，用`.tools(...)`传递给`ChatClient`。
+`ToolCallingAdvisor` 为您运行呼叫循环。
+请参阅 xref:tools/index.adoc[Tool Calling] 和 xref:tutorials/tools.adoc[Give the Model Tools] 教程。
+
+[[concept-mcp]]
+=== 模型上下文协议（MCP）
+
+模型上下文协议（MCP） 是一个开放标准，用于提供工具、资源和提示词到 AI 应用程序。
+提供它们的程序是 MCP 服务器，AI 应用程序通过 MCP 客户端使用它们。
+使用 MCP，工具只需编写一次，即可由任何使用该协议的应用程序使用。
+
+*在 Spring AI 中：* MCP 客户端将 MCP 服务器的工具用作 Spring AI 工具，而 MCP 服务器则公开您自己的工具、资源和提示词。
+请参阅 xref:mcp/index.adoc[模型上下文协议] 和 xref:mcp/index.adoc#mcp-architecture[Spring AI 应用程序中客户端和服务器的图表]。
+
+== Advisor
+
+许多应用程序需要围绕模型调用执行相同的步骤：添加对话历史记录、添加检索到的文档、运行工具、记录请求或检查答案。
+Advisor 是在模型调用之前和之后运行的组件，可以更改请求和响应。
+Advisor 是链式的，很像 servlet 过滤器，因此每个过滤器都添加一个关注点。
+
+*在Spring AI：*内存中，RAG、工具调用和护栏均实现为Advisor，您可以自己编写。
+请参阅 xref:advisors/index.adoc[Advisor]。
+
+== 内存和会话
+
+模型是无状态的：它不记得之前的请求。
+为了进行对话，应用程序会存储所说的内容，并随每个新请求发送其中的相关部分。
+
+会话保存一次对话，作为其中发生的消息和事件的日志。
+当对话对于上下文窗口来说太长时，应用程序会对其进行压缩，例如仅保留最近的对话或总结较旧的对话。
+
+*在Spring AI中：* xref:memory/session/index.adoc[会话记忆]存储对话，压缩它们，并让模型搜索它们。
+请参阅 xref:memory/index.adoc[Memory] 和 xref:tutorials/sessions.adoc[A 会话应用程序与会话 ] 教程。
+
+== Agent
+
+代理是一个由模型决定下一步做什么的应用程序。
+它调用一个工具，读取结果，并决定下一步，在一个循环中，当任务完成时结束。
+由于模型会采取行动，因此代理通常会要求某人批准重要的行动。
+模型周围使这项工作有效的一切，从循环和工具到内存和检查，都是代理的_harness_：Agent = Model + Harness。
+
+工作流是相反的方法：应用程序决定步骤，并在固定点调用模型。
+许多应用程序将两者结合起来。
+
+*在 Spring AI 中：* 代理是根据此页面上的块构建的。
+对于基于 `ChatClient` 构建的代理，其线束的骨干是客户端的 Advisor 链。
+通过孵化 xref:agents/foundations.adoc[`Agent<I, O>`] API，`ModelGraphAgent` 将线束构建为类型安全图，`GraphAgent` 在工作流程中编排代理。
+请参阅xref:agents/index.adoc#agent-harness[代理线束]、xref:agents/graph.adoc[代理作为图形]、xref:agents/patterns.adoc[工作流模式示例]和xref:tools/confirmation.adoc[工具调用确认]。
+
+[[concept-evaluating-ai-responses]]
+== 评估和保护输出
+
+模型的答案不是确定性的，而且可能是错误的。
+两种做法有帮助：
+
+* *评估*检查答案的质量，通常是在测试中。
+一种常见的技术是询问另一个模型，答案是否与问题相关，或者是否得到检索到的文档的支持。
+* *Guardrails* 在应用程序运行时检查输入和输出，并阻止不应通过的内容，例如提示词注入或有害内容。
+与聊天模型相比，审核或决策模型可以更快、更便宜地完成此检查。
+
+*在 Spring AI 中：* `Evaluator` API、`RelevancyEvaluator` 和 `FactCheckingEvaluator`，请参阅 xref:evaluation/index.adoc[E 评估和测试]。
+对于护栏，请参见 xref:resilience/guardrails.adoc[Guardrails]。
+
+== 可观察性
+
+AI 应用程序比大多数应用程序更难理解：答案各不相同，呼叫速度慢且需要花钱，而且代理可以采取许多步骤。
+可观察性通过每次调用的持续时间和 Token 使用情况等指标，以及通过模型、Advisor、工具和向量存储跟踪请求的跟踪，使这一点变得可见。
+
+*在 Spring AI 中：* 通过 Micrometer 测量和跟踪 `ChatClient`、Advisor、模型、工具和向量存储。
+请参见 xref:observability/index.adoc[可观测性 ]。

@@ -1,0 +1,252 @@
+= jitLLM 聊天
+
+https://github.com/beehive-lab/jitllm[jitLLM] 在应用程序的 JVM 内、CPU 上运行 GGUF 模型，或者通过 https://github.com/beehive-lab/TornadoVM[TornadoVM] 在 GPU（CUDA、OpenCL 或 Metal）上运行 GGUF 模型。
+它不使用单独的推理服务器、Docker 容器或 Python 运行时：模型从本地文件加载，或下载一次并缓存，并在应用程序的 JVM 中生成。
+
+Spring AI 应用程序通过 `JitLlmChatModel` 使用 jitLLM，`JitLlmChatModel` 实现了 Spring AI 的 `ChatModel` 和 `StreamingChatModel` 接口。
+
+NOTE: jitLLM Spring AI 集成是由 jitLLM 项目维护的外部模块，而不是 Spring AI 存储库的一部分。
+其工件随每个 jitLLM 版本一起发布到 `io.github.beehive-lab` 组下的 Maven Central。
+有关最新详细信息，请参阅 https://github.com/beehive-lab/jitllm/tree/main/spring-ai[jitLLM Spring AI README]。
+
+== 先决条件
+
+* *Java 21 或更高版本。* jitLLM 使用孵化向量 API，因此运行它的每个 JVM 都需要 `--add-modules jdk.incubator.vector`，在 JDK 21 上也需要 `--enable-preview`。
+* *Spring Boot 4.2 和 Spring AI 2.1.* jitLLM `3.1.1` 是集成的第一个版本，是针对 Spring Boot `4.2.0` 和 Spring AI `2.1.0` 构建和测试的。
+* jitLLM 支持的 *GGUF 模型*（FP16、Q8_0 或 Q4_0）系列，例如 Llama 3、Mistral、Qwen 2.5 和 3、Phi-3、IBM Granite、Gemma 4 或 DeepSeek-R1-Distill。
+* *仅适用于 GPU：*适用于 JDK 系列和 GPU 后端的 https://www.tornadovm.org/downloads[TornadoVM SDK]，也可通过 SDKMAN 获取！ （`sdk install tornadovm`）。
+
+不需要 API 密钥或外部服务。
+
+每个 jitLLM 版本都有两个 JDK 系列：`<version>-jdk22plus`（适用于 JDK 22 及更高版本）和 `<version>-jdk21`（适用于 JDK 21）。
+对每个 jitLLM 工件使用相同的后缀：每行都依赖于同一行的 jitLLM。
+
+== 自动配置
+
+jitLLM Spring Boot 启动器为聊天模型提供自动配置。
+导入Spring AI BOM，然后添加启动器：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-bom</artifactId>
+            <version>2.1.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>io.github.beehive-lab</groupId>
+        <artifactId>jitllm-spring-ai-spring-boot-starter</artifactId>
+        <version>3.1.1-jdk22plus</version> <!-- 3.1.1-jdk21 on JDK 21 -->
+    </dependency>
+</dependencies>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation platform('org.springframework.ai:spring-ai-bom:2.1.0')
+    implementation 'io.github.beehive-lab:jitllm-spring-ai-spring-boot-starter:3.1.1-jdk22plus'
+}
+----
+======
+
+启动器还为 `ChatClient.Builder`、工具调用和聊天记忆引入了 `spring-ai-client-chat` 和自动配置。
+
+jitLLM 将 TornadoVM 留给 TornadoVM SDK，`tornado` 启动器将其放在模块路径上。
+它的 CPU 路径仍然使用 TornadoVM 的数组类型，因此在没有 SDK 的 CPU 上运行的应用程序也需要来自 TornadoVM 版本 jitLLM 构建的 `tornado-api`，具有 `runtime` 范围：
+
+[source,xml]
+----
+<dependency>
+    <groupId>io.github.beehive-lab</groupId>
+    <artifactId>tornado-api</artifactId>
+    <version>8.2.0-jdk22plus</version> <!-- 8.2.0-jdk21 on JDK 21 -->
+    <scope>runtime</scope>
+</dependency>
+----
+
+当应用程序通过 TornadoVM 运行时不要添加它：SDK 已经提供了它。
+
+TIP: 对于从 https://start.spring.io[start.spring.io] 生成的 Spring Boot 项目，选择 Java 21 或更高版本以及 Spring Boot 4.2，并且不要添加 Spring AI 模型启动器。
+jitLLM 未在那里列出，因此您需要手动添加上面的依赖项。
+
+=== 聊天属性
+
+[NOTE]
+====
+当设置了 `spring.ai.jitllm.chat.model-path` 或 `spring.ai.jitllm.chat.model-url` 且 `spring.ai.model.chat` 为 `jitllm` 或未设置时，聊天自动配置启用。
+
+要禁用它，请将 `spring.ai.model.chat` 设置为任何其他值，例如 `none`。
+====
+
+前缀 `spring.ai.jitllm.chat` 是 jitLLM 聊天模型的属性前缀。
+
+[cols="3,6,1", stripes=even]
+|====
+| 物业 |描述 |默认
+
+| spring.AI.model.chat |选择聊天提供商。将其设置为 `jitllm`。 | -
+| spring.AI.jitllm.chat.model-path | spring.AI.jitllm.chat.model-path |要加载的 GGUF 模型文件。设置该值或 `model-url`。 | -
+| spring.AI.jitllm.chat.model-url | spring.AI.jitllm.chat.model-url |要下载一次到缓存目录的 GGUF 模型：`https` URL 或 Hugging Face 存储库的 `main` 分支上的文件的 `hf://<owner>/<repository>/<file>.gguf`。设置该值或 `model-path`。 | -
+| spring.AI.jitllm.chat.cache-directory | spring.AI.jitllm.chat.cache-directory |下载模型的保存位置。 | `~/.cache/jitllm/models`
+| spring.AI.jitllm.chat.hugging-face-Token | spring.AI.jitllm.chat.hugging-face-Token |拥抱脸访问 Token，适用于门控或私人模型。它仅发送至 `hf://` `model-url` 的 Hugging Face。 | -
+| spring.AI.jitllm.chat.thinking | spring.AI.jitllm.chat.thinking |具有推理阶段的模型（例如 Qwen 3）是否使用它：`default`（模型自身的行为）、`enabled` 或 `disabled`。不能代表控制的模型会拒绝 `enabled` 和 `disabled`。 | `default`
+| spring.AI.jitllm.chat.模型名称 | spring.AI.jitllm.chat.model-name响应中报告的模型名称元数据。 |模型文件名
+| spring.AI.jitllm.chat.on-gpu | spring.AI.jitllm.chat.on-gpu |通过 TornadoVM 在 GPU 上运行。 JVM 必须通过 TornadoVM 使用 `-Duse.tornadovm=true` 启动。后端是 SDK 提供的后端。 | `false`
+| spring.AI.jitllm.chat.context-length | spring.AI.jitllm.chat.context-length要分配的上下文长度，以 Token 为单位。 `0`使用该模型自己的。 | `0`
+| spring.AI.jitllm.chat.max-Token | spring.AI.jitllm.chat.max-Token |生成的 Token 的最大数量。 | `512`
+| spring.AI.jitllm.chat.温度|采样温度。 | `0.1`
+| spring.AI.jitllm.chat.top-p | spring.AI.jitllm.chat.top-p |核采样概率质量。 | `0.95`
+| spring.AI.jitllm.chat.seed | spring.AI.jitllm.chat.seed |采样种子。 | -
+| spring.AI.jitllm.chat.stop-sequences | spring.AI.jitllm.chat.stop-sequences当出现在输出中时停止生成的序列。 | -
+|====
+
+`topK`、`frequencyPenalty` 和 `presencePenalty` 在 `ChatOptions` 中被接受但被忽略：jitLLM 的采样器不支持它们。
+
+TIP: 可以根据请求使用 `JitLlmChatOptions` 覆盖采样属性（`max-tokens`、`temperature`、`top-p`、`seed`、`stop-sequences`）。
+其他的在模型加载时就固定了。
+
+== 下载模型
+
+命名要下载的模型，而不是本地文件：
+
+[source,properties]
+----
+spring.ai.jitllm.chat.model-url=hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf
+----
+
+该文件在启动时下载到 `<cache-directory>/<owner>/<repository>/<file>`（或 `<cache-directory>/<host>/<path>` 对于 `https` URL），稍后开始使用缓存的副本。
+下载被写入 `.part` 文件，并且仅在完成后才移动到位。
+
+== 运行时选项 [[聊天选项]]
+
+`JitLlmChatOptions` 提供每个请求的选项：
+
+[source,java]
+----
+ChatResponse response = chatModel.call(
+    new Prompt(
+        "Generate the names of 5 famous pirates.",
+        JitLlmChatOptions.builder()
+            .temperature(0.4)
+            .maxTokens(256)
+        .build()
+    ));
+----
+
+== 工具调用
+
+jitLLM 使用模型自己的聊天模板来提供工具并解析它所做的调用，并由 Spring AI 执行它们；请参见 xref:tools/index.adoc[工具调用]。
+该集成运行 Spring AI 的共享 `ToolCallingAdvisor` 测试套件，Qwen3.8-27B 通过 `call` 和 `stream` 完全通过该测试套件。
+较小的模型也调用工具，但对于一次性使用多个工具或必须自行填充工具模式的可靠性较低。
+工具调用需要一种支持它的聊天格式，就像 Llama 3、Qwen 3、Gemma 4、IBM Granite 和 LFM2 一样。
+Mistral 和 Phi-3 则不然：向它们提供工具的请求会失败，并返回 `UnsupportedOperationException`，而 `JitLlmChatModel.supportsToolCalling()` 会告诉您是哪个模型。
+不支持强制工具选择以及与 JSON 响应格式结合的工具。
+当请求提供工具时，流式输出调用会在单个块中返回响应，因为这些调用只有在生成结束后才知道。
+
+== 推理（思考）
+
+对于 Qwen 3 等推理模型，`<think>` 块的内容将从答案中删除，并作为辅助消息的 `ReasoningPart` 返回：
+
+* `getReasoning()` 返回推理，`getText()` 仅返回答案。
+* 在流中，推理作为其自己的块到达，带有 `ReasoningPart` 而没有文本，因此 `ChatClient.stream().content()` 仅返回答案，而 `MessageAggregator` 将推理与答案分开。
+
+[source,java]
+----
+AssistantMessage message = chatModel.call(new Prompt("How many r's are in strawberry?"))
+    .getResult().getOutput();
+String reasoning = message.getReasoning().stream()
+    .map(ReasoningPart::text)
+    .collect(Collectors.joining());
+String answer = message.getText();
+----
+
+设置`spring.ai.jitllm.chat.thinking=disabled`跳过推理阶段，这样可以节省Token及其所花费的时间。
+jitLLM 将推理模式视为模型配置，因此它是在加载模型时设置的，而不是根据请求设置的。
+
+NOTE: 推理对 `max-tokens` 有效。
+默认值为 512，推理模型可以花费整个预算进行思考并返回空答案，完成原因为 `LENGTH`，这尤其会破坏结构化输出。
+加注`max-tokens`（2048适合Qwen 3）或禁用思考。
+
+== 在 GPU 上运行
+
+设置 `spring.ai.jitllm.chat.on-gpu=true` 并通过 TornadoVM 的启动器启动应用程序：
+
+[source,bash]
+----
+tornado --jvm="-Duse.tornadovm=true --add-modules jdk.incubator.vector -Dtornado.device.memory=8GB" \
+  -cp "target/classes:$(cat cp.txt)" com.example.Application
+----
+
+响应元数据报告 `on-gpu` 和提示词以及生成的 Token 汇率。
+
+在加载到 GPU 之前，模型的设备内存根据其元数据进行预测并记录，并与 TornadoVM 的预算 `-Dtornado.device.memory` 进行比较；预测的超限将被记录为警告。
+耗尽设备内存的模型会失败，并显示 `IllegalStateException`，它指定了要更改的内容（更大的预算、更短的上下文、或更小或更量化的模型）：在启动时，或者在构建执行计划的后端的第一个请求时。
+
+NOTE: 每个 JVM 加载一个 GPU 模型。关闭 GPU 模型会重置同一 JVM 中的另一个 GPU 模型仍在使用的 TornadoVM 状态。
+
+== 手动配置
+
+要在没有 Spring Boot 自动配置的情况下使用 jitLLM，请将启动器替换为核心集成和 `ChatClient` API：
+
+[tabs]
+======
+Maven::
++
+[source,xml]
+----
+<dependency>
+    <groupId>io.github.beehive-lab</groupId>
+    <artifactId>jitllm-spring-ai</artifactId>
+    <version>3.1.1-jdk22plus</version> <!-- 3.1.1-jdk21 on JDK 21 -->
+</dependency>
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-client-chat</artifactId>
+</dependency>
+----
+
+Gradle::
++
+[source,groovy]
+----
+dependencies {
+    implementation 'io.github.beehive-lab:jitllm-spring-ai:3.1.1-jdk22plus'
+    implementation 'org.springframework.ai:spring-ai-client-chat'
+}
+----
+======
+
+`JitLlmChatModel` 在构建模型时加载模型。
+当您自己构建模型时，您的应用程序拥有它：使用 try-with-resources 或在关闭时关闭它。
+
+[source,java]
+----
+try (JitLlmChatModel chatModel = JitLlmChatModel.builder()
+        .modelPath(Path.of("/models/Qwen3-0.6B-F16.gguf"))
+        .onGpu(true)
+        .defaultOptions(JitLlmChatOptions.builder().temperature(0.2).build())
+        .build()) {
+    String answer = ChatClient.create(chatModel).prompt("Tell me a joke").call().content();
+}
+----
+
+== 相关页面
+
+* xref:models/chat.adoc[聊天模型 API]
+* xref:tools/index.adoc[工具调用]
+* https://github.com/beehive-lab/jitllm/tree/main/spring-ai[jitLLM Spring AI 自述文件]

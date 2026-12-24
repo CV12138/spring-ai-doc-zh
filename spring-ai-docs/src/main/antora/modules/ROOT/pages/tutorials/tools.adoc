@@ -1,0 +1,88 @@
+[[tutorial-tools]]
+= 为模型提供工具
+
+模型只能根据其训练数据和提示词来回答。
+工具让它可以做更多事情：模型要求您的应用程序运行 Java 方法，并使用结果继续。
+本教程将 xref:get-started/quickstart.adoc[Quickstart] 中的两个工具添加到应用程序中。
+
+== 定义工具
+
+工具是用 `@Tool` 注释的方法。
+描述告诉模型该工具的用途，因此请仔细书写：
+
+[source,java]
+----
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.context.i18n.LocaleContextHolder;
+
+class DateTimeTools {
+
+    @Tool(description = "Get the current date and time in the user's timezone")
+    String getCurrentDateTime() {
+        return LocalDateTime.now().atZone(LocaleContextHolder.getTimeZone().toZoneId()).toString();
+    }
+
+    @Tool(description = "Set a user alarm for the given time, provided in ISO-8601 format")
+    void setAlarm(String time) {
+        LocalDateTime alarmTime = LocalDateTime.parse(time, DateTimeFormatter.ISO_DATE_TIME);
+        System.out.println("Alarm set for " + alarmTime);
+    }
+}
+----
+
+第一个工具提供了它没有的模型信息。
+第二个采取行动。
+
+== 将工具传递给 ChatClient
+
+将类的实例传递给请求的 `tools` 方法：
+
+[source,java]
+----
+@RestController
+class AssistantController {
+
+    private final ChatClient chatClient;
+
+    AssistantController(ChatClient.Builder chatClientBuilder) {
+        this.chatClient = chatClientBuilder.build();
+    }
+
+    @GetMapping("/assistant")
+    String assistant(@RequestParam String message) {
+        return this.chatClient.prompt()
+            .user(message)
+            .tools(new DateTimeTools())
+            .call()
+            .content();
+    }
+}
+----
+
+要使这些工具在每次请求时都可用，请在 `ChatClient.Builder` 上使用 `defaultTools` 注册一次。
+
+== 运行和测试
+
+问一个需要这两种工具的问题：
+
+[source,shell]
+----
+curl 'http://localhost:8080/assistant?message=Can+you+set+an+alarm+10+minutes+from+now'
+----
+
+该模型决定调用 `getCurrentDateTime()`，然后调用 `setAlarm(...)` 及其计算的时间。
+您在应用程序日志中看到 `Alarm set for ...`，并且响应确认了警报。
+
+== 发生了什么
+
+`ChatClient` 将工具定义与您的消息一起发送到模型。
+该模型回答了调用工具的请求。
+Spring AI 运行该方法，将结果发回，并重复此操作，直到模型产生最终答案。
+这个往返是xref:tools/loop.adoc[工具调用loop]，Spring AI为您运行它。
+
+== 下一步
+
+* xref:tools/defining.adoc[定义工具] 涵盖了定义工具的参数、描述和编程方式。
+* xref:tools/confirmation.adoc[工具调用确认] 要求人员在运行之前批准工具调用。
+* xref:tools/mcp.adoc[使用 MCP 工具] 使 MCP 服务器中的工具可供模型使用。
+* 当应用程序拥有大量工具时，xref:tools/tool-search.adoc[Tool Search] 会有所帮助。
